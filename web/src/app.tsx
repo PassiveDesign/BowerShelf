@@ -3,6 +3,11 @@ import type { ReactNode } from "react";
 import { Empty } from "./parts/Empty";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
+import { Home } from "./screens/Home";
+import { More } from "./screens/More";
+import { Settings } from "./screens/Settings";
+import { Setup } from "./screens/Setup";
+import { SignIn } from "./screens/SignIn";
 import { SessionGate, type Gate } from "./session";
 
 const PAGES = [
@@ -47,7 +52,9 @@ export function Frame({ path, children }: { path?: string; children: ReactNode }
 }
 
 function screen(route: Route): ReactNode {
-  if (match("/", route.path)) return <Empty title="BowerShelf" />;
+  if (match("/", route.path)) return <Home />;
+  if (match("/more", route.path)) return <More />;
+  if (match("/settings", route.path)) return <Settings />;
   return (
     <Empty title="There is nothing here">
       <Link to="/">Go to the home page</Link>
@@ -68,7 +75,8 @@ function SignedOut({ gate }: { gate: Gate }) {
           </button>
         </Empty>
       ) : null}
-      {state.at === "setup" || state.at === "signed-out" ? <Empty title="Sign in" /> : null}
+      {state.at === "setup" ? <Setup gate={gate} /> : null}
+      {state.at === "signed-out" ? <SignIn gate={gate} /> : null}
     </Frame>
   );
 }

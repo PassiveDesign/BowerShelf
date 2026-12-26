@@ -1,0 +1,26 @@
+import { Link } from "../router";
+
+/** What the phone's bottom tabs have no room for. */
+export function More() {
+  return (
+    <div className="page">
+      <h1>More</h1>
+      <ul className="list">
+        {[
+          ["/locations", "Locations", "Where things are kept"],
+          ["/bin", "Bin", "Deleted in the last 30 days"],
+          ["/settings", "Settings", "Theme, people and sign out"],
+        ].map(([to, title, note]) => (
+          <li key={to}>
+            <Link to={to!} className="row-link">
+              <span className="row-text">
+                <b>{title}</b>
+                <small>{note}</small>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
