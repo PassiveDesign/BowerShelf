@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from bowershelf.lookups.contract import Provider, Vendor
+from bowershelf.lookups.contract import CoverRef, Provider, Vendor
 
 # Any text a person can type into a detail. Every string in a category needs a limit.
 Text = Annotated[str, StringConstraints(max_length=500)]
@@ -73,3 +73,5 @@ class Category:
     views: ViewSpec
     people: tuple[str, ...] = ()  # title details that name creators, for search
     vendors: tuple[Vendor, ...] = ()  # the outside services it uses
+    # Where a title's cover can be fetched from, going by its details.
+    cover: Callable[[dict[str, Any]], CoverRef | None] | None = None

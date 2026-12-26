@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from bowershelf import search, store
+from bowershelf import covers, search, store
 from bowershelf.barcodes import BarcodeError, normalise
 from bowershelf.categories.contract import BarcodePolicy, Category, Details
 from bowershelf.categories.registry import Registry, RegistryDep
@@ -257,6 +257,7 @@ def title_view(connection: sqlite3.Connection, title: Record, user: SignedInUser
     copies = store.live_copies(connection, title["id"])
     return {
         **title,
+        "cover": store.summaries(connection, [title["id"]])[title["id"]]["cover"],
         "copies": copies,
         "photos": [photo for copy in copies for photo in store.live_photos(connection, copy["id"])],
         "wishlist": [
@@ -316,6 +317,10 @@ def remove_title(writer: Writer, title: Record, deletion_id: str) -> None:
         remove_copy(writer, copy, deletion_id)
     for entry in store.live_entries(writer.connection, title["id"]):
         writer.remove("wishlist", entry, deletion_id)
+    cover = store.live_cover(writer.connection, title["id"])
+    if cover is not None:
+        writer.remove("cover", cover, deletion_id)
+    covers.forget(writer.connection, title["id"])
     writer.remove("title", title, deletion_id)
 
 
@@ -360,6 +365,7 @@ def create_title(
             create_copy_of(writer, category, title["id"], copy, currency)
         if body.wishlist is not None:
             create_entry(writer, title["id"], body.wishlist, currency)
+        covers.request(writer, category, None, title)
         return title_view(connection, title, user)
 
 
@@ -470,7 +476,9 @@ def save_title(
                 after[name] = None if value is None else _cover(connection, before["id"], value)
             else:
                 after[name] = value
-        return writer.save("title", before, after)
+        saved = writer.save("title", before, after)
+        covers.request(writer, category, before, saved)
+        return saved
 
 
 @router.delete("/titles/{title_id}", status_code=204)

@@ -1,0 +1,64 @@
+"""Stored covers: showing one, and asking for one again."""
+
+from typing import Annotated, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import FileResponse
+
+from bowershelf import covers, store
+from bowershelf.api.catalogue import live_title
+from bowershelf.categories.registry import RegistryDep
+from bowershelf.clock import ClockDep
+from bowershelf.db import DatabaseDep
+from bowershelf.errors import api_error
+from bowershelf.photos import Size
+from bowershelf.security.sessions import CurrentUser
+
+router = APIRouter(prefix="/api/v1")
+
+
+def _covers(request: Request) -> covers.Covers:
+    return cast(covers.Covers, request.app.state.covers)
+
+
+CoversDep = Annotated[covers.Covers, Depends(_covers)]
+
+
+@router.get("/covers/{cover_id}")
+def get_cover(
+    cover_id: UUID,
+    user: CurrentUser,
+    database: DatabaseDep,
+    stored: CoversDep,
+    size: Size = "large",
+) -> FileResponse:
+    missing = api_error(404, "not_found", "There is no such cover")
+    with database.read() as connection:
+        cover = store.get(connection, "cover", str(cover_id))
+    if cover is None or cover["deleted_at"] is not None:
+        raise missing
+    path = stored.files.path(cover["id"], size)
+    if not path.is_file():
+        raise missing
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
+
+
+@router.post("/titles/{title_id}/cover", status_code=202)
+def look_for_cover(
+    title_id: UUID,
+    user: CurrentUser,
+    database: DatabaseDep,
+    clock: ClockDep,
+    registry: RegistryDep,
+) -> Response:
+    with database.write() as connection:
+        title = live_title(connection, str(title_id))
+        if covers.reference(registry, title) is None:
+            raise api_error(409, "no_cover_source", "There is nowhere to get a cover from")
+        covers.queue(connection, title["id"], user.id, int(clock.now().timestamp()))
+    return Response(status_code=202)

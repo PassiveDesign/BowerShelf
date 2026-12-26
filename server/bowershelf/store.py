@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Kind = Literal["title", "copy", "location", "photo", "wishlist"]
+Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover"]
 Record = dict[str, Any]
 
 SHARED = "shared"
@@ -21,6 +21,7 @@ _TABLES: dict[Kind, str] = {
     "location": "locations",
     "photo": "photos",
     "wishlist": "wishlist_entries",
+    "cover": "covers",
 }
 _STAMPS = ("version", "created_at", "updated_at", "deleted_at")
 _COLUMNS: dict[Kind, tuple[str, ...]] = {
@@ -51,6 +52,7 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
     ),
     "location": ("id", "name", *_STAMPS),
     "photo": ("id", "copy_id", "width", "height", *_STAMPS),
+    "cover": ("id", "title_id", "source", "ref", "width", "height", *_STAMPS),
     "wishlist": (
         "id",
         "title_id",
@@ -349,15 +351,38 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
         ids,
     ):
         photos.setdefault(row["title_id"], []).append(row["id"])
+    stored = {
+        row["title_id"]: row["id"]
+        for row in connection.execute(
+            "SELECT id, title_id FROM covers"  # noqa: S608 - only placeholders
+            f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)})",
+            ids,
+        )
+    }
     for row in connection.execute(
         f"SELECT id, cover_photo_id FROM titles WHERE id IN ({_marks(ids)})",  # noqa: S608
         ids,
     ):
-        live = photos.get(row["id"])
-        if live:
-            chosen = row["cover_photo_id"]
-            found[row["id"]]["cover"] = chosen if chosen in live else live[0]
+        live = photos.get(row["id"], [])
+        chosen = row["cover_photo_id"]
+        # The chosen photo, then the vendor's picture, then the oldest photo.
+        cover: Record | None = None
+        if chosen in live:
+            cover = {"type": "photo", "id": chosen}
+        elif row["id"] in stored:
+            cover = {"type": "cover", "id": stored[row["id"]]}
+        elif live:
+            cover = {"type": "photo", "id": live[0]}
+        found[row["id"]]["cover"] = cover
     return found
+
+
+def live_cover(connection: sqlite3.Connection, title_id: str) -> Record | None:
+    """The vendor's picture stored for a title, if it has one."""
+    row = connection.execute(
+        "SELECT * FROM covers WHERE title_id = ? AND deleted_at IS NULL", (title_id,)
+    ).fetchone()
+    return None if row is None else _from_row(connection, "cover", row)
 
 
 def with_summaries(connection: sqlite3.Connection, titles: list[Record]) -> list[Record]:

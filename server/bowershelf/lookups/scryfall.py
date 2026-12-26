@@ -288,3 +288,15 @@ class Scryfall:
             details=self._to_details(item),
             image=item.image,
         )
+
+
+class CardCover:
+    """The front picture of one printing."""
+
+    key = "scryfall"
+
+    def image(self, access: Access, ref: str) -> bytes:
+        item = card(access, ref)
+        if item.image is None:
+            raise NotFound("Scryfall has no picture of that card")
+        return access.web.get_image(SCRYFALL, item.image)

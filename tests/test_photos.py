@@ -234,8 +234,9 @@ def test_cover_choice_and_fallback(client: TestClient, title: dict[str, Any]) ->
 
     def cover() -> str | None:
         [item] = client.get("/api/v1/titles").json()["items"]
-        found: str | None = item["summary"]["cover"]
-        return found
+        found = item["summary"]["cover"]
+        assert found is None or found["type"] == "photo"
+        return None if found is None else str(found["id"])
 
     def choose(version: int, photo_id: str | None) -> Any:
         return client.patch(

@@ -50,9 +50,9 @@ def _eight_bit(wide: Image.Image) -> Image.Image:
     return grey
 
 
-def _convert(data: bytes) -> Processed:
+def _convert(data: bytes, formats: tuple[str, ...]) -> Processed:
     # Not image.format: many phone JPEGs carry a second picture and report MPO.
-    with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as opened:
+    with Image.open(BytesIO(data), formats=formats) as opened:
         if opened.width * opened.height > MAX_PIXELS:
             raise Image.DecompressionBombError("too many pixels")
         image: Image.Image = opened
@@ -75,10 +75,10 @@ def _convert(data: bytes) -> Processed:
     return Processed(_jpeg(clean, 85), _jpeg(small, 80), clean.width, clean.height)
 
 
-def process(data: bytes) -> Processed:
+def process(data: bytes, formats: tuple[str, ...] = ("JPEG", "PNG")) -> Processed:
     with _ONE_AT_A_TIME:
         try:
-            return _convert(data)
+            return _convert(data, formats)
         except UnidentifiedImageError:
             raise api_error(415, "photo_type", "Use a JPEG or PNG photo") from None
         except Image.DecompressionBombError:

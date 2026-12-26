@@ -70,6 +70,22 @@ def card_list(*cards: dict[str, Any], **changed: Any) -> dict[str, Any]:
     return {"object": "list", "has_more": False, "data": list(cards), **changed}
 
 
+def mbid(number: int) -> str:
+    return f"11111111-1111-4111-8111-{number:012d}"
+
+
+def linked_releases(*numbers: int) -> dict[str, Any]:
+    """MusicBrainz's answer about an address: the releases that link to it."""
+    return {
+        "id": mbid(0),
+        "resource": "https://www.discogs.com/release/1",
+        "relations": [
+            {"type": "discogs", "target-type": "release", "release": {"id": mbid(number)}}
+            for number in numbers
+        ],
+    }
+
+
 def discogs_release(number: int = 1, **changed: Any) -> dict[str, Any]:
     reply: dict[str, Any] = {
         "id": number,

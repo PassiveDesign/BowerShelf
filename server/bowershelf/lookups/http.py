@@ -105,6 +105,10 @@ class Web:
             return "no_key"
         return self._states.get(vendor.key, "unused")
 
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
     def close(self) -> None:
         with self._lock:
             self._closed = True

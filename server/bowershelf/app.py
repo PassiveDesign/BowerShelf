@@ -17,6 +17,7 @@ from bowershelf.api import (
     accounts,
     catalogue,
     categories,
+    covers,
     health,
     lookups,
     overview,
@@ -28,6 +29,7 @@ from bowershelf.api import bin as bin_api
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
+from bowershelf.covers import Covers
 from bowershelf.db import Database
 from bowershelf.lookups.cache import Cache
 from bowershelf.lookups.contract import Access
@@ -46,6 +48,7 @@ WEB_DIR = Path(__file__).parents[2] / "web" / "dist"
 
 logger = logging.getLogger("bowershelf")
 PURGE_EVERY_SECONDS = 6 * 60 * 60
+COVERS_IDLE_SECONDS = 5
 
 
 async def _purge_forever(app: FastAPI) -> None:
@@ -54,23 +57,43 @@ async def _purge_forever(app: FastAPI) -> None:
     while True:
         try:
             await asyncio.to_thread(
-                deleted_things.purge, state.database, state.photos, state.clock.now()
+                deleted_things.purge,
+                state.database,
+                state.photos,
+                state.covers.files,
+                state.clock.now(),
             )
         except Exception:
             logger.exception("The bin could not be purged")
         await asyncio.sleep(PURGE_EVERY_SECONDS)
 
 
+async def _fetch_covers_forever(app: FastAPI) -> None:
+    """One job after another, resting when there is none."""
+    while True:
+        worked = False
+        try:
+            worked = await asyncio.to_thread(app.state.covers.step)
+        except Exception:
+            logger.exception("The cover queue could not be read")
+        if not worked:
+            await asyncio.sleep(COVERS_IDLE_SECONDS)
+
+
 @contextlib.asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    task = asyncio.create_task(_purge_forever(app))
+    tasks = [asyncio.create_task(_purge_forever(app))]
+    if app.state.background:
+        tasks.append(asyncio.create_task(_fetch_covers_forever(app)))
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        # First, so that a fetch on its way ends and counts for nothing.
         app.state.lookups.web.close()
+        for task in tasks:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app(
@@ -111,6 +134,14 @@ def create_app(
     app.state.clock = clock or SystemClock()
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))
+    (settings.config_dir / "covers").mkdir(exist_ok=True)
+    app.state.covers = Covers(
+        database,
+        app.state.clock,
+        registry,
+        app.state.lookups,
+        PhotoStore(settings.config_dir / "covers"),
+    )
     app.state.passwords = Passwords(hasher)
     app.state.limiter = SlidingWindowLimiter(app.state.clock)
     app.state.setup_code = SetupCode(database)
@@ -124,6 +155,7 @@ def create_app(
     app.include_router(photos.router)
     app.include_router(bin_api.router)
     app.include_router(lookups.router)
+    app.include_router(covers.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR

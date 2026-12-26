@@ -11,7 +11,7 @@ from typing import Any, Literal, get_args
 
 from bowershelf.clock import format_time
 
-EntityType = Literal["user", "location", "title", "copy", "photo", "wishlist"]
+EntityType = Literal["user", "location", "title", "copy", "photo", "wishlist", "cover"]
 Action = Literal["create", "update", "delete", "restore"]
 
 ENTITY_TYPES: frozenset[str] = frozenset(get_args(EntityType))

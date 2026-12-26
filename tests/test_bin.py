@@ -195,7 +195,9 @@ def test_the_purge_after_thirty_days(
     delete(client, f"titles/{title['id']}")
 
     def purge() -> int:
-        return deleted_things.purge(app.state.database, app.state.photos, clock.now())
+        return deleted_things.purge(
+            app.state.database, app.state.photos, app.state.covers.files, clock.now()
+        )
 
     clock.advance(days=30)
     assert purge() == 0

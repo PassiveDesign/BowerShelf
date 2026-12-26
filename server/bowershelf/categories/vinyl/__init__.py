@@ -16,6 +16,8 @@ from bowershelf.categories.contract import (
     ViewSpec,
 )
 from bowershelf.categories.vinyl import lookup
+from bowershelf.lookups.contract import CoverRef
+from bowershelf.lookups.coverart import COVER_ART, MUSICBRAINZ, ReleaseCover
 from bowershelf.lookups.discogs import DISCOGS, Discogs
 
 # Goldmine grades.
@@ -72,6 +74,12 @@ def _discogs_ref(details: dict[str, Any]) -> str | None:
     return str(number) if isinstance(number, int) else None
 
 
+def _cover(details: dict[str, Any]) -> CoverRef | None:
+    # Never the Discogs picture: its terms do not allow keeping it.
+    number = _discogs_ref(details)
+    return None if number is None else CoverRef(ReleaseCover(), number)
+
+
 _SUMMARY = ("name", "artists", "year", "format_text")
 _TITLE = (
     "name",
@@ -121,7 +129,8 @@ CATEGORY = Category(
             ref=_discogs_ref,
         ),
     ),
-    vendors=(DISCOGS,),
+    vendors=(DISCOGS, MUSICBRAINZ, COVER_ART),
+    cover=_cover,
     filters=(
         FilterSpec("genre", "Genre", "title", "genres"),
         FilterSpec("style", "Style", "title", "styles"),

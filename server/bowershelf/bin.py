@@ -7,7 +7,7 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta
 
-from bowershelf import store
+from bowershelf import covers, store
 from bowershelf.clock import format_time
 from bowershelf.db import Database
 from bowershelf.errors import api_error
@@ -24,11 +24,14 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("copy", "copies"),
     ("wishlist", "wishlist_entries"),
     ("photo", "photos"),
+    ("cover", "covers"),
     ("location", "locations"),
 )
 _ALL_GROUPS = " UNION ALL ".join(
     f"SELECT deletion_id, deleted_at FROM {table} WHERE deleted_at IS NOT NULL"  # noqa: S608
-    for _, table in _ORDER
+    for kind, table in _ORDER
+    # A cover is only ever deleted with its title, or replaced. A replaced one is not listed.
+    if kind != "cover"
 )
 
 
@@ -122,12 +125,13 @@ def restore(writer: Writer, deletion_id: str) -> Record:
     """Bring a whole group back, or none of it."""
     connection = writer.connection
     group = _group(connection, deletion_id)
-    if not group:
+    if not group or group[0][0] == "cover":
         raise api_error(404, "not_found", "There is nothing like that in the bin")
     top_kind, top = group[0]
     if top_kind == "wishlist" and top["user_id"] != writer.user.id:
         raise api_error(403, "not_your_list", "Only the person whose list this is can do that")
     title_id: str | None = None
+    title: Record | None = None
     restored = []
     for kind, record in group:
         changes: Record = {}
@@ -146,14 +150,23 @@ def restore(writer: Writer, deletion_id: str) -> Record:
                 raise api_error(409, "already_on_list", "That is already on the list again")
         elif kind == "photo":
             title_id = _live(connection, "copy", record["copy_id"])["title_id"]
+        elif kind == "cover":
+            title_id = _live(connection, "title", record["title_id"])["id"]
         elif store.location_named(connection, record["name"], besides=record["id"]):
             raise api_error(409, "name_taken", "A location already has that name")
-        writer.restore(kind, record, changes)
+        after = writer.restore(kind, record, changes)
+        if kind == "title":
+            title = after
         restored.append({"type": kind, "id": record["id"]})
+    # A cover still being fetched when the title was deleted is asked for again.
+    if title is not None and store.live_cover(connection, title["id"]) is None:
+        category = writer.registry.get(title["category"])
+        if category is not None:
+            covers.request(writer, category, None, title)
     return {"title_id": title_id, "restored": restored}
 
 
-def purge(database: Database, photos: PhotoStore, now: datetime) -> int:
+def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datetime) -> int:
     """Remove for good what was deleted more than 30 days ago. History stays."""
     cutoff = format_time(now - KEPT)
     old = "deleted_at IS NOT NULL AND deleted_at < ?"
@@ -175,6 +188,8 @@ def purge(database: Database, photos: PhotoStore, now: datetime) -> int:
         run("DELETE FROM wishlist_marks WHERE entry_id = ?", "wishlist")
         run("DELETE FROM title_search WHERE title_id = ?", "title")
         run("DELETE FROM photos WHERE id = ?", "photo")
+        run("DELETE FROM covers WHERE id = ?", "cover")
+        run("DELETE FROM cover_jobs WHERE title_id = ?", "title")
         run("DELETE FROM wishlist_entries WHERE id = ?", "wishlist")
         run("DELETE FROM copies WHERE id = ?", "copy")
         run("DELETE FROM title_barcodes WHERE title_id = ?", "title")
@@ -190,4 +205,6 @@ def purge(database: Database, photos: PhotoStore, now: datetime) -> int:
             )
     for photo_id in gone["photo"]:
         photos.remove(photo_id)
+    for cover_id in gone["cover"]:
+        stored.remove(cover_id)
     return sum(len(ids) for ids in gone.values())

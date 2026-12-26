@@ -221,6 +221,7 @@ def test_the_mark_never_reaches_the_lists_owner(
     real = {
         "title_id": [title["id"]],
         "photo_id": [photo["id"]],
+        "cover_id": [photo["id"]],
         "key": ["vinyl", "magic"],
         "filter_key": ["genre", "finish"],
         "entity_type": ["title", "user", "location"],

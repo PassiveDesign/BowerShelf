@@ -16,7 +16,8 @@ from bowershelf.categories.contract import (
     ViewSpec,
 )
 from bowershelf.categories.magic import lookup
-from bowershelf.lookups.scryfall import SCRYFALL, Scryfall
+from bowershelf.lookups.contract import CoverRef
+from bowershelf.lookups.scryfall import SCRYFALL, CardCover, Scryfall
 
 Colour = Literal["W", "U", "B", "R", "G"]
 Finish = Literal["nonfoil", "foil", "etched"]
@@ -55,6 +56,11 @@ class CopyDetails(Details):
 def _scryfall_ref(details: dict[str, Any]) -> str | None:
     card_id = details.get("scryfall_id")
     return card_id if isinstance(card_id, str) else None
+
+
+def _cover(details: dict[str, Any]) -> CoverRef | None:
+    card_id = _scryfall_ref(details)
+    return None if card_id is None else CoverRef(CardCover(), card_id)
 
 
 _SUMMARY = ("name", "set_code", "collector_number", "rarity")
@@ -103,6 +109,7 @@ CATEGORY = Category(
         ),
     ),
     vendors=(SCRYFALL,),
+    cover=_cover,
     filters=(
         FilterSpec("set", "Set", "title", "set_code"),
         FilterSpec("rarity", "Rarity", "title", "rarity"),
