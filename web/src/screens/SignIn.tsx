@@ -51,10 +51,20 @@ export function SignIn({ gate }: { gate: Gate }) {
           />
         )}
       </Field>
+      {gate.waiting ? (
+        <p role="status">
+          {gate.waiting} {gate.waiting === 1 ? "addition is" : "additions are"} waiting
+        </p>
+      ) : null}
       <ErrorNote message={problem} />
       <button type="submit" className="primary" disabled={busy}>
         Sign in
       </button>
+      {gate.keepBrowsing ? (
+        <button type="button" onClick={gate.keepBrowsing}>
+          Keep browsing
+        </button>
+      ) : null}
     </form>
   );
 }

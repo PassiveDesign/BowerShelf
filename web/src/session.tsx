@@ -4,12 +4,17 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
 import { api, ApiError, messageOf, onSignedOut, setCsrf } from "./api/client";
 import type { CategoryInfo, Location, Settings, User } from "./api/types";
+import { database, forget, heldAccount, holding, saveAccount } from "./local/copy";
+import { link, useLink } from "./local/link";
+import { queued } from "./local/queue";
+import { exclusive, run, startSync, syncStatus } from "./local/sync";
 
 export interface Shared {
   user: User;
@@ -22,6 +27,8 @@ export interface Shared {
 export interface Session extends Shared {
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Show the sign-in form again, keeping the copy behind it. */
+  signInAgain: () => void;
 }
 
 export type State =
@@ -43,20 +50,37 @@ async function loadShared(user: User): Promise<Shared> {
     api.get<CategoryInfo[]>("/categories"),
     api.get<Settings>("/settings"),
   ]);
+  if (link.get().state === "online") await saveAccount({ user, categories, settings });
   return { user, users, locations, categories, settings };
 }
 
-async function start(): Promise<State> {
+/** How long to wait for the server before opening on the copy. */
+const PATIENCE = 2500;
+
+export async function start(): Promise<State> {
+  const held = await heldAccount();
   try {
-    const reply = await api.get<SignedInReply>("/session");
+    if (held && typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new ApiError(0, "offline", "Offline");
+    }
+    const reply = await api.fetch<SignedInReply>(
+      "/session",
+      undefined,
+      held ? PATIENCE : undefined,
+    );
     setCsrf(reply.csrf_token);
+    link.set("online");
     return { at: "signed-in", ...(await loadShared(reply.user)) };
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) {
-      return { at: "failed", message: messageOf(error) };
+    const expired = error instanceof ApiError && error.status === 401;
+    if (held) {
+      link.set(expired ? "expired" : "offline");
+      return { at: "signed-in", ...(await loadShared(held.user)) };
     }
+    if (!expired) return { at: "failed", message: messageOf(error) };
   }
-  const setup = await api.get<{ needed: boolean }>("/setup");
+  link.set("online");
+  const setup = await api.fetch<{ needed: boolean }>("/setup");
   return setup.needed ? { at: "setup" } : { at: "signed-out" };
 }
 
@@ -72,6 +96,9 @@ export interface Gate {
   state: State;
   signedIn: (reply: SignedInReply) => Promise<void>;
   retry: () => void;
+  /** Set when signing in again with the copy still there. */
+  keepBrowsing?: () => void;
+  waiting?: number;
 }
 
 export function SessionGate({
@@ -82,6 +109,9 @@ export function SessionGate({
   children: ReactNode;
 }) {
   const [state, setState] = useState<State>({ at: "loading" });
+  const [again, setAgain] = useState<{ waiting: number } | null>(null);
+  const { version } = useLink();
+  const seen = useRef(version);
 
   const retry = useCallback(() => {
     setState({ at: "loading" });
@@ -93,17 +123,52 @@ export function SessionGate({
   useEffect(() => {
     onSignedOut(() => {
       setCsrf("");
-      setState((now) => (now.at === "signed-in" ? { at: "signed-out" } : now));
+      // With a copy the page stays, and offers to sign in.
+      if (holding()) link.set("expired");
+      else setState((now) => (now.at === "signed-in" ? { at: "signed-out" } : now));
     });
     retry();
   }, [retry]);
 
+  const here = state.at === "signed-in";
+  useEffect(() => (here ? startSync() : undefined), [here]);
+
+  // The people and places may have changed, or now come from somewhere else.
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    if (state.at !== "signed-in") return;
+    void (async () => {
+      const user = (await heldAccount())?.user ?? state.user;
+      const fresh = await loadShared(user);
+      setState((now) => (now.at === "signed-in" ? { at: "signed-in", ...fresh } : now));
+    })().catch(() => {});
+  }, [version, state]);
+
   const signedIn = useCallback(async (reply: SignedInReply) => {
     setCsrf(reply.csrf_token);
+    if (holding()) {
+      // The upload goes first; it says when the server is to be asked again.
+      setAgain(null);
+      await saveAccount({ ...(await heldAccount())!, user: reply.user });
+      setState((now) => (now.at === "signed-in" ? { ...now, user: reply.user } : now));
+      void run();
+      return;
+    }
+    link.set("online");
     setState({ at: "signed-in", ...(await loadShared(reply.user)) });
   }, []);
 
   if (state.at !== "signed-in") return signedOutView({ state, signedIn, retry });
+  if (again) {
+    return signedOutView({
+      state: { at: "signed-out" },
+      signedIn,
+      retry,
+      keepBrowsing: () => setAgain(null),
+      waiting: again.waiting,
+    });
+  }
 
   const { at: _, ...shared } = state;
   const session: Session = {
@@ -115,7 +180,16 @@ export function SessionGate({
     signOut: async () => {
       await api.remove("/session");
       setCsrf("");
+      await exclusive(forget);
+      link.reset();
+      syncStatus.reset();
       setState({ at: "signed-out" });
+    },
+    signInAgain: () => {
+      void (async () => {
+        const db = await database();
+        setAgain({ waiting: db ? (await queued(db)).filter((e) => e.state !== "sent").length : 0 });
+      })();
     },
   };
   return <Context.Provider value={session}>{children}</Context.Provider>;

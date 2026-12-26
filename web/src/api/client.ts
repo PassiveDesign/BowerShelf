@@ -1,4 +1,6 @@
-// The one way to the server: the CSRF header, and every failure as an ApiError.
+// The one way to the server: the CSRF header, and every failure as an ApiError. When the
+// server is out of reach, what can be read is answered from the copy on this phone.
+import { link } from "../local/link";
 
 export interface FieldError {
   field: string;
@@ -75,13 +77,52 @@ export function errorFrom(status: number, body: unknown, retryAfter: string | nu
   return new ApiError(status, "server_error", `The server could not do that (${status})`);
 }
 
+/** The copy on this phone, as far as reading goes. Registered by `main.tsx`. */
+export interface Local {
+  /** Whether this path can be answered from a copy. */
+  handles(path: string): boolean;
+  /** Whether there is a complete copy. */
+  ready(): Promise<boolean>;
+  /** The answer, or undefined when only the server can give one. */
+  read(path: string): Promise<unknown>;
+  queuedTitle(id: string): Promise<boolean>;
+}
+
+let local: Local | null = null;
+
+export function setLocal(copy: Local | null): void {
+  local = copy;
+}
+
+/** How long to wait for a page the phone could answer itself. */
+const PATIENCE = 5000;
+
+const noAnswer = () =>
+  new ApiError(0, "offline", "Could not reach BowerShelf. Check your connection.");
+
 interface Options {
   json?: unknown;
   file?: Blob;
   signal?: AbortSignal;
+  wait?: number; // milliseconds
+  quiet?: boolean; // do not report the write
 }
 
-async function send(method: string, path: string, options: Options = {}): Promise<Response> {
+interface Reply {
+  value: unknown;
+  headers: Headers;
+}
+
+/** A proxy's own page is not this server answering. */
+const ours = (body: unknown) =>
+  isObject(body) && isObject(body.detail) && typeof body.detail.code === "string";
+
+async function exchange(
+  method: string,
+  path: string,
+  options: Options,
+  signal: AbortSignal | undefined,
+): Promise<Reply> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const changes = method !== "GET";
   // Signing in has no session yet: any value will do there.
@@ -94,19 +135,13 @@ async function send(method: string, path: string, options: Options = {}): Promis
     headers["Content-Type"] = options.file.type || "application/octet-stream";
     body = options.file;
   }
-  let response: Response;
-  try {
-    response = await fetch(`/api/v1${path}`, {
-      method,
-      headers,
-      body,
-      signal: options.signal,
-      credentials: "same-origin",
-    });
-  } catch (error) {
-    if (options.signal?.aborted) throw error;
-    throw new ApiError(0, "offline", "Could not reach BowerShelf. Check your connection.");
-  }
+  const response = await fetch(`/api/v1${path}`, {
+    method,
+    headers,
+    body,
+    signal,
+    credentials: "same-origin",
+  });
   if (!response.ok) {
     let parsed: unknown;
     try {
@@ -114,30 +149,85 @@ async function send(method: string, path: string, options: Options = {}): Promis
     } catch {
       parsed = undefined;
     }
+    if ([502, 503, 504].includes(response.status) && !ours(parsed)) throw noAnswer();
     const error = errorFrom(response.status, parsed, response.headers.get("Retry-After"));
     if (response.status === 401 && error.code === "not_signed_in") signedOut();
     throw error;
   }
-  if (changes) for (const handler of written) handler();
-  return response;
+  if (changes && !options.quiet) for (const handler of written) handler();
+  let value: unknown;
+  if (response.status !== 204 && method !== "DELETE") {
+    try {
+      value = await response.json();
+    } catch (error) {
+      // A hotel's sign-in page answers 200 with something that is not ours.
+      if (response.status === 200) throw noAnswer();
+      throw error;
+    }
+  }
+  return { value, headers: response.headers };
+}
+
+async function send(method: string, path: string, options: Options = {}): Promise<Reply> {
+  const limit = options.wait === undefined ? null : new AbortController();
+  const stop = () => limit?.abort();
+  if (limit) options.signal?.addEventListener("abort", stop);
+  const timer = limit ? setTimeout(stop, options.wait) : undefined;
+  try {
+    return await exchange(method, path, options, limit?.signal ?? options.signal);
+  } catch (error) {
+    if (options.signal?.aborted || error instanceof ApiError) throw error;
+    if (error instanceof SyntaxError && !limit?.signal.aborted) throw error;
+    throw noAnswer();
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", stop);
+  }
 }
 
 async function data<T>(method: string, path: string, options?: Options): Promise<T> {
-  const response = await send(method, path, options);
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  return (await send(method, path, options)).value as T;
+}
+
+/** The server's answer, or the phone's when the server is out of reach. */
+async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const copy = local;
+  if (!copy) return data<T>("GET", path, { signal });
+  if (link.get().state === "online") {
+    try {
+      const wait = copy.handles(path) ? PATIENCE : undefined;
+      return await data<T>("GET", path, { signal, wait });
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const title = /^\/titles\/([^/?]+)$/.exec(path);
+      if (error.status === 0 && (await copy.ready())) link.set("offline");
+      else if (error.status === 401 && link.get().state !== "online") {
+        // The session ended and the page stays, on the copy.
+      } else if (!(error.status === 404 && title && (await copy.queuedTitle(title[1]!)))) {
+        throw error;
+      }
+    }
+  }
+  const found = await copy.read(path);
+  if (found === undefined) throw new ApiError(0, "offline", "Needs a connection");
+  return found as T;
 }
 
 export const api = {
-  get: <T>(path: string, signal?: AbortSignal) => data<T>("GET", path, { signal }),
-  post: <T>(path: string, json: unknown = {}) => data<T>("POST", path, { json }),
+  /** Always the server. */
+  fetch: <T>(path: string, signal?: AbortSignal, wait?: number) =>
+    data<T>("GET", path, { signal, wait }),
+  get: <T>(path: string, signal?: AbortSignal) => read<T>(path, signal),
+  post: <T>(path: string, json: unknown = {}, options: { wait?: number; quiet?: boolean } = {}) =>
+    data<T>("POST", path, { json, ...options }),
   patch: <T>(path: string, version: number, changes: object) =>
     data<T>("PATCH", path, { json: { version, changes } }),
   put: (path: string) => data<void>("PUT", path),
   upload: <T>(path: string, file: Blob) => data<T>("POST", path, { file }),
   /** Delete, and say which deletion it was so that it can be undone. */
   async remove(path: string): Promise<string | null> {
-    const response = await send("DELETE", path);
-    return response.headers.get(DELETION_HEADER);
+    const reply = await send("DELETE", path);
+    return reply.headers.get(DELETION_HEADER);
   },
 };
 

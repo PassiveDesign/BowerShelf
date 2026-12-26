@@ -75,8 +75,20 @@ describe("client", () => {
   });
 
   it("copes with a reply that is not JSON and with no network", async () => {
-    reply(502, "<html>");
+    reply(500, "<html>");
     expect((await failure(api.get("/home"))).code).toBe("server_error");
+    // A proxy's own page, or a hotel's sign-in page, is no answer from this server.
+    for (const [status, body] of [
+      [502, "<html>"],
+      [503, "<html>"],
+      [504, undefined],
+      [200, "<html>"],
+    ] as const) {
+      reply(status, body);
+      expect((await failure(api.get("/home"))).code).toBe("offline");
+    }
+    reply(503, { detail: { code: "lookup_busy", message: "Busy" } });
+    expect((await failure(api.get("/home"))).code).toBe("lookup_busy");
     vi.stubGlobal("fetch", async () => {
       throw new TypeError("no network");
     });
