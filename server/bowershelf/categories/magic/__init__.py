@@ -1,6 +1,6 @@
 """Magic cards. One title is one printing."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import Field, StringConstraints
@@ -15,6 +15,8 @@ from bowershelf.categories.contract import (
     Text,
     ViewSpec,
 )
+from bowershelf.categories.magic import lookup
+from bowershelf.lookups.scryfall import SCRYFALL, Scryfall
 
 Colour = Literal["W", "U", "B", "R", "G"]
 Finish = Literal["nonfoil", "foil", "etched"]
@@ -48,6 +50,11 @@ class CopyDetails(Details):
     finish: Finish
     language: Required = "en"
     condition: Condition | None = None
+
+
+def _scryfall_ref(details: dict[str, Any]) -> str | None:
+    card_id = details.get("scryfall_id")
+    return card_id if isinstance(card_id, str) else None
 
 
 _SUMMARY = ("name", "set_code", "collector_number", "rarity")
@@ -86,7 +93,16 @@ CATEGORY = Category(
     copy_details=CopyDetails,
     allows_stacks=True,
     barcodes=BarcodePolicy.NONE,
-    lookups=(LookupSpec("scryfall", "Scryfall", ("text", "set_number")),),
+    lookups=(
+        LookupSpec(
+            "scryfall",
+            "Scryfall",
+            ("text", "set_number"),
+            provider=Scryfall(lookup.details),
+            ref=_scryfall_ref,
+        ),
+    ),
+    vendors=(SCRYFALL,),
     filters=(
         FilterSpec("set", "Set", "title", "set_code"),
         FilterSpec("rarity", "Rarity", "title", "rarity"),

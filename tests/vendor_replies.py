@@ -8,6 +8,68 @@ THUMB = "https://i.discogs.com/signed/thumb-1.jpeg"
 PRIMARY = "https://i.discogs.com/signed/primary-1.jpeg"
 
 
+def card_id(number: int) -> str:
+    return f"00000000-0000-4000-8000-{number:012d}"
+
+
+def pictures(name: str) -> dict[str, str]:
+    base = "https://cards.scryfall.io"
+    return {
+        "small": f"{base}/small/{name}.jpg?1",
+        "normal": f"{base}/normal/{name}.jpg?1",
+        "art_crop": f"{base}/art_crop/{name}.jpg?1",
+    }
+
+
+def scryfall_card(
+    number: int = 1, set_code: str = "abc", collector_number: str | None = None, **changed: Any
+) -> dict[str, Any]:
+    """A one-sided card. A key changed to ``None`` is left out, as Scryfall leaves it out."""
+    reply: dict[str, Any] = {
+        "object": "card",
+        "id": card_id(number),
+        "name": f"Card {number}",
+        "set": set_code,
+        "set_name": "Set One",
+        "collector_number": collector_number or str(number),
+        "released_at": "2011-09-30",
+        "rarity": "rare",
+        "mana_cost": "{1}{U}",
+        "type_line": "Creature",
+        "colors": ["U"],
+        "finishes": ["nonfoil", "foil"],
+        "image_status": "highres_scan",
+        "image_uris": pictures(f"front/{number}"),
+        "prices": {"usd": "1.23"},
+    }
+    reply.update(changed)
+    return {name: value for name, value in reply.items() if value is not None}
+
+
+def two_sided_card(number: int = 2, **changed: Any) -> dict[str, Any]:
+    faces = [
+        {
+            "name": name,
+            "mana_cost": cost,
+            "type_line": kind,
+            "colors": colours,
+            "image_uris": pictures(f"{side}/{number}"),
+        }
+        for name, cost, kind, colours, side in (
+            ("Front One", "{1}{U}", "Creature", ["U"], "front"),
+            ("Back One", "", "Creature, Other", ["R", "W"], "back"),
+        )
+    ]
+    reply = scryfall_card(
+        number, name="Front One // Back One", mana_cost=None, colors=None, image_uris=None
+    )
+    return {**reply, "layout": "transform", "card_faces": faces, **changed}
+
+
+def card_list(*cards: dict[str, Any], **changed: Any) -> dict[str, Any]:
+    return {"object": "list", "has_more": False, "data": list(cards), **changed}
+
+
 def discogs_release(number: int = 1, **changed: Any) -> dict[str, Any]:
     reply: dict[str, Any] = {
         "id": number,
