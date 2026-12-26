@@ -1,4 +1,4 @@
-"""All SQL for titles, copies and locations.
+"""All SQL for the records people edit.
 
 Records go in and come out in their public API form. Values are always bound;
 the only text placed into SQL comes from the fixed tables in this module.
@@ -10,15 +10,30 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Kind = Literal["title", "copy", "location"]
+Kind = Literal["title", "copy", "location", "photo", "wishlist"]
 Record = dict[str, Any]
 
 SHARED = "shared"
 
-_TABLES: dict[Kind, str] = {"title": "titles", "copy": "copies", "location": "locations"}
+_TABLES: dict[Kind, str] = {
+    "title": "titles",
+    "copy": "copies",
+    "location": "locations",
+    "photo": "photos",
+    "wishlist": "wishlist_entries",
+}
 _STAMPS = ("version", "created_at", "updated_at", "deleted_at")
 _COLUMNS: dict[Kind, tuple[str, ...]] = {
-    "title": ("id", "category", "name", "year", "details", "details_version", *_STAMPS),
+    "title": (
+        "id",
+        "category",
+        "name",
+        "year",
+        "details",
+        "details_version",
+        "cover_photo_id",
+        *_STAMPS,
+    ),
     "copy": (
         "id",
         "title_id",
@@ -35,6 +50,18 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
         *_STAMPS,
     ),
     "location": ("id", "name", *_STAMPS),
+    "photo": ("id", "copy_id", "width", "height", *_STAMPS),
+    "wishlist": (
+        "id",
+        "title_id",
+        "user_id",
+        "priority",
+        "target_price_cents",
+        "currency",
+        "link",
+        "notes",
+        *_STAMPS,
+    ),
 }
 _CORE_SORTS = {"name": "t.name COLLATE NOCASE", "created_at": "t.created_at"}
 
@@ -100,6 +127,16 @@ def update(connection: sqlite3.Connection, kind: Kind, record: Record) -> None:
     )
     if kind == "title":
         _set_barcodes(connection, record["id"], record["barcodes"])
+
+
+def set_deletion(
+    connection: sqlite3.Connection, kind: Kind, record_id: str, deletion_id: str | None
+) -> None:
+    """Which delete removed a record. It is not part of the record's public form."""
+    connection.execute(
+        f"UPDATE {_TABLES[kind]} SET deletion_id = ? WHERE id = ?",  # noqa: S608 - fixed name
+        (deletion_id, record_id),
+    )
 
 
 def user_exists(connection: sqlite3.Connection, user_id: str) -> bool:

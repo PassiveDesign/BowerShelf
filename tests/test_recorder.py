@@ -99,3 +99,31 @@ def test_secret_keys_are_refused(database: Database, key: str) -> None:
         with pytest.raises(ValueError, match=key), database.write() as connection:
             write(connection, "create", None, record_form)
     assert counts(database) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("entity_type", ["photo", "wishlist"])
+def test_new_types_and_restore(database: Database, entity_type: str) -> None:
+    deleted = {"id": "x1", "version": 2, "deleted_at": "2026-01-02T03:04:05Z"}
+    restored = {"id": "x1", "version": 3, "deleted_at": None}
+    with database.write() as connection:
+        record(
+            connection,
+            actor_id="u1",
+            at=AT,
+            entity_type=entity_type,  # type: ignore[arg-type]
+            entity_id="x1",
+            version=3,
+            action="restore",
+            before=deleted,
+            after=restored,
+        )
+    with database.read() as connection:
+        change = connection.execute("SELECT * FROM changes").fetchone()
+        history = connection.execute("SELECT * FROM history").fetchone()
+    assert (change["entity_type"], change["op"]) == (entity_type, "upsert")
+    assert json.loads(change["data"]) == restored
+    assert history["action"] == "restore"
+    assert json.loads(history["fields"])["deleted_at"] == {
+        "old": "2026-01-02T03:04:05Z",
+        "new": None,
+    }

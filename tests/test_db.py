@@ -107,3 +107,64 @@ def test_health_reports_an_unreadable_database(
 
     monkeypatch.setattr(Database, "read", broken)
     assert client.get("/api/health").status_code == 503
+
+
+_AT = "2026-01-01T00:00:00Z"
+_LATER = "2026-01-02T00:00:00Z"
+
+
+def test_data_from_the_first_version_is_grouped_and_kept(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    first.mkdir()
+    shutil.copy(MIGRATIONS / "0001_initial.sql", first)
+    path = tmp_path / "a.db"
+    assert migrate(path, first) == 1
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', 'x', ?, ?)",
+            (_AT, _AT),
+        )
+        for title_id, deleted in (("live", None), ("gone", _LATER)):
+            connection.execute(
+                "INSERT INTO titles (id, category, name, details, details_version,"
+                " created_at, updated_at, deleted_at) VALUES (?, 'c', 'n', '{}', 1, ?, ?, ?)",
+                (title_id, _AT, _AT, deleted),
+            )
+        for copy_id, title_id, deleted in (
+            ("kept", "live", None),
+            ("alone", "live", _LATER),
+            ("with-title-1", "gone", _LATER),
+            ("with-title-2", "gone", _LATER),
+            ("before-title", "gone", _AT),
+        ):
+            connection.execute(
+                "INSERT INTO copies (id, title_id, quantity, details, details_version,"
+                " created_at, updated_at, deleted_at) VALUES (?, ?, 1, '{}', 1, ?, ?, ?)",
+                (copy_id, title_id, _AT, _AT, deleted),
+            )
+        connection.execute(
+            "INSERT INTO locations (id, name, created_at, updated_at, deleted_at)"
+            " VALUES ('l', 'Shelf', ?, ?, ?)",
+            (_AT, _AT, _LATER),
+        )
+        connection.execute(
+            "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
+            " VALUES (?, 'u', 'title', 'live', 1, 'create', '{}')",
+            (_AT,),
+        )
+        history = [tuple(row) for row in connection.execute("SELECT * FROM history")]
+
+    assert migrate(path) >= 2
+    with Database(path).read() as connection:
+        groups = {
+            row[0]: row[1]
+            for table in ("titles", "copies", "locations")
+            for row in connection.execute(f"SELECT id, deletion_id FROM {table}")  # noqa: S608
+        }
+        assert [tuple(row) for row in connection.execute("SELECT * FROM history")] == history
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert groups["live"] is None and groups["kept"] is None
+    assert groups["gone"] == groups["with-title-1"] == groups["with-title-2"]
+    separate = {groups[key] for key in ("gone", "alone", "before-title", "l")}
+    assert len(separate) == 4 and None not in separate

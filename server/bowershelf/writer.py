@@ -115,8 +115,8 @@ class Writer:
         )
         return after
 
-    def remove(self, kind: Kind, before: Record) -> None:
-        """Mark as deleted. The row stays."""
+    def remove(self, kind: Kind, before: Record, deletion_id: str) -> None:
+        """Mark as deleted. The row stays, under the id of this delete."""
         stamp = format_time(self.now)
         version = before["version"] + 1
         store.update(
@@ -124,6 +124,7 @@ class Writer:
             kind,
             {**before, "version": version, "updated_at": stamp, "deleted_at": stamp},
         )
+        store.set_deletion(self.connection, kind, before["id"], deletion_id)
         record(
             self.connection,
             actor_id=self.user.id,
@@ -135,3 +136,26 @@ class Writer:
             before=before,
             after=None,
         )
+
+    def restore(self, kind: Kind, before: Record) -> Record:
+        """Bring a deleted record back as a new version."""
+        after = {
+            **before,
+            "version": before["version"] + 1,
+            "updated_at": format_time(self.now),
+            "deleted_at": None,
+        }
+        store.update(self.connection, kind, after)
+        store.set_deletion(self.connection, kind, before["id"], None)
+        record(
+            self.connection,
+            actor_id=self.user.id,
+            at=self.now,
+            entity_type=kind,
+            entity_id=after["id"],
+            version=after["version"],
+            action="restore",
+            before=before,
+            after=after,
+        )
+        return after

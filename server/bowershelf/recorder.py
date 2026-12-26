@@ -7,14 +7,14 @@ import json
 import sqlite3
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from bowershelf.clock import format_time
 
-EntityType = Literal["user", "location", "title", "copy"]
-Action = Literal["create", "update", "delete"]
+EntityType = Literal["user", "location", "title", "copy", "photo", "wishlist"]
+Action = Literal["create", "update", "delete", "restore"]
 
-ENTITY_TYPES: frozenset[str] = frozenset({"user", "location", "title", "copy"})
+ENTITY_TYPES: frozenset[str] = frozenset(get_args(EntityType))
 _SECRET_KEYS = frozenset({"password", "password_hash", "token_hash"})
 
 

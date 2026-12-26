@@ -7,7 +7,7 @@ write happen in one write transaction, so a stale save is always refused.
 import sqlite3
 from datetime import date
 from typing import Annotated, Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
@@ -25,6 +25,8 @@ from bowershelf.store import SHARED, Record
 from bowershelf.writer import Writer, fresh
 
 router = APIRouter(prefix="/api/v1")
+
+DELETION_HEADER = "X-BowerShelf-Deletion-Id"
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 Year = Annotated[int, Field(ge=0, le=9999)]
@@ -217,6 +219,10 @@ def _create_copy(
     return copy
 
 
+def _deleted(deletion_id: str) -> Response:
+    return Response(status_code=204, headers={DELETION_HEADER: deletion_id})
+
+
 def _live_title(connection: sqlite3.Connection, title_id: str) -> Record:
     title = store.get(connection, "title", title_id)
     if title is None or title["deleted_at"] is not None:
@@ -246,6 +252,7 @@ def create_title(
         "barcodes": _barcodes(category, body.barcodes),
         "details": _details(category.title_details, body.details),
         "details_version": category.details_version,
+        "cover_photo_id": None,
     }
     currency = request.app.state.settings.currency
     with database.write() as connection:
@@ -361,10 +368,11 @@ def delete_title(
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
         title = writer.current("title", title_id, version, {})
+        deletion_id = uuid4().hex
         for copy in store.live_copies(connection, title["id"]):
-            writer.remove("copy", copy)
-        writer.remove("title", title)
-    return Response(status_code=204)
+            writer.remove("copy", copy, deletion_id)
+        writer.remove("title", title, deletion_id)
+    return _deleted(deletion_id)
 
 
 # Copies
@@ -432,8 +440,9 @@ def delete_copy(
         copy = writer.current("copy", copy_id, version, {})
         if len(store.live_copies(connection, copy["title_id"])) == 1:
             raise api_error(409, "last_copy", "Delete the title to remove its last copy")
-        writer.remove("copy", copy)
-    return Response(status_code=204)
+        deletion_id = uuid4().hex
+        writer.remove("copy", copy, deletion_id)
+    return _deleted(deletion_id)
 
 
 # Locations
@@ -498,8 +507,9 @@ def delete_location(
         location = writer.current("location", location_id, version, {})
         if store.location_in_use(connection, location["id"]):
             raise api_error(409, "location_in_use", "Move the copies out of this location first")
-        writer.remove("location", location)
-    return Response(status_code=204)
+        deletion_id = uuid4().hex
+        writer.remove("location", location, deletion_id)
+    return _deleted(deletion_id)
 
 
 # History

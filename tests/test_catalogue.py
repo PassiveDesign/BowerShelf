@@ -413,3 +413,19 @@ def test_a_record_longer_than_a_limit_is_still_read(
 def test_spaces_are_still_trimmed_from_details(client: TestClient, account: Account) -> None:
     created = add(client, record_body(details={"label": "  Label One  "}))
     assert created["details"] == {"label": "Label One"}
+
+
+def test_every_delete_names_its_group(client: TestClient, app: FastAPI, account: Account) -> None:
+    created = add(client, record_body(copies=[copy(), copy()]))
+    first, second = created["copies"]
+    one = client.delete(f"/api/v1/copies/{first['id']}?version=1")
+    both = client.delete(f"/api/v1/titles/{created['id']}?version=1")
+    assert one.status_code == both.status_code == 204
+    alone = one.headers["X-BowerShelf-Deletion-Id"]
+    together = both.headers["X-BowerShelf-Deletion-Id"]
+    assert alone != together
+    with app.state.database.read() as connection:
+        groups = dict(connection.execute("SELECT id, deletion_id FROM copies").fetchall())
+        title = connection.execute("SELECT deletion_id FROM titles").fetchone()[0]
+    assert groups == {first["id"]: alone, second["id"]: together}
+    assert title == together
