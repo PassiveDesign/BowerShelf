@@ -1,0 +1,780 @@
+[
+  {
+    "key": "magic",
+    "label": "Magic cards",
+    "details_version": 1,
+    "allows_stacks": true,
+    "barcodes": "none",
+    "lookups": [
+      {
+        "key": "scryfall",
+        "label": "Scryfall",
+        "inputs": [
+          "text",
+          "set_number"
+        ]
+      }
+    ],
+    "filters": [
+      {
+        "key": "set",
+        "label": "Set",
+        "scope": "title",
+        "path": "set_code"
+      },
+      {
+        "key": "rarity",
+        "label": "Rarity",
+        "scope": "title",
+        "path": "rarity"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "scope": "title",
+        "path": "colours"
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "scope": "copy",
+        "path": "finish"
+      },
+      {
+        "key": "language",
+        "label": "Language",
+        "scope": "copy",
+        "path": "language"
+      },
+      {
+        "key": "condition",
+        "label": "Condition",
+        "scope": "copy",
+        "path": "condition"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "set",
+        "label": "Set",
+        "path": "set_code"
+      },
+      {
+        "key": "collector_number",
+        "label": "Collector number",
+        "path": "collector_number"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "set_code",
+        "collector_number",
+        "rarity"
+      ],
+      "detail_fields": [
+        "name",
+        "set_code",
+        "set_name",
+        "collector_number",
+        "year",
+        "rarity",
+        "mana_cost",
+        "type_line",
+        "colours",
+        "faces",
+        "scryfall_id"
+      ],
+      "copy_fields": [
+        "owner",
+        "quantity",
+        "finish",
+        "language",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "set_code",
+        "set_name",
+        "collector_number",
+        "year",
+        "rarity",
+        "mana_cost",
+        "type_line",
+        "colours",
+        "faces",
+        "scryfall_id",
+        "owner",
+        "quantity",
+        "finish",
+        "language",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "title_schema": {
+      "$defs": {
+        "Face": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Name"
+            },
+            "mana_cost": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mana Cost"
+            },
+            "type_line": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Type Line"
+            }
+          },
+          "title": "Face",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "set_code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Set Code",
+          "type": "string"
+        },
+        "set_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set Name"
+        },
+        "collector_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Collector Number",
+          "type": "string"
+        },
+        "rarity": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rarity"
+        },
+        "mana_cost": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mana Cost"
+        },
+        "type_line": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Line"
+        },
+        "colours": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "W",
+                  "U",
+                  "B",
+                  "R",
+                  "G"
+                ],
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colours"
+        },
+        "faces": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Face"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Faces"
+        },
+        "scryfall_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scryfall Id"
+        }
+      },
+      "required": [
+        "set_code",
+        "collector_number"
+      ],
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "finish": {
+          "enum": [
+            "nonfoil",
+            "foil",
+            "etched"
+          ],
+          "title": "Finish",
+          "type": "string"
+        },
+        "language": {
+          "default": "en",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Language",
+          "type": "string"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "LP",
+                "MP",
+                "HP",
+                "DMG"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        }
+      },
+      "required": [
+        "finish"
+      ],
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
+    "key": "vinyl",
+    "label": "Vinyl",
+    "details_version": 1,
+    "allows_stacks": false,
+    "barcodes": "product",
+    "lookups": [
+      {
+        "key": "discogs",
+        "label": "Discogs",
+        "inputs": [
+          "barcode",
+          "text",
+          "release_url"
+        ]
+      }
+    ],
+    "filters": [
+      {
+        "key": "genre",
+        "label": "Genre",
+        "scope": "title",
+        "path": "genres"
+      },
+      {
+        "key": "style",
+        "label": "Style",
+        "scope": "title",
+        "path": "styles"
+      },
+      {
+        "key": "label",
+        "label": "Label",
+        "scope": "title",
+        "path": "label"
+      },
+      {
+        "key": "media_condition",
+        "label": "Media condition",
+        "scope": "copy",
+        "path": "media_condition"
+      },
+      {
+        "key": "sleeve_condition",
+        "label": "Sleeve condition",
+        "scope": "copy",
+        "path": "sleeve_condition"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "artist",
+        "label": "Artist",
+        "path": "artists[0]"
+      },
+      {
+        "key": "label",
+        "label": "Label",
+        "path": "label"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "artists",
+        "year",
+        "format_text"
+      ],
+      "detail_fields": [
+        "name",
+        "artists",
+        "year",
+        "label",
+        "catalogue_number",
+        "country",
+        "release_date",
+        "format_text",
+        "discs",
+        "size",
+        "speed",
+        "colour",
+        "genres",
+        "styles",
+        "track_list",
+        "discogs_id",
+        "barcodes"
+      ],
+      "copy_fields": [
+        "owner",
+        "media_condition",
+        "sleeve_condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "artists",
+        "year",
+        "label",
+        "catalogue_number",
+        "country",
+        "release_date",
+        "format_text",
+        "discs",
+        "size",
+        "speed",
+        "colour",
+        "genres",
+        "styles",
+        "track_list",
+        "discogs_id",
+        "barcodes",
+        "owner",
+        "media_condition",
+        "sleeve_condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "title_schema": {
+      "$defs": {
+        "Track": {
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Position"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Title"
+            },
+            "duration": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Duration"
+            }
+          },
+          "title": "Track",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "artists": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artists"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "catalogue_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalogue Number"
+        },
+        "country": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "release_date": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Date"
+        },
+        "format_text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format Text"
+        },
+        "discs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discs"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed"
+        },
+        "colour": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colour"
+        },
+        "genres": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Genres"
+        },
+        "styles": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Styles"
+        },
+        "track_list": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Track"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track List"
+        },
+        "discogs_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discogs Id"
+        }
+      },
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "media_condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "VG+",
+                "VG",
+                "G+",
+                "G",
+                "F",
+                "P"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Condition"
+        },
+        "sleeve_condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "VG+",
+                "VG",
+                "G+",
+                "G",
+                "F",
+                "P",
+                "generic"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sleeve Condition"
+        }
+      },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  }
+]

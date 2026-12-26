@@ -1,4 +1,5 @@
 from dataclasses import replace
+from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
@@ -8,6 +9,7 @@ from pydantic import Field, ValidationError
 from bowershelf.categories import magic, vinyl
 from bowershelf.categories.contract import Category, Details, FilterSpec, SortSpec, Text
 from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
+from scripts.describe_categories import described
 from tests.conftest import Account
 
 
@@ -127,3 +129,8 @@ def test_endpoint_lists_both(client: TestClient, account: Account) -> None:
 
 def test_endpoint_needs_sign_in(client: TestClient) -> None:
     assert client.get("/api/v1/categories").status_code == 401
+
+
+def test_the_web_tests_see_the_current_categories() -> None:
+    file = Path(__file__).parents[1] / "web" / "tests" / "categories.json"
+    assert file.read_text("utf-8") == described(), "run scripts/describe_categories.py"

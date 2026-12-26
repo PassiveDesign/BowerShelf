@@ -15,7 +15,7 @@ from bowershelf.security.sessions import CurrentUser
 router = APIRouter(prefix="/api/v1")
 
 
-def _describe(category: Category) -> dict[str, Any]:
+def describe(category: Category) -> dict[str, Any]:
     return {
         "key": category.key,
         "label": category.label,
@@ -33,7 +33,7 @@ def _describe(category: Category) -> dict[str, Any]:
 
 @router.get("/categories")
 def categories(user: CurrentUser, registry: RegistryDep) -> list[dict[str, Any]]:
-    return [_describe(category) for category in registry]
+    return [describe(category) for category in registry]
 
 
 @router.get("/categories/{key}/values/{filter_key}")

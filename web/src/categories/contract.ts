@@ -1,0 +1,67 @@
+// The web half of a category: one folder with a default export of this shape.
+import type { ComponentType } from "react";
+
+export type Details = Record<string, unknown>;
+export type FieldKind = "text" | "int" | "choice" | "choices" | "list" | "rows";
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export interface FieldSpec {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  required?: boolean;
+  options?: readonly Option[];
+  columns?: readonly { key: string; label: string }[]; // for "rows"
+  hint?: string;
+}
+
+export interface TitleLike {
+  name: string;
+  year: number | null;
+  details: Details;
+}
+
+export interface CopyLike {
+  details: Details;
+}
+
+export interface CategoryModule {
+  key: string;
+  label: string;
+  one: string;
+  nameLabel: string;
+  stacks: boolean;
+  barcodes: boolean;
+  titleFields: readonly FieldSpec[]; // details only
+  copyFields: readonly FieldSpec[];
+  creators(details: Details): string; // for tiles
+  summary(title: TitleLike): string; // second line of a list row
+  condition(copy: CopyLike): string; // one line on a copy
+  copyDefaults: Details;
+  filters: readonly { key: string; label: string; options?: FieldSpec["options"] }[];
+  sorts: readonly { key: string; label: string }[];
+  Detail?: ComponentType<{ title: TitleLike }>; // only when the field list is not enough
+}
+
+/** A detail as text, or "" when it is not there. */
+export const text = (value: unknown): string =>
+  typeof value === "string" || typeof value === "number" ? String(value) : "";
+
+export const texts = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(text).filter(Boolean) : [];
+
+export const rows = (value: unknown): Details[] =>
+  Array.isArray(value) ? (value.filter((row) => typeof row === "object" && row) as Details[]) : [];
+
+export const joined = (...parts: unknown[]): string => parts.map(text).filter(Boolean).join(" · ");
+
+/** Options whose label is the value itself unless one is given. */
+export const options = (values: readonly string[], labels: Record<string, string> = {}): Option[] =>
+  values.map((value) => ({ value, label: labels[value] ?? value }));
+
+export const optionLabel = (list: readonly Option[] | undefined, value: unknown): string =>
+  list?.find((option) => option.value === value)?.label ?? text(value);

@@ -108,3 +108,5 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 @media (min-width: 700px) {
   .toast-place { bottom: var(--pad); }
 }
+
+.fact-pair { display: contents; }

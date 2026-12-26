@@ -1,0 +1,72 @@
+// Each web module covers exactly what the server says its category holds.
+import { describe, expect, it } from "vitest";
+
+import { modules } from "../src/categories";
+import type { FieldSpec } from "../src/categories/contract";
+import described from "./categories.json";
+
+interface Schema {
+  type?: string;
+  enum?: string[];
+  items?: Schema;
+  anyOf?: Schema[];
+  $ref?: string;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  $defs?: Record<string, Schema>;
+}
+
+function shape(property: Schema, root: Schema) {
+  const real = property.anyOf?.find((option) => option.type !== "null") ?? property;
+  if (real.enum) return { kind: "choice", options: real.enum };
+  if (real.type === "integer") return { kind: "int" };
+  if (real.type !== "array") return { kind: "text" };
+  const items = real.items!;
+  if (items.enum) return { kind: "choices", options: items.enum };
+  if (!items.$ref) return { kind: "list" };
+  const inner = root.$defs![items.$ref.split("/").pop()!]!;
+  return { kind: "rows", columns: Object.keys(inner.properties!) };
+}
+
+const expected = (schema: Schema) =>
+  Object.entries(schema.properties ?? {}).map(([key, property]) => ({
+    key,
+    required: schema.required?.includes(key) ?? false,
+    ...shape(property, schema),
+  }));
+
+const actual = (fields: readonly FieldSpec[]) =>
+  fields.map((spec) => ({
+    key: spec.key,
+    required: spec.required ?? false,
+    kind: spec.kind,
+    ...(spec.options ? { options: spec.options.map((option) => option.value) } : {}),
+    ...(spec.columns ? { columns: spec.columns.map((column) => column.key) } : {}),
+  }));
+
+describe("category modules", () => {
+  it("are the server's categories", () => {
+    expect(modules.map((module) => module.key).sort()).toEqual(
+      described.map((category) => category.key).sort(),
+    );
+  });
+
+  it.each(described)("$key matches", (category) => {
+    const module = modules.find((item) => item.key === category.key)!;
+    expect(module.label).toBe(category.label);
+    expect(module.stacks).toBe(category.allows_stacks);
+    expect(module.barcodes).toBe(category.barcodes === "product");
+    expect(actual(module.titleFields)).toEqual(expected(category.title_schema as unknown as Schema));
+    expect(actual(module.copyFields)).toEqual(expected(category.copy_schema as unknown as Schema));
+    expect(module.sorts).toEqual(category.sorts.map(({ key, label }) => ({ key, label })));
+    expect(module.filters.map(({ key, label }) => ({ key, label }))).toEqual(
+      category.filters.map(({ key, label }) => ({ key, label })),
+    );
+    for (const filter of category.filters) {
+      const fields = filter.scope === "title" ? module.titleFields : module.copyFields;
+      const field = fields.find((spec) => spec.key === filter.path)!;
+      const offered = module.filters.find((item) => item.key === filter.key)!.options;
+      expect(offered, filter.key).toEqual(field.options);
+    }
+  });
+});
