@@ -35,6 +35,7 @@ WORKDIR /app
 RUN apk add --no-cache su-exec=0.3-r0
 COPY --from=builder /opt/venv /opt/venv
 COPY server /app/server
+COPY scripts/live_check.py /app/scripts/live_check.py
 COPY --from=web /web/dist /app/web/dist
 COPY docker/entrypoint.sh /app/entrypoint.sh
 ENV PATH="/opt/venv/bin:$PATH" \

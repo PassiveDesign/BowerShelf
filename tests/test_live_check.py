@@ -1,0 +1,88 @@
+"""The deployer's check calls each configured service once and shows no secret."""
+
+import httpx2
+import pytest
+
+from scripts.live_check import main
+from tests.conftest import FakeVendors
+
+KEY = "BOWERSHELF_DISCOGS_TOKEN"
+ENV = {KEY: "invented-key", "BOWERSHELF_CONTACT_EMAIL": "owner@example.test"}
+PROBES = {
+    "api.discogs.com": "/database/search",
+    "musicbrainz.org": "/ws/2/url",
+    "coverartarchive.org": "/release/76df3287-6cda-33eb-8e9a-044b5e15ffdd/front-250",
+    "api.scryfall.com": "/cards/isd/51",
+}
+
+
+def answer_all(vendors: FakeVendors, answer: httpx2.Response | None = None) -> None:
+    for host, path in PROBES.items():
+        vendors.register("GET", host, path, answer or httpx2.Response(200, json={}))
+
+
+def run(vendors: FakeVendors, env: dict[str, str]) -> int:
+    return main(env, vendors, sleep=lambda seconds: None)
+
+
+def test_each_configured_provider_is_called_once(
+    vendors: FakeVendors, capsys: pytest.CaptureFixture[str]
+) -> None:
+    answer_all(vendors)
+    assert run(vendors, ENV) == 0
+    assert sorted(capsys.readouterr().out.splitlines()) == [
+        "PASS Cover Art Archive",
+        "PASS Discogs",
+        "PASS MusicBrainz",
+        "PASS Scryfall",
+    ]
+    assert sorted(call.url.host for call in vendors.calls) == sorted(PROBES)
+
+    vendors.calls.clear()
+    assert run(vendors, {}) == 0
+    assert f"SKIP Discogs: {KEY} is not set" in capsys.readouterr().out.splitlines()
+    assert "api.discogs.com" not in [call.url.host for call in vendors.calls]
+    assert len(vendors.calls) == 3
+
+
+def timeout(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ReadTimeout(f"timed out: {request.headers.get('authorization')} invented-key")
+
+
+@pytest.mark.parametrize(
+    ("answer", "exit_code", "reason"),
+    [
+        (httpx2.Response(200, json={}), 0, ""),
+        (httpx2.Response(401), 1, "refused"),
+        (httpx2.Response(429), 1, "busy"),
+        (httpx2.Response(500, text="invented-key"), 1, "failed"),
+        (httpx2.Response(404), 1, "not found"),
+        (timeout, 1, "failed"),
+    ],
+)
+def test_the_output_holds_no_secret(
+    vendors: FakeVendors,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    answer: object,
+    exit_code: int,
+    reason: str,
+) -> None:
+    answer_all(vendors)
+    vendors.register("GET", "api.discogs.com", "/database/search", answer)  # type: ignore[arg-type]
+    assert run(vendors, ENV) == exit_code
+    output = capsys.readouterr()
+    everything = output.out + output.err + caplog.text
+    assert "invented-key" not in everything
+    assert "owner@example.test" not in everything
+    assert "https://" not in output.out + output.err
+    wanted = f"FAIL Discogs: {reason}" if reason else "PASS Discogs"
+    assert wanted in output.out.splitlines()
+    assert "PASS Scryfall" in output.out.splitlines()
+
+
+def test_unusable_settings(vendors: FakeVendors, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(vendors, {KEY: "two words"}) == 2
+    output = capsys.readouterr()
+    assert output.out == "" and KEY in output.err and "two words" not in output.err
+    assert vendors.calls == []
