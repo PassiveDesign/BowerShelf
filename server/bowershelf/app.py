@@ -2,14 +2,18 @@
 
 from pathlib import Path
 
+import argon2
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from bowershelf import __version__
-from bowershelf.api import health
+from bowershelf.api import accounts, health
+from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
 from bowershelf.migrate import migrate
+from bowershelf.security.passwords import Passwords
+from bowershelf.security.setup_code import SetupCode
 
 WEB_INDEX = Path(__file__).parents[2] / "web" / "index.html"
 
@@ -18,8 +22,8 @@ def create_app(
     settings: Settings,
     *,
     registry: object | None = None,
-    clock: object | None = None,
-    hasher: object | None = None,
+    clock: Clock | None = None,
+    hasher: argon2.PasswordHasher | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="BowerShelf",
@@ -33,7 +37,11 @@ def create_app(
     database = Database(settings.config_dir / "bowershelf.db")
     migrate(database.path)
     app.state.database = database
+    app.state.clock = clock or SystemClock()
+    app.state.passwords = Passwords(hasher)
+    app.state.setup_code = SetupCode(database)
     app.include_router(health.router)
+    app.include_router(accounts.router)
 
     if WEB_INDEX.is_file():
 
