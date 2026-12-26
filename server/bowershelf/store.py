@@ -202,6 +202,30 @@ class TitleQuery:
     descending: bool = False
     limit: int = 50
     offset: int = 0
+    terms: tuple[str, ...] = ()  # folded; each must be in the search text
+    owned: bool | None = None  # whether there is a live copy
+    wishlist: str | None = None  # "any", or the id of the person who wants it
+
+
+def _copy_conditions(query: TitleQuery) -> tuple[list[str], list[Any]]:
+    """What a single copy must meet, all at once."""
+    clauses: list[str] = []
+    values: list[Any] = []
+    if query.owner == SHARED:
+        clauses.append("c.owner_id IS NULL")
+    elif query.owner is not None:
+        clauses.append("c.owner_id = ?")
+        values.append(query.owner)
+    if query.location_id is not None:
+        clauses.append("c.location_id = ?")
+        values.append(query.location_id)
+    for item in query.filters:
+        if item.scope == "copy":
+            clauses.append(
+                "EXISTS (SELECT 1 FROM json_each(c.details, ?) WHERE CAST(value AS TEXT) = ?)"
+            )
+            values += [f"$.{item.path}", item.value]
+    return clauses, values
 
 
 def _where(query: TitleQuery) -> tuple[str, list[Any]]:
@@ -216,26 +240,30 @@ def _where(query: TitleQuery) -> tuple[str, list[Any]]:
             "EXISTS (SELECT 1 FROM title_barcodes b WHERE b.title_id = t.id AND b.code = ?)"
         )
         values.append(query.barcode)
-    if query.owner == SHARED:
-        clauses.append(f"EXISTS ({copy_of_title} AND c.owner_id IS NULL)")
-    elif query.owner is not None:
-        clauses.append(f"EXISTS ({copy_of_title} AND c.owner_id = ?)")
-        values.append(query.owner)
-    if query.location_id is not None:
-        clauses.append(f"EXISTS ({copy_of_title} AND c.location_id = ?)")
-        values.append(query.location_id)
+    copy_clauses, copy_values = _copy_conditions(query)
+    if copy_clauses:
+        clauses.append(f"EXISTS ({copy_of_title} AND {' AND '.join(copy_clauses)})")
+        values += copy_values
     for item in query.filters:
         # json_each handles both a single value and a list.
         if item.scope == "title":
             clauses.append(
                 "EXISTS (SELECT 1 FROM json_each(t.details, ?) WHERE CAST(value AS TEXT) = ?)"
             )
-        else:
-            clauses.append(
-                "EXISTS (SELECT 1 FROM copies c, json_each(c.details, ?) j"
-                " WHERE c.title_id = t.id AND c.deleted_at IS NULL AND CAST(j.value AS TEXT) = ?)"
-            )
-        values += [f"$.{item.path}", item.value]
+            values += [f"$.{item.path}", item.value]
+    if query.owned is not None:
+        clauses.append(f"{'' if query.owned else 'NOT '}EXISTS ({copy_of_title})")
+    if query.wishlist is not None:
+        entry = "SELECT 1 FROM wishlist_entries w WHERE w.title_id = t.id AND w.deleted_at IS NULL"
+        if query.wishlist != "any":
+            entry += " AND w.user_id = ?"
+            values.append(query.wishlist)
+        clauses.append(f"EXISTS ({entry})")
+    for term in query.terms:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM title_search s WHERE s.title_id = t.id AND instr(s.text, ?) > 0)"
+        )
+        values.append(term)
     return " AND ".join(clauses), values
 
 
@@ -267,3 +295,121 @@ def find_titles(connection: sqlite3.Connection, query: TitleQuery) -> tuple[list
         [*values, *order_values, query.limit, query.offset],
     ).fetchall()
     return [_from_row(connection, "title", row) for row in rows], total
+
+
+def _marks(items: Sequence[str]) -> str:
+    return ", ".join("?" * len(items))
+
+
+def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[str, Record]:
+    """What a list row shows about each title: one query per table for the whole page."""
+    found: dict[str, Record] = {
+        title_id: {
+            "copies": 0,
+            "quantity": 0,
+            "owners": [],
+            "location_ids": [],
+            "lowest_price": None,
+            "wanted_by": [],
+            "cover": None,
+        }
+        for title_id in title_ids
+    }
+    ids = list(found)
+    if not ids:
+        return found
+    for row in connection.execute(
+        "SELECT title_id, owner_id, location_id, quantity, price_cents, currency FROM copies"  # noqa: S608
+        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)}) ORDER BY created_at, id",
+        ids,
+    ):
+        summary = found[row["title_id"]]
+        summary["copies"] += 1
+        summary["quantity"] += row["quantity"]
+        owner = row["owner_id"] or SHARED
+        if owner not in summary["owners"]:
+            summary["owners"].append(owner)
+        place = row["location_id"]
+        if place is not None and place not in summary["location_ids"]:
+            summary["location_ids"].append(place)
+        cents, lowest = row["price_cents"], summary["lowest_price"]
+        if cents is not None and (lowest is None or cents < lowest["cents"]):
+            summary["lowest_price"] = {"cents": cents, "currency": row["currency"]}
+    for row in connection.execute(
+        "SELECT title_id, user_id FROM wishlist_entries"  # noqa: S608 - only placeholders
+        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)}) ORDER BY created_at, id",
+        ids,
+    ):
+        found[row["title_id"]]["wanted_by"].append(row["user_id"])
+    photos: dict[str, list[str]] = {}
+    for row in connection.execute(
+        "SELECT c.title_id, p.id FROM photos p JOIN copies c ON c.id = p.copy_id"  # noqa: S608
+        " WHERE p.deleted_at IS NULL AND c.deleted_at IS NULL"
+        f" AND c.title_id IN ({_marks(ids)}) ORDER BY p.created_at, p.id",
+        ids,
+    ):
+        photos.setdefault(row["title_id"], []).append(row["id"])
+    for row in connection.execute(
+        f"SELECT id, cover_photo_id FROM titles WHERE id IN ({_marks(ids)})",  # noqa: S608
+        ids,
+    ):
+        live = photos.get(row["id"])
+        if live:
+            chosen = row["cover_photo_id"]
+            found[row["id"]]["cover"] = chosen if chosen in live else live[0]
+    return found
+
+
+def with_summaries(connection: sqlite3.Connection, titles: list[Record]) -> list[Record]:
+    found = summaries(connection, [title["id"] for title in titles])
+    return [{**title, "summary": found[title["id"]]} for title in titles]
+
+
+def filter_values(
+    connection: sqlite3.Connection,
+    category: str,
+    scope: Literal["title", "copy"],
+    path: str,
+    limit: int = 200,
+) -> list[Record]:
+    """The values in use for one filter, with how many live titles have each."""
+    if scope == "title":
+        source = "titles t, json_each(t.details, ?) j WHERE"
+    else:
+        source = (
+            "titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL,"
+            " json_each(c.details, ?) j WHERE"
+        )
+    rows = connection.execute(
+        "SELECT CAST(j.value AS TEXT) AS value, COUNT(DISTINCT t.id) AS count"  # noqa: S608
+        f" FROM {source} t.deleted_at IS NULL AND t.category = ? AND j.value IS NOT NULL"
+        " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?",
+        (f"$.{path}", category, limit),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def recent_titles(connection: sqlite3.Connection, limit: int = 8) -> list[Record]:
+    """Titles by their newest live copy."""
+    rows = connection.execute(
+        "SELECT t.* FROM titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL"
+        " WHERE t.deleted_at IS NULL GROUP BY t.id"
+        " ORDER BY MAX(c.created_at) DESC, MAX(c.rowid) DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return [_from_row(connection, "title", row) for row in rows]
+
+
+def counts_by_category(connection: sqlite3.Connection) -> list[Record]:
+    """Owned titles in every category, including ones this server does not know."""
+    rows = connection.execute(
+        "SELECT t.category, COUNT(DISTINCT t.id) AS titles, SUM(c.quantity) AS quantity"
+        " FROM titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL"
+        " WHERE t.deleted_at IS NULL GROUP BY t.category ORDER BY t.category"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def wanted_count(connection: sqlite3.Connection) -> int:
+    row = connection.execute("SELECT COUNT(*) FROM wishlist_entries WHERE deleted_at IS NULL")
+    return int(row.fetchone()[0])

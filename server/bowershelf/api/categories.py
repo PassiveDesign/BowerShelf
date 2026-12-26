@@ -5,8 +5,11 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from bowershelf import store
 from bowershelf.categories.contract import Category
 from bowershelf.categories.registry import RegistryDep
+from bowershelf.db import DatabaseDep
+from bowershelf.errors import api_error
 from bowershelf.security.sessions import CurrentUser
 
 router = APIRouter(prefix="/api/v1")
@@ -31,3 +34,17 @@ def _describe(category: Category) -> dict[str, Any]:
 @router.get("/categories")
 def categories(user: CurrentUser, registry: RegistryDep) -> list[dict[str, Any]]:
     return [_describe(category) for category in registry]
+
+
+@router.get("/categories/{key}/values/{filter_key}")
+def values(
+    key: str, filter_key: str, user: CurrentUser, database: DatabaseDep, registry: RegistryDep
+) -> list[dict[str, Any]]:
+    """The values a filter can usefully offer."""
+    category = registry.get(key)
+    specs = {spec.key: spec for spec in category.filters} if category else {}
+    if filter_key not in specs:
+        raise api_error(404, "not_found", "There is no such filter")
+    spec = specs[filter_key]
+    with database.read() as connection:
+        return store.filter_values(connection, key, spec.scope, spec.path)

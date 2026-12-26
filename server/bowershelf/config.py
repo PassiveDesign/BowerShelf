@@ -8,6 +8,7 @@ from pathlib import Path
 
 DEFAULT_PORT = 8485
 DEFAULT_CURRENCY = "AUD"
+PHOTO_MAX_BYTES = 25 * 1024 * 1024
 
 
 class ConfigError(ValueError):

@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
-from bowershelf import store
+from bowershelf import search, store
 from bowershelf.barcodes import BarcodeError, normalise
 from bowershelf.categories.contract import BarcodePolicy, Category, Details
 from bowershelf.categories.registry import Registry, RegistryDep
@@ -278,6 +278,9 @@ def list_titles(
     order: Literal["asc", "desc"] = "asc",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=10**12)] = 0,
+    q: Annotated[str, Query(max_length=200)] = "",
+    owned: bool | None = None,
+    wishlist: Literal["any"] | UUID | None = None,
 ) -> dict[str, Any]:
     chosen = None if category is None else _category(registry, category)
     if barcode is not None:
@@ -316,9 +319,13 @@ def list_titles(
         descending=order == "desc",
         limit=limit,
         offset=offset,
+        terms=search.terms(q),
+        owned=owned,
+        wishlist=None if wishlist is None else str(wishlist),
     )
     with database.read() as connection:
         items, total = store.find_titles(connection, query)
+        items = store.with_summaries(connection, items)
     return {"items": items, "total": total}
 
 

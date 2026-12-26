@@ -429,3 +429,105 @@ def test_every_delete_names_its_group(client: TestClient, app: FastAPI, account:
         title = connection.execute("SELECT deletion_id FROM titles").fetchone()[0]
     assert groups == {first["id"]: alone, second["id"]: together}
     assert title == together
+
+
+def listed(client: TestClient, query: str = "") -> dict[str, Any]:
+    response = client.get(f"/api/v1/titles?{query}")
+    assert response.status_code == 200, response.text
+    return {item["name"]: item["summary"] for item in response.json()["items"]}
+
+
+def place(client: TestClient, name: str) -> str:
+    return str(client.post("/api/v1/locations", json={"name": name}).json()["id"])
+
+
+def want(app: FastAPI, title_id: str, user_id: str) -> None:
+    with app.state.database.write() as connection:
+        connection.execute(
+            "INSERT INTO wishlist_entries (id, title_id, user_id, created_at, updated_at)"
+            " VALUES (?, ?, ?, 'now', 'now')",
+            (str(uuid4()), title_id, user_id),
+        )
+
+
+def test_a_list_row_sums_up_its_copies(client: TestClient, app: FastAPI, account: Account) -> None:
+    shelf = place(client, "Shelf")
+    stack = copy(quantity=3, details={"finish": "foil"}, price_cents=500, currency="NZD")
+    other = copy(account.user_id, location_id=shelf, details={"finish": "nonfoil"}, price_cents=900)
+    created = add(client, card_body(copies=[stack, other]))
+    want(app, created["id"], account.user_id)
+    assert listed(client)["Card One"] == {
+        "copies": 2,
+        "quantity": 4,
+        "owners": ["shared", account.user_id],
+        "location_ids": [shelf],
+        "lowest_price": {"cents": 500, "currency": "NZD"},
+        "wanted_by": [account.user_id],
+        "cover": None,
+    }
+
+
+def test_one_copy_must_meet_every_copy_filter(client: TestClient, account: Account) -> None:
+    shelf = place(client, "Shelf")
+    mine = copy(account.user_id, details={"finish": "nonfoil"})
+    shared = copy(location_id=shelf, details={"finish": "foil"})
+    add(client, card_body(copies=[mine, shared]))
+    me = f"owner={account.user_id}"
+    assert list(listed(client, me)) == ["Card One"]
+    assert list(listed(client, f"location_id={shelf}")) == ["Card One"]
+    assert listed(client, f"{me}&location_id={shelf}") == {}
+    assert listed(client, f"category=magic&filter=finish:foil&{me}") == {}
+    assert list(listed(client, f"category=magic&filter=finish:nonfoil&{me}")) == ["Card One"]
+    assert list(listed(client, "category=magic&filter=finish:foil&owner=shared")) == ["Card One"]
+
+
+def test_owned_and_wanted(client: TestClient, app: FastAPI, account: Account) -> None:
+    add(client, record_body("Owned"))
+    wanted = add(client, record_body("Wanted"))
+    want(app, wanted["id"], account.user_id)
+    with app.state.database.write() as connection:
+        connection.execute("DELETE FROM copies WHERE title_id = ?", (wanted["id"],))
+    assert list(listed(client, "owned=true")) == ["Owned"]
+    assert list(listed(client, "owned=false")) == ["Wanted"]
+    assert list(listed(client, "wishlist=any")) == ["Wanted"]
+    assert list(listed(client, f"wishlist={account.user_id}")) == ["Wanted"]
+    assert listed(client, f"wishlist={uuid4()}") == {}
+    assert len(listed(client)) == 2
+
+
+def test_filter_values(client: TestClient, account: Account) -> None:
+    add(client, record_body("A", details={"genres": ["Jazz", "Rock"]}))
+    gone = add(client, record_body("B", details={"genres": ["Folk"]}))
+    add(client, record_body("C", details={"genres": ["Rock"]}, copies=[copy(), copy()]))
+    client.delete(f"/api/v1/titles/{gone['id']}?version=1")
+    assert client.get("/api/v1/categories/vinyl/values/genre").json() == [
+        {"value": "Rock", "count": 2},
+        {"value": "Jazz", "count": 1},
+    ]
+    assert client.get("/api/v1/categories/vinyl/values/media_condition").json() == []
+    assert client.get("/api/v1/categories/vinyl/values/nothing").status_code == 404
+    assert client.get("/api/v1/categories/nothing/values/genre").status_code == 404
+
+
+def test_home_and_settings(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    created = [add(client, record_body(f"Album {number}")) for number in range(9)]
+    clock.advance(minutes=1)
+    client.post("/api/v1/copies", json={"title_id": created[0]["id"], **copy()})
+    stack = add(client, card_body())
+    with app.state.database.write() as connection:
+        connection.execute("UPDATE titles SET category = 'zz' WHERE id = ?", (stack["id"],))
+    want(app, created[1]["id"], account.user_id)
+    home = client.get("/api/v1/home").json()
+    names = [item["name"] for item in home["recent"]]
+    assert len(names) == 8 and names[:2] == ["Card One", "Album 0"]
+    assert home["recent"][1]["summary"]["copies"] == 2
+    assert home["counts"] == [
+        {"category": "vinyl", "titles": 9, "quantity": 10},
+        {"category": "zz", "titles": 1, "quantity": 4},
+    ]
+    assert home["wanted"] == 1
+    settings = client.get("/api/v1/settings").json()
+    assert settings["currency"] == "AUD"
+    assert settings["photo_max_bytes"] == 25 * 1024 * 1024

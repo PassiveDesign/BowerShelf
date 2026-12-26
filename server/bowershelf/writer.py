@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from bowershelf import store
+from bowershelf import search, store
 from bowershelf.categories.registry import Registry
 from bowershelf.clock import format_time
 from bowershelf.errors import api_error
@@ -48,6 +48,13 @@ class Writer:
     def fresh(self, record_id: str) -> Record:
         return fresh(record_id, self.now)
 
+    def _index(self, kind: Kind, changed: Record) -> None:
+        """Keep the search text in step with what was just written."""
+        if kind == "title":
+            search.reindex(self.connection, self.registry, changed["id"])
+        elif kind in ("copy", "wishlist"):
+            search.reindex(self.connection, self.registry, changed["title_id"])
+
     def create(self, kind: Kind, new: Record) -> None:
         if store.get(self.connection, kind, new["id"]) is not None:
             raise api_error(409, "id_exists", "Something with this ID already exists")
@@ -63,6 +70,7 @@ class Writer:
             before=None,
             after=new,
         )
+        self._index(kind, new)
 
     def current(self, kind: Kind, record_id: UUID, version: int, yours: dict[str, Any]) -> Record:
         """The record to change, refusing a stale version before anything else."""
@@ -113,6 +121,7 @@ class Writer:
             before=before,
             after=after,
         )
+        self._index(kind, after)
         return after
 
     def remove(self, kind: Kind, before: Record, deletion_id: str) -> None:
@@ -136,6 +145,7 @@ class Writer:
             before=before,
             after=None,
         )
+        self._index(kind, before)
 
     def restore(self, kind: Kind, before: Record) -> Record:
         """Bring a deleted record back as a new version."""
@@ -158,4 +168,5 @@ class Writer:
             before=before,
             after=after,
         )
+        self._index(kind, after)
         return after

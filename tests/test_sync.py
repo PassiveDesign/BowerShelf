@@ -225,7 +225,8 @@ def test_replaying_the_feed_gives_the_live_records(client: TestClient, busy: Act
     for listed in titles["items"]:
         full = client.get(f"/api/v1/titles/{listed['id']}").json()
         copies |= {item["id"]: item for item in full["copies"]}
-    assert replayed["title"] == {item["id"]: item for item in titles["items"]}
+    listed = [{k: v for k, v in item.items() if k != "summary"} for item in titles["items"]]
+    assert replayed["title"] == {item["id"]: item for item in listed}
     assert replayed["copy"] == copies
     assert replayed["location"] == {
         item["id"]: item for item in client.get("/api/v1/locations").json()
