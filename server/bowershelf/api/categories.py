@@ -22,7 +22,11 @@ def describe(category: Category) -> dict[str, Any]:
         "details_version": category.details_version,
         "allows_stacks": category.allows_stacks,
         "barcodes": category.barcodes,
-        "lookups": [asdict(spec) for spec in category.lookups],
+        # By hand: a provider is code, not something to send.
+        "lookups": [
+            {"key": spec.key, "label": spec.label, "inputs": spec.inputs}
+            for spec in category.lookups
+        ],
         "filters": [asdict(spec) for spec in category.filters],
         "sorts": [asdict(spec) for spec in category.sorts],
         "views": asdict(category.views),

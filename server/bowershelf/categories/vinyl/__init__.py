@@ -1,7 +1,7 @@
 """Vinyl records."""
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints, field_validator
 
@@ -15,6 +15,8 @@ from bowershelf.categories.contract import (
     Text,
     ViewSpec,
 )
+from bowershelf.categories.vinyl import lookup
+from bowershelf.lookups.discogs import DISCOGS, Discogs
 
 # Goldmine grades.
 Grade = Literal["M", "NM", "VG+", "VG", "G+", "G", "F", "P"]
@@ -65,6 +67,11 @@ class CopyDetails(Details):
     sleeve_condition: SleeveGrade | None = None
 
 
+def _discogs_ref(details: dict[str, Any]) -> str | None:
+    number = details.get("discogs_id")
+    return str(number) if isinstance(number, int) else None
+
+
 _SUMMARY = ("name", "artists", "year", "format_text")
 _TITLE = (
     "name",
@@ -105,7 +112,16 @@ CATEGORY = Category(
     copy_details=CopyDetails,
     allows_stacks=False,
     barcodes=BarcodePolicy.PRODUCT,
-    lookups=(LookupSpec("discogs", "Discogs", ("barcode", "text", "release_url")),),
+    lookups=(
+        LookupSpec(
+            "discogs",
+            "Discogs",
+            ("barcode", "text", "release_url"),
+            provider=Discogs(lookup.FORMAT, lookup.details),
+            ref=_discogs_ref,
+        ),
+    ),
+    vendors=(DISCOGS,),
     filters=(
         FilterSpec("genre", "Genre", "title", "genres"),
         FilterSpec("style", "Style", "title", "styles"),

@@ -57,6 +57,23 @@ def _gap(vendor: Vendor, host: str) -> float | None:
     return None
 
 
+def image_address(vendor: Vendor, url: str | None) -> str | None:
+    """The address, if a browser may load it: ``https`` and one of the vendor's image hosts."""
+    if not url:
+        return None
+    try:
+        address = httpx2.URL(url)
+    except (httpx2.InvalidURL, ValueError):
+        return None
+    usable_address = (
+        address.scheme == "https"
+        and address.host in vendor.image_hosts
+        and not address.userinfo
+        and address.port is None
+    )
+    return url if usable_address else None
+
+
 class Web:
     def __init__(
         self,

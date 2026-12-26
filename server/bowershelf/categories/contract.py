@@ -1,10 +1,13 @@
 """What a category module provides. Core code knows categories only through this."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from bowershelf.lookups.contract import Provider, Vendor
 
 # Any text a person can type into a detail. Every string in a category needs a limit.
 Text = Annotated[str, StringConstraints(max_length=500)]
@@ -23,11 +26,13 @@ class BarcodePolicy(StrEnum):
 
 @dataclass(frozen=True)
 class LookupSpec:
-    """Describes a lookup. Providers are not part of this version."""
+    """A way of looking something up, and who answers it."""
 
     key: str
     label: str
     inputs: tuple[str, ...]
+    provider: Provider | None = None
+    ref: Callable[[dict[str, Any]], str | None] | None = None  # the vendor's id, from details
 
 
 @dataclass(frozen=True)
@@ -67,3 +72,4 @@ class Category:
     sorts: tuple[SortSpec, ...]
     views: ViewSpec
     people: tuple[str, ...] = ()  # title details that name creators, for search
+    vendors: tuple[Vendor, ...] = ()  # the outside services it uses

@@ -8,6 +8,7 @@ from typing import Annotated, Any, cast
 from fastapi import Depends, Request
 
 from bowershelf.categories.contract import Category
+from bowershelf.lookups.contract import Vendor
 
 MODULES = [
     "bowershelf.categories.magic",
@@ -78,6 +79,12 @@ def _check(category: Category) -> None:
             raise RegistryError(f"{category.key}: sort {sort.key} names an unknown field")
         if sort.key in CORE_SORTS:
             raise RegistryError(f"{category.key}: sort {sort.key} hides a core sort")
+    for lookup in category.lookups:
+        provider = lookup.provider
+        if provider is None or provider.vendor is None:
+            continue
+        if provider.vendor not in category.vendors:
+            raise RegistryError(f"{category.key}: lookup {lookup.key} uses an unlisted service")
     if set(category.people) - title:
         raise RegistryError(f"{category.key}: people names unknown fields")
     for model in (category.title_details, category.copy_details):
@@ -103,6 +110,11 @@ class Registry:
 
     def __iter__(self) -> Iterator[Category]:
         return iter(self._categories.values())
+
+    def vendors(self) -> list[Vendor]:
+        """Every outside service any category uses, once each."""
+        found = {vendor.key: vendor for category in self for vendor in category.vendors}
+        return list(found.values())
 
 
 def load_registry(modules: list[str]) -> Registry:
