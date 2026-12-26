@@ -4,13 +4,17 @@ import { Empty } from "./parts/Empty";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
 import { Add } from "./screens/Add";
+import { Bin } from "./screens/Bin";
 import { Collection } from "./screens/Collection";
 import { Home } from "./screens/Home";
+import { LocationPage } from "./screens/LocationPage";
+import { Locations } from "./screens/Locations";
 import { More } from "./screens/More";
 import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
 import { SignIn } from "./screens/SignIn";
 import { TitlePage } from "./screens/TitlePage";
+import { Wishlists } from "./screens/Wishlists";
 import { SessionGate, type Gate } from "./session";
 
 const PAGES = [
@@ -60,6 +64,11 @@ function screen(route: Route): ReactNode {
   if (match("/add", route.path)) return <Add />;
   const title = match("/title/:id", route.path);
   if (title) return <TitlePage key={title.id} id={title.id!} />;
+  if (match("/wishlists", route.path)) return <Wishlists query={route.query} />;
+  if (match("/locations", route.path)) return <Locations />;
+  const location = match("/locations/:id", route.path);
+  if (location) return <LocationPage key={location.id} id={location.id!} />;
+  if (match("/bin", route.path)) return <Bin />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
   return (

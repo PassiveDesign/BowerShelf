@@ -1,0 +1,77 @@
+// Deleted things, kept for 30 days.
+import { useState } from "react";
+
+import { api, messageOf } from "../api/client";
+import { useLoad } from "../api/load";
+import type { BinItem, Page } from "../api/types";
+import { Empty } from "../parts/Empty";
+import { ErrorNote } from "../parts/ErrorNote";
+import { Pager } from "../parts/Pager";
+import { useToast } from "../parts/Toast";
+import { useSession } from "../session";
+
+const SIZE = 50;
+const DAY = 24 * 60 * 60 * 1000;
+const KINDS: Record<BinItem["type"], string> = {
+  title: "Title",
+  copy: "Copy",
+  wishlist: "Wishlist entry",
+  photo: "Photo",
+  location: "Location",
+};
+const day = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" });
+
+export function daysLeft(expires: string, now: number): string {
+  const days = Math.max(0, Math.ceil((Date.parse(expires) - now) / DAY));
+  return `${days} ${days === 1 ? "day" : "days"} left`;
+}
+
+export function Bin() {
+  const { refresh } = useSession();
+  const toast = useToast();
+  const [offset, setOffset] = useState(0);
+  const { data, error, reload } = useLoad<Page<BinItem>>(`/bin?limit=${SIZE}&offset=${offset}`);
+  const [problem, setProblem] = useState("");
+
+  async function restore(item: BinItem) {
+    setProblem("");
+    try {
+      await api.post(`/bin/${item.deletion_id}/restore`);
+      toast({ text: `Restored ${item.name}` });
+      if (item.type === "location") await refresh();
+    } catch (failure) {
+      setProblem(`${item.name}: ${messageOf(failure)}`);
+    }
+    reload();
+  }
+
+  return (
+    <div className="page">
+      <h1>Bin</h1>
+      <ErrorNote message={problem || error?.message} />
+      {data && data.total === 0 ? <Empty title="The bin is empty" /> : null}
+      <ul className="list">
+        {data?.items.map((item) => (
+          <li key={item.deletion_id} className="wish">
+            <span className="row-text">
+              <b>{item.name}</b>
+              <small>{[KINDS[item.type], item.detail].filter(Boolean).join(" · ")}</small>
+              <small>
+                Deleted {day.format(new Date(item.deleted_at))} ·{" "}
+                {daysLeft(item.expires_at, Date.now())}
+              </small>
+            </span>
+            <button
+              type="button"
+              aria-label={`Restore ${item.name}`}
+              onClick={() => void restore(item)}
+            >
+              Restore
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Pager offset={offset} size={SIZE} total={data?.total ?? 0} onChange={setOffset} />
+    </div>
+  );
+}

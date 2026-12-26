@@ -38,6 +38,7 @@ export function CopySheet({
   copy,
   stacks = [],
   create,
+  version: from = 1,
   onDone,
   onClose,
 }: {
@@ -46,6 +47,7 @@ export function CopySheet({
   copy?: Copy; // being edited
   stacks?: readonly Copy[]; // those a new copy could join
   create?: (values: NewCopyValues, version: number) => Promise<void>;
+  version?: number; // of what creating takes away
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -60,7 +62,7 @@ export function CopySheet({
 
   async function add(values: NewCopyValues) {
     setAsk(null);
-    await form.save(1, async (version) => {
+    await form.save(from, async (version) => {
       await create!(values, version);
       onDone();
     });
