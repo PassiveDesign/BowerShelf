@@ -22,6 +22,7 @@ import { TitleForm, titleFieldNames } from "../forms/TitleForm";
 import { useSave } from "../forms/useSave";
 import { WishFields, WISH_FIELDS } from "../forms/WishFields";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Lookup } from "../parts/Lookup";
 import { useToast } from "../parts/Toast";
 import { navigate } from "../router";
 import { useSession } from "../session";
@@ -68,28 +69,39 @@ function NewTitle({ module }: { module: CategoryModule }) {
   }
 
   return (
-    <form className="block" onSubmit={submit} noValidate>
-      <TitleForm module={module} draft={title} onChange={setTitle} errors={form.errors} />
-      <fieldset className="field choices">
-        <legend>What is this?</legend>
-        <label>
-          <input type="radio" name="kind" checked={own} onChange={() => setOwn(true)} />I own it
-        </label>
-        <label>
-          <input type="radio" name="kind" checked={!own} onChange={() => setOwn(false)} />
-          On my wishlist
-        </label>
-      </fieldset>
-      {own ? (
-        <CopyFields module={module} draft={copy} onChange={setCopy} errors={form.errors} />
-      ) : (
-        <WishFields draft={wish} onChange={setWish} errors={form.errors} />
-      )}
-      <ErrorNote message={form.problem} />
-      <button type="submit" className="primary" disabled={form.busy}>
-        Add
-      </button>
-    </form>
+    <>
+      {module.lookups?.map((lookup) => (
+        <Lookup
+          key={lookup.key}
+          module={module}
+          lookup={lookup}
+          draft={title}
+          onFill={setTitle}
+        />
+      ))}
+      <form className="block" onSubmit={submit} noValidate>
+        <TitleForm module={module} draft={title} onChange={setTitle} errors={form.errors} />
+        <fieldset className="field choices">
+          <legend>What is this?</legend>
+          <label>
+            <input type="radio" name="kind" checked={own} onChange={() => setOwn(true)} />I own it
+          </label>
+          <label>
+            <input type="radio" name="kind" checked={!own} onChange={() => setOwn(false)} />
+            On my wishlist
+          </label>
+        </fieldset>
+        {own ? (
+          <CopyFields module={module} draft={copy} onChange={setCopy} errors={form.errors} />
+        ) : (
+          <WishFields draft={wish} onChange={setWish} errors={form.errors} />
+        )}
+        <ErrorNote message={form.problem} />
+        <button type="submit" className="primary" disabled={form.busy}>
+          Add
+        </button>
+      </form>
+    </>
   );
 }
 

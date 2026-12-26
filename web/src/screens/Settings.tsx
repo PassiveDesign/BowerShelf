@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 
 import { api, ApiError, messageOf, type FieldError } from "../api/client";
+import { useLoad } from "../api/load";
+import type { Service } from "../api/types";
 import { errorFor, unplaced } from "../forms/errors";
 import { Field } from "../forms/Field";
 import { ErrorNote } from "../parts/ErrorNote";
@@ -65,6 +67,66 @@ function AddPerson() {
   );
 }
 
+const STATES: Record<Service["state"], string> = {
+  no_key: "Not set up",
+  unused: "Not used yet",
+  ok: "Working",
+  busy: "Busy, try again later",
+  refused: "The key was not accepted",
+  failed: "Did not answer properly",
+};
+
+function keyWords(service: Service): string {
+  if (service.needs.length === 0) return "No key needed";
+  return service.configured ? "Key set" : `No key. Set ${service.needs.join(" and ")}`;
+}
+
+function Lookups() {
+  const { data, error, reload } = useLoad<Service[]>("/lookups");
+  const [checking, setChecking] = useState("");
+  const [problem, setProblem] = useState("");
+
+  async function check(key: string) {
+    setChecking(key);
+    setProblem("");
+    try {
+      await api.post(`/lookups/${key}/check`);
+    } catch (failure) {
+      setProblem(messageOf(failure));
+    }
+    setChecking("");
+    reload();
+  }
+
+  return (
+    <section className="block">
+      <h2>Lookups</h2>
+      <ErrorNote message={error?.message ?? problem} />
+      <ul className="list">
+        {data?.map((service) => (
+          <li key={service.key} className="candidate">
+            <span className="row-text">
+              <b>{service.label}</b>
+              <small>
+                {keyWords(service)} · {STATES[service.state]}
+              </small>
+              {service.notice ? <small>{service.notice}</small> : null}
+            </span>
+            <button
+              type="button"
+              aria-label={`Check ${service.label}`}
+              disabled={checking !== ""}
+              onClick={() => void check(service.key)}
+            >
+              Check
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Settings() {
   const { user, users, settings, signOut } = useSession();
   const [theme, setTheme] = useState<Choice>(getChoice);
@@ -105,6 +167,7 @@ export function Settings() {
         </ul>
         {user.is_admin ? <AddPerson /> : null}
       </section>
+      <Lookups />
       <section className="block">
         <h2>About</h2>
         <dl className="facts-list">

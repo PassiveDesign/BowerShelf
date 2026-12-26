@@ -1,7 +1,7 @@
 // One title: what it is, each copy, its photos, and who wants it.
 import { useState } from "react";
 
-import { api } from "../api/client";
+import { api, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { Copy, Entry, Title } from "../api/types";
 import { moduleFor } from "../categories";
@@ -15,8 +15,10 @@ import { Cover } from "../parts/Cover";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Photos } from "../parts/Photos";
+import { Refresh } from "../parts/Refresh";
 import { TitleFacts } from "../parts/TitleFacts";
 import { TitleSheet } from "../parts/TitleSheet";
+import { useToast } from "../parts/Toast";
 import { useUndo } from "../parts/useUndo";
 import { WishSheet } from "../parts/WishSheet";
 import { personName } from "../people";
@@ -144,6 +146,73 @@ function Wanted({ entry }: { entry: Entry }) {
   );
 }
 
+/** A vendor's picture, shown while online when there is nothing stored. */
+function LiveCover({ id, name, creators }: { id: string; name: string; creators: string }) {
+  const { data } = useLoad<{ url: string } | null>(`/titles/${id}/live-image`);
+  return <Cover cover={null} live={data?.url} name={name} creators={creators} large />;
+}
+
+/** Where the title's details came from: the credit, a refresh and the cover. */
+function Sources({
+  title,
+  module,
+  onChanged,
+}: {
+  title: Title;
+  module: CategoryModule;
+  onChanged: () => void;
+}) {
+  const toast = useToast();
+  const [problem, setProblem] = useState("");
+  const found = (module.lookups ?? []).flatMap((lookup) => {
+    const id = lookup.ref(title.details);
+    return id === null ? [] : [{ lookup, id, page: lookup.page(title.details) }];
+  });
+
+  async function lookForCover() {
+    setProblem("");
+    try {
+      await api.post(`/titles/${title.id}/cover`);
+      toast({ text: "Looking for a cover. It can take a minute" });
+    } catch (error) {
+      setProblem(messageOf(error));
+    }
+  }
+
+  return (
+    <>
+      {found.map(({ lookup, id, page }) => (
+        <div key={lookup.key} className="source">
+          <p className="muted">
+            {page ? (
+              <a href={page} target="_blank" rel="noopener">
+                {lookup.credit}
+              </a>
+            ) : (
+              lookup.credit
+            )}
+          </p>
+          <div className="actions">
+            <Refresh
+              title={title}
+              module={module}
+              lookup={lookup}
+              vendorId={id}
+              onChanged={onChanged}
+            />
+            {title.cover?.type === "cover" ? null : (
+              <button type="button" onClick={() => void lookForCover()}>
+                Look for a cover
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      <ErrorNote message={problem} />
+    </>
+  );
+}
+
 function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const { user, categories } = useSession();
   const [open, setOpen] = useState<Open>(null);
@@ -154,6 +223,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const label = categories.find((item) => item.key === title.category)?.label ?? title.category;
   const module = known ?? unknownModule(title.category, label);
   const mine = title.wishlist.find((entry) => entry.user_id === user.id);
+  const sourced = module.lookups?.some((lookup) => lookup.ref(title.details) !== null);
   const close = () => setOpen(null);
   const done = () => {
     setOpen(null);
@@ -163,12 +233,16 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   return (
     <div className="page">
       <div className="title-head">
-        <Cover
-          cover={title.cover}
-          name={title.name}
-          creators={module.creators(title.details)}
-          large
-        />
+        {title.cover === null && sourced ? (
+          <LiveCover id={title.id} name={title.name} creators={module.creators(title.details)} />
+        ) : (
+          <Cover
+            cover={title.cover}
+            name={title.name}
+            creators={module.creators(title.details)}
+            large
+          />
+        )}
         <div>
           <h1>{title.name}</h1>
           {module.creators(title.details) ? (
@@ -197,6 +271,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
             </button>
           </div>
           {known ? null : <p className="muted">Update BowerShelf to add more of these.</p>}
+          <Sources title={title} module={module} onChanged={reload} />
         </div>
       </div>
       <section className="block">
