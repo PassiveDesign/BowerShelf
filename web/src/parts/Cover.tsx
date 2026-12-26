@@ -1,24 +1,41 @@
-/** The small photo, or a tile with the title and its creators. */
+import { useState } from "react";
+
+import type { CoverRef } from "../api/types";
+
+const FOLDERS = { photo: "photos", cover: "covers" } as const;
+
+/**
+ * A stored picture, a vendor's picture shown while online, or a tile with the title and its
+ * creators. A vendor's picture is shown whole: it may not be cropped.
+ */
 export function Cover({
-  photo,
+  cover,
+  live,
   name,
   creators,
   large = false,
 }: {
-  photo: string | null;
+  cover: CoverRef | null;
+  live?: string | null;
   name: string;
   creators?: string;
   large?: boolean;
 }) {
+  const [failed, setFailed] = useState("");
   const className = large ? "cover large" : "cover";
-  if (photo) {
-    const size = large ? "large" : "small";
+  const stored = cover
+    ? `/api/v1/${FOLDERS[cover.type]}/${cover.id}?size=${large ? "large" : "small"}`
+    : null;
+  const src = stored ?? (live && live !== failed ? live : null);
+  if (src) {
+    const whole = cover?.type !== "photo";
     return (
       <img
-        className={className}
-        src={`/api/v1/photos/${photo}?size=${size}`}
+        className={whole ? `${className} whole` : className}
+        src={src}
         alt={`Cover of ${name}`}
         loading="lazy"
+        onError={stored ? undefined : () => setFailed(src)}
       />
     );
   }

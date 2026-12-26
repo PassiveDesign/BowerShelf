@@ -52,7 +52,7 @@ function Item({
 
   return (
     <li className="wish">
-      <Cover photo={item.title.cover} name={name} creators={module?.creators(item.title.details)} />
+      <Cover cover={item.title.cover} name={name} creators={module?.creators(item.title.details)} />
       <span className="row-text">
         <b>
           <Link to={`/title/${item.title.id}`}>{name}</Link>

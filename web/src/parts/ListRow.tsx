@@ -32,7 +32,7 @@ export function ListRow({
     .join(" · ");
   return (
     <Link to={`/title/${item.id}`} className="row-link">
-      <Cover photo={summary.cover} name={item.name} creators={module?.creators(item.details)} />
+      <Cover cover={summary.cover} name={item.name} creators={module?.creators(item.details)} />
       <span className="row-text">
         <b>{item.name}</b>
         <small>{second}</small>

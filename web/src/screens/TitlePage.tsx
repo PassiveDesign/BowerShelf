@@ -153,11 +153,6 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const known = moduleFor(title.category);
   const label = categories.find((item) => item.key === title.category)?.label ?? title.category;
   const module = known ?? unknownModule(title.category, label);
-  const photoIds = title.photos.map((photo) => photo.id);
-  const cover =
-    title.cover_photo_id && photoIds.includes(title.cover_photo_id)
-      ? title.cover_photo_id
-      : (photoIds[0] ?? null);
   const mine = title.wishlist.find((entry) => entry.user_id === user.id);
   const close = () => setOpen(null);
   const done = () => {
@@ -168,7 +163,12 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   return (
     <div className="page">
       <div className="title-head">
-        <Cover photo={cover} name={title.name} creators={module.creators(title.details)} large />
+        <Cover
+          cover={title.cover}
+          name={title.name}
+          creators={module.creators(title.details)}
+          large
+        />
         <div>
           <h1>{title.name}</h1>
           {module.creators(title.details) ? (

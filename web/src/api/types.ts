@@ -51,6 +51,12 @@ export interface Entry extends Versioned {
   marked_by?: string | null;
 }
 
+/** What stands for a title: a photo of a copy, or a picture stored from a vendor. */
+export interface CoverRef {
+  type: "photo" | "cover";
+  id: string;
+}
+
 export interface TitleRecord extends Versioned {
   category: string;
   name: string;
@@ -61,6 +67,7 @@ export interface TitleRecord extends Versioned {
 }
 
 export interface Title extends TitleRecord {
+  cover: CoverRef | null;
   copies: Copy[];
   photos: Photo[];
   wishlist: Entry[];
@@ -73,7 +80,7 @@ export interface Summary {
   location_ids: string[];
   lowest_price: { cents: number; currency: string } | null;
   wanted_by: string[];
-  cover: string | null;
+  cover: CoverRef | null;
 }
 
 export interface ListItem extends TitleRecord {
@@ -93,7 +100,7 @@ export interface WishItem extends Entry {
     year: number | null;
     details: Details;
     copies: Copy[];
-    cover: string | null;
+    cover: CoverRef | null;
   };
 }
 
@@ -101,6 +108,86 @@ export interface CategoryInfo {
   key: string;
   label: string;
   allows_stacks: boolean;
+  lookups: { key: string; label: string; inputs: string[] }[];
+  imports: { key: string; label: string; hint: string }[];
+}
+
+export interface Candidate {
+  ref: string;
+  name: string;
+  detail: string;
+  link: string;
+  image: string | null;
+}
+
+export interface SearchReply {
+  candidates: Candidate[];
+  more: boolean;
+}
+
+export interface Draft {
+  name: string;
+  year: number | null;
+  barcodes: string[];
+  details: Details;
+}
+
+export interface FetchReply {
+  ref: string;
+  link: string;
+  draft: Draft;
+  image: string | null;
+}
+
+export interface Service {
+  key: string;
+  label: string;
+  needs: string[];
+  configured: boolean;
+  state: "no_key" | "unused" | "ok" | "busy" | "refused" | "failed";
+  notice: string;
+}
+
+export interface ImportRow {
+  line: number;
+  name: string;
+  detail: string;
+}
+
+export interface ImportPreview {
+  digest: string;
+  currency: string;
+  counts: Record<
+    | "rows"
+    | "cards"
+    | "titles"
+    | "new"
+    | "same"
+    | "changed"
+    | "removed"
+    | "missing"
+    | "unmatched",
+    number
+  >;
+  new: (ImportRow & {
+    quantity: number;
+    price_cents: number | null;
+    have: number;
+    similar: boolean;
+  })[];
+  changed: (ImportRow & { from: number; to: number })[];
+  removed: (ImportRow & { quantity: number })[];
+  missing: { name: string; detail: string; quantity: number }[];
+  unmatched: (ImportRow & { reason: string })[];
+  unmatched_csv: string;
+  earlier: { owner: string; at: string }[];
+}
+
+export interface ImportDone {
+  batch_id: string;
+  titles_added: number;
+  added: number;
+  changed: number;
 }
 
 export interface Settings {

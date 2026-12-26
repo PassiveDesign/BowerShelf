@@ -95,6 +95,24 @@ const magic: CategoryModule = {
     { key: "collector_number", label: "Collector number" },
   ],
   Detail: Faces,
+  lookups: [
+    {
+      key: "scryfall",
+      label: "Scryfall",
+      credit: "Card data and images from Scryfall.",
+      inputs: [
+        { by: "text", label: "Card name" },
+        { by: "set_number", label: "Set and number", hint: "isd 51" },
+      ],
+      ref: (details) => text(details.scryfall_id) || null,
+      page: (details) => {
+        const set = text(details.set_code);
+        const number = text(details.collector_number);
+        if (!set || !number) return null;
+        return `https://scryfall.com/card/${encodeURIComponent(set)}/${encodeURIComponent(number)}`;
+      },
+    },
+  ],
 };
 
 export default magic;

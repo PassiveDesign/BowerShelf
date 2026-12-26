@@ -29,6 +29,15 @@ export interface CopyLike {
   details: Details;
 }
 
+export interface LookupModule {
+  key: string;
+  label: string;
+  credit: string; // the words to show beside the vendor's data
+  inputs: readonly { by: string; label: string; hint?: string }[];
+  ref(details: Details): string | null; // the vendor's id, when the title has one
+  page(details: Details): string | null; // the vendor's public page
+}
+
 export interface CategoryModule {
   key: string;
   label: string;
@@ -45,6 +54,7 @@ export interface CategoryModule {
   filters: readonly { key: string; label: string; options?: FieldSpec["options"] }[];
   sorts: readonly { key: string; label: string }[];
   Detail?: ComponentType<{ title: TitleLike }>; // only when the field list is not enough
+  lookups?: readonly LookupModule[];
 }
 
 /** A detail as text, or "" when it is not there. */

@@ -62,6 +62,13 @@ describe("category modules", () => {
     expect(module.filters.map(({ key, label }) => ({ key, label }))).toEqual(
       category.filters.map(({ key, label }) => ({ key, label })),
     );
+    expect(
+      (module.lookups ?? []).map(({ key, label, inputs }) => ({
+        key,
+        label,
+        inputs: inputs.map((input) => input.by),
+      })),
+    ).toEqual(category.lookups);
     for (const filter of category.filters) {
       const fields = filter.scope === "title" ? module.titleFields : module.copyFields;
       const field = fields.find((spec) => spec.key === filter.path)!;

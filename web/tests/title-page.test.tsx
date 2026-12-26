@@ -35,6 +35,7 @@ const title: Title = {
   barcodes: [],
   details: { future_title_field: "TITLEVALUE" },
   cover_photo_id: null,
+  cover: null,
   copies: [copy],
   photos: [],
   wishlist: [],

@@ -14,6 +14,9 @@ const SLEEVE = options([...GRADES, "generic"], { generic: "Generic" });
 
 const creators = (details: TitleLike["details"]) => texts(details.artists).join(", ");
 
+const release = (details: TitleLike["details"]) =>
+  typeof details.discogs_id === "number" ? String(details.discogs_id) : null;
+
 function TrackList({ title }: { title: TitleLike }) {
   const tracks = rows(title.details.track_list);
   if (tracks.length === 0) return null;
@@ -90,6 +93,23 @@ const vinyl: CategoryModule = {
     { key: "label", label: "Label" },
   ],
   Detail: TrackList,
+  lookups: [
+    {
+      key: "discogs",
+      label: "Discogs",
+      credit: "Data provided by Discogs.",
+      inputs: [
+        { by: "barcode", label: "Barcode" },
+        { by: "text", label: "Artist or title" },
+        { by: "release_url", label: "Release address" },
+      ],
+      ref: release,
+      page: (details) => {
+        const id = release(details);
+        return id ? `https://www.discogs.com/release/${id}` : null;
+      },
+    },
+  ],
 };
 
 export default vinyl;
