@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import { Empty } from "./parts/Empty";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
+import { Add } from "./screens/Add";
 import { Collection } from "./screens/Collection";
 import { Home } from "./screens/Home";
 import { More } from "./screens/More";
 import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
 import { SignIn } from "./screens/SignIn";
+import { TitlePage } from "./screens/TitlePage";
 import { SessionGate, type Gate } from "./session";
 
 const PAGES = [
@@ -55,6 +57,9 @@ export function Frame({ path, children }: { path?: string; children: ReactNode }
 function screen(route: Route): ReactNode {
   if (match("/", route.path)) return <Home />;
   if (match("/collection", route.path)) return <Collection query={route.query} />;
+  if (match("/add", route.path)) return <Add />;
+  const title = match("/title/:id", route.path);
+  if (title) return <TitlePage key={title.id} id={title.id!} />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
   return (

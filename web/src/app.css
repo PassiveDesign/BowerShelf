@@ -110,3 +110,7 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 }
 
 .fact-pair { display: contents; }
+
+form.block { gap: 14px; }
+.choices label { min-height: 44px; }
+.copy .facts-list { font-size: var(--fs-s); }

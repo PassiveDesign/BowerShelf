@@ -1,4 +1,25 @@
-import type { FieldError } from "../api/client";
+import type { ApiError, FieldError } from "../api/client";
+
+// Refusals that name no field but are about one.
+const ABOUT: Record<string, string> = {
+  bad_barcode: "barcodes",
+  barcodes_not_used: "barcodes",
+  unknown_location: "location_id",
+  unknown_owner: "owner",
+  stacks_not_allowed: "quantity",
+  bad_link: "link",
+  name_taken: "name",
+  username_taken: "username",
+};
+
+/** A server error as field errors, and what is left to say for the form as a whole. */
+export function fieldErrors(error: ApiError) {
+  const field = ABOUT[error.code];
+  const errors = field ? [{ field, message: error.message }, ...error.errors] : error.errors;
+  const rest = (fields: readonly string[]) =>
+    errors.length === 0 ? error.message : unplaced(errors, fields);
+  return { errors, rest };
+}
 
 /** Whether a problem the server reported is about this field. */
 export function about(error: FieldError, field: string): boolean {

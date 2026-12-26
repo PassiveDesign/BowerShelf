@@ -1,0 +1,301 @@
+// One title: what it is, each copy, its photos, and who wants it.
+import { useState } from "react";
+
+import { api } from "../api/client";
+import { useLoad } from "../api/load";
+import type { Copy, Entry, Title } from "../api/types";
+import { moduleFor } from "../categories";
+import type { CategoryModule } from "../categories/contract";
+import { RawDetails, unknownModule } from "../categories/unknown";
+import { PRIORITIES } from "../forms/labels";
+import { formatMoney } from "../forms/money";
+import { Confirm } from "../parts/Confirm";
+import { CopySheet } from "../parts/CopyForm";
+import { Cover } from "../parts/Cover";
+import { Empty } from "../parts/Empty";
+import { ErrorNote } from "../parts/ErrorNote";
+import { Photos } from "../parts/Photos";
+import { TitleFacts } from "../parts/TitleFacts";
+import { TitleSheet } from "../parts/TitleSheet";
+import { useUndo } from "../parts/useUndo";
+import { WishSheet } from "../parts/WishSheet";
+import { personName } from "../people";
+import { Link, navigate } from "../router";
+import { useSession } from "../session";
+
+type Open =
+  | { what: "edit" }
+  | { what: "add-copy" }
+  | { what: "edit-copy"; copy: Copy }
+  | { what: "delete-copy"; copy: Copy }
+  | { what: "delete" }
+  | { what: "wish" }
+  | null;
+
+const count = (number: number, one: string, many: string) =>
+  number ? `${number} ${number === 1 ? one : many}` : "";
+
+/** "2 copies, 3 photos and 1 wishlist entry" */
+export function goingWith(title: Title): string {
+  const parts = [
+    count(title.copies.length, "copy", "copies"),
+    count(title.photos.length, "photo", "photos"),
+    count(title.wishlist.length, "wishlist entry", "wishlist entries"),
+  ].filter(Boolean);
+  const last = parts.pop();
+  return parts.length ? `${parts.join(", ")} and ${last}` : (last ?? "");
+}
+
+function CopyBlock({
+  title,
+  copy,
+  module,
+  known,
+  onOpen,
+  onChanged,
+}: {
+  title: Title;
+  copy: Copy;
+  module: CategoryModule;
+  known: boolean;
+  onOpen: (open: Open) => void;
+  onChanged: () => void;
+}) {
+  const { users, locations } = useSession();
+  const owner = personName(users, copy.owner);
+  const place = locations.find((location) => location.id === copy.location_id)?.name;
+  const facts: [string, string | null | undefined][] = [
+    ["Condition", module.condition(copy)],
+    ["Quantity", copy.quantity > 1 ? String(copy.quantity) : ""],
+    ["Location", place],
+    [
+      "Price paid",
+      copy.price_cents === null ? "" : formatMoney(copy.price_cents, copy.currency),
+    ],
+    ["Purchase date", copy.purchase_date],
+    ["Where bought", copy.bought_from],
+    ["Notes", copy.notes],
+  ];
+  return (
+    <li className="block copy">
+      <div className="page-head">
+        <h3>{owner}</h3>
+        <div className="actions">
+          <button
+            type="button"
+            aria-label={`Edit ${owner}’s copy`}
+            onClick={() => onOpen({ what: "edit-copy", copy })}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            className="danger-quiet"
+            aria-label={`Delete ${owner}’s copy`}
+            onClick={() => onOpen({ what: "delete-copy", copy })}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+      <dl className="facts-list">
+        {facts
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div key={label} className="fact-pair">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+      </dl>
+      {known ? null : <RawDetails details={copy.details} />}
+      <Photos title={title} copyId={copy.id} onChanged={onChanged} />
+    </li>
+  );
+}
+
+function Wanted({ entry }: { entry: Entry }) {
+  const { users } = useSession();
+  const link = entry.link && /^https?:/i.test(entry.link) ? entry.link : null;
+  return (
+    <li className="wish">
+      <span className="row-text">
+        <b>{personName(users, entry.user_id)}</b>
+        <small>
+          {PRIORITIES[String(entry.priority)]} priority
+          {entry.target_price_cents === null
+            ? ""
+            : ` · up to ${formatMoney(entry.target_price_cents, entry.currency)}`}
+        </small>
+        {entry.notes ? <small>{entry.notes}</small> : null}
+      </span>
+      {link ? (
+        <a href={link} target="_blank" rel="noopener noreferrer">
+          Link
+        </a>
+      ) : null}
+    </li>
+  );
+}
+
+function Loaded({ title, reload }: { title: Title; reload: () => void }) {
+  const { user, categories } = useSession();
+  const [open, setOpen] = useState<Open>(null);
+  const undo = useUndo(reload);
+  const known = moduleFor(title.category);
+  const label = categories.find((item) => item.key === title.category)?.label ?? title.category;
+  const module = known ?? unknownModule(title.category, label);
+  const photoIds = title.photos.map((photo) => photo.id);
+  const cover =
+    title.cover_photo_id && photoIds.includes(title.cover_photo_id)
+      ? title.cover_photo_id
+      : (photoIds[0] ?? null);
+  const mine = title.wishlist.find((entry) => entry.user_id === user.id);
+  const close = () => setOpen(null);
+  const done = () => {
+    setOpen(null);
+    reload();
+  };
+
+  return (
+    <div className="page">
+      <div className="title-head">
+        <Cover photo={cover} name={title.name} creators={module.creators(title.details)} large />
+        <div>
+          <h1>{title.name}</h1>
+          {module.creators(title.details) ? (
+            <p className="muted">{module.creators(title.details)}</p>
+          ) : null}
+          <div className="actions">
+            <button type="button" onClick={() => setOpen({ what: "edit" })}>
+              Edit title
+            </button>
+            {known ? (
+              <button type="button" onClick={() => setOpen({ what: "add-copy" })}>
+                Add a copy
+              </button>
+            ) : null}
+            {mine ? null : (
+              <button type="button" onClick={() => setOpen({ what: "wish" })}>
+                Add to my wishlist
+              </button>
+            )}
+            <button
+              type="button"
+              className="danger-quiet"
+              onClick={() => setOpen({ what: "delete" })}
+            >
+              Delete title
+            </button>
+          </div>
+          {known ? null : <p className="muted">Update BowerShelf to add more of these.</p>}
+        </div>
+      </div>
+      <section className="block">
+        <h2>Details</h2>
+        <TitleFacts title={title} module={known} label={label} />
+      </section>
+      <section className="block">
+        <h2>Copies</h2>
+        {title.copies.length === 0 ? <p className="muted">Nobody owns this yet.</p> : null}
+        <ul className="list">
+          {title.copies.map((copy) => (
+            <CopyBlock
+              key={copy.id}
+              title={title}
+              copy={copy}
+              module={module}
+              known={known !== undefined}
+              onOpen={setOpen}
+              onChanged={reload}
+            />
+          ))}
+        </ul>
+      </section>
+      {title.wishlist.length > 0 ? (
+        <section className="block">
+          <h2>Wanted by</h2>
+          <ul className="list">
+            {title.wishlist.map((entry) => (
+              <Wanted key={entry.id} entry={entry} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {open?.what === "edit" ? (
+        <TitleSheet title={title} module={module} onDone={done} onClose={close} />
+      ) : null}
+      {open?.what === "add-copy" ? (
+        <CopySheet
+          heading="Add a copy"
+          module={module}
+          stacks={title.copies}
+          create={(values) => api.post("/copies", { title_id: title.id, ...values })}
+          onDone={done}
+          onClose={close}
+        />
+      ) : null}
+      {open?.what === "edit-copy" ? (
+        <CopySheet
+          heading="Edit copy"
+          module={module}
+          copy={open.copy}
+          onDone={done}
+          onClose={close}
+        />
+      ) : null}
+      {open?.what === "wish" ? (
+        <WishSheet titleId={title.id} onDone={done} onClose={close} />
+      ) : null}
+      {open?.what === "delete-copy" ? (
+        <Confirm
+          title="Delete this copy?"
+          message={[
+            "It",
+            title.photos.some((photo) => photo.copy_id === open.copy.id) ? " and its photos" : "",
+            " can be restored from the bin for 30 days.",
+          ].join("")}
+          action="Delete"
+          onClose={close}
+          onConfirm={() =>
+            undo.remove(`/copies/${open.copy.id}?version=${open.copy.version}`, "Copy deleted")
+          }
+        />
+      ) : null}
+      {open?.what === "delete" ? (
+        <Confirm
+          title={`Delete ${title.name}?`}
+          message={`${goingWith(title) ? `${goingWith(title)} will go with it. ` : ""}It can be restored from the bin for 30 days.`}
+          action="Delete"
+          onClose={close}
+          onConfirm={async () => {
+            await undo.remove(
+              `/titles/${title.id}?version=${title.version}`,
+              `Deleted ${title.name}`,
+              () => navigate(`/title/${title.id}`),
+            );
+            navigate("/collection");
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function TitlePage({ id }: { id: string }) {
+  const { data, error, reload } = useLoad<Title>(`/titles/${encodeURIComponent(id)}`);
+  // A deleted title stays on screen for no longer than it takes to say so.
+  if (error) {
+    return (
+      <Empty title="This title is not here">
+        <ErrorNote message={error.message} />
+        <p>
+          <Link to="/bin">Look in the bin</Link>
+        </p>
+      </Empty>
+    );
+  }
+  if (!data) return <Empty title="Loading…" />;
+  return <Loaded title={data} reload={reload} />;
+}
