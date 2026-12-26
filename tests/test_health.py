@@ -18,6 +18,6 @@ def test_version_matches_pyproject() -> None:
 
 
 def test_index_and_openapi(client: TestClient) -> None:
-    assert "BowerShelf 0.1.0" in client.get("/").text
+    assert "<title>BowerShelf</title>" in client.get("/").text
     assert client.get("/api/openapi.json").status_code == 200
     assert client.get("/docs").status_code == 404

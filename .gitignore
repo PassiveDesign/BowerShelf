@@ -31,6 +31,8 @@ htmlcov/
 node_modules/
 /web/dist/
 /build/
+/web/shots/
+/web/.contract/
 playwright-report/
 test-results/
 
