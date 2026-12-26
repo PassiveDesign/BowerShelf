@@ -65,8 +65,9 @@ jobs:
       - name: Build the test image
         run: docker build --target test -t bowershelf:test .
       # On the image's own Python and SQLite, because the runner's SQLite may have the WAL bug.
+      # Without a network, which proves the tests never use one.
       - name: pytest
-        run: docker run --rm bowershelf:test pytest -q
+        run: docker run --rm --network none bowershelf:test pytest -q
       - name: Build the image
         run: docker build -t bowershelf:ci .
       - name: Check the container

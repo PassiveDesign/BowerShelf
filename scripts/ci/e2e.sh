@@ -29,7 +29,8 @@ start() { # name port [docker run options]
     local server="$1" port="$2"
     shift 2
     docker volume create "$run-$server" >/dev/null
-    docker run -d --name "$run-$server" \
+    # No vendor name resolves in the test servers, so no test can reach one.
+    docker run -d --name "$run-$server" --dns 127.0.0.1 \
         -e BOWERSHELF_PUID=12345 -e BOWERSHELF_PGID=23456 -e "BOWERSHELF_PORT=$port" \
         -p "127.0.0.1:$port:$port" -v "$run-$server:/config" "$@" "$image" >/dev/null
     for _ in $(seq 1 60); do

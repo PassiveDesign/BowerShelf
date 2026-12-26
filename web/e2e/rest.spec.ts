@@ -116,6 +116,7 @@ test.describe("signed in", () => {
       "/",
       "/collection",
       "/add",
+      "/import",
       `/title/${title.id}`,
       "/wishlists",
       "/more",

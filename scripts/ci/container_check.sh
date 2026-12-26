@@ -114,6 +114,20 @@ for text in 'Independent JPEG Group' 'FreeType Team' 'libbsd 0.12.2' 'libmd 1.1.
 done
 pass "10 Pillow's bundled libraries are known and their notices ship"
 
+docker exec "$name" python -c '
+import httpcore2
+assert httpcore2.default_ssl_context().cert_store_stats()["x509_ca"] > 0
+' || fail "11 no certificate authorities for outgoing calls"
+for package in httpx2-2.18.2 httpcore2-2.18.2 truststore-0.10.5; do
+    docker exec "$name" sh -c "test -s $site/$package.dist-info/licenses/LICENSE*" ||
+        fail "11 licence file missing: $package"
+done
+live="$(docker run --rm --network none --entrypoint python "$image" /app/scripts/live_check.py)" &&
+    fail "11 the live check passed without a network"
+printf '%s\n' "$live" | grep -qx 'SKIP Discogs: BOWERSHELF_DISCOGS_TOKEN is not set' ||
+    fail "11 the live check did not run: $live"
+pass "11 outgoing calls can be verified and the live check ships"
+
 docker stop "$name" >/dev/null
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 [ "$exit_code" = 0 ] || [ "$exit_code" = 143 ] || fail "7 stop ended with $exit_code"
