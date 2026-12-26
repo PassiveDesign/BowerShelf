@@ -31,7 +31,14 @@ close-out) in workspace `/mnt/code/bowershelf`. Titles read `RESEARCH · BS-n ·
 4. Every card body names its unit, tells the seat to read `/mnt/code/bowershelf/BRIEF.md` in full, and quotes that unit's acceptance
    block unchanged. Close-out cards also give the ID of this brief card, so you can read it again with `kanban_show`.
 5. Each unit writes its plan to `plan-bs-n.md` and its research to `research/bs-n.md`. Both stay untracked.
-6. Owner questions go in the close-out with a recommended answer. A question that stops the work blocks the card.
+6. **What needs the owner.** This is a new project, so the planner decides libraries, API names, tables, file layout and migrations
+   wherever this brief is silent, and records why. Dependencies need no approval if their licence is MIT, BSD, Apache, ISC, PSF,
+   MPL (unmodified) or, for fonts, OFL. Ask only to change a decision above, scope or acceptance, to add a paid service or
+   account, or to use any other licence.
+7. **Who pushes.** The coder pushes branch `bs-n` and gets CI green there before asking for review. When code-review is satisfied,
+   it fast-forwards `main`, pushes the version tag, confirms CI on `main` and the published image, and then approves with the
+   digest. The orchestrator has no terminal and pushes nothing.
+8. Owner questions go in the close-out with a recommended answer. A question that stops the work blocks the card.
 
 The public repo `PassiveDesign/BowerShelf` already exists, holding this brief, the licence and stubs. The owner authorises pushing
 branches, `main` and version tags to it, and publishing its container image. Nothing else outside the workspace is authorised.
