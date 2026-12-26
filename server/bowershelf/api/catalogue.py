@@ -104,6 +104,7 @@ class TitleChanges(Body):
     year: Year | None = None
     barcodes: list[Barcode] = Field(default_factory=list, max_length=100)
     details: dict[str, Any] = Field(default_factory=dict)
+    cover_photo_id: UUID | None = None
 
 
 class CopyChanges(Body):
@@ -243,10 +244,11 @@ def create_entry(writer: Writer, title_id: str, body: WishFields, currency: str)
 
 def title_view(connection: sqlite3.Connection, title: Record, user: SignedInUser) -> Record:
     """A title with everything that hangs off it, as this person may see it."""
+    copies = store.live_copies(connection, title["id"])
     return {
         **title,
-        "copies": store.live_copies(connection, title["id"]),
-        "photos": [],
+        "copies": copies,
+        "photos": [photo for copy in copies for photo in store.live_photos(connection, copy["id"])],
         "wishlist": [
             store.as_seen_by(connection, entry, user.id)
             for entry in store.live_entries(connection, title["id"])
@@ -291,10 +293,17 @@ def deleted(deletion_id: str) -> Response:
     return Response(status_code=204, headers={DELETION_HEADER: deletion_id})
 
 
+def remove_copy(writer: Writer, copy: Record, deletion_id: str) -> None:
+    """Delete a copy and its photos, as one group."""
+    for photo in store.live_photos(writer.connection, copy["id"]):
+        writer.remove("photo", photo, deletion_id)
+    writer.remove("copy", copy, deletion_id)
+
+
 def remove_title(writer: Writer, title: Record, deletion_id: str) -> None:
     """Delete a title and everything that hangs off it, as one group."""
     for copy in store.live_copies(writer.connection, title["id"]):
-        writer.remove("copy", copy, deletion_id)
+        remove_copy(writer, copy, deletion_id)
     for entry in store.live_entries(writer.connection, title["id"]):
         writer.remove("wishlist", entry, deletion_id)
     writer.remove("title", title, deletion_id)
@@ -416,6 +425,15 @@ def get_title(title_id: UUID, user: CurrentUser, database: DatabaseDep) -> Recor
         return title_view(connection, title, user)
 
 
+def _cover(connection: sqlite3.Connection, title_id: str, photo_id: UUID) -> str:
+    """A cover is a live photo of a live copy of the same title."""
+    chosen = str(photo_id)
+    for copy in store.live_copies(connection, title_id):
+        if any(photo["id"] == chosen for photo in store.live_photos(connection, copy["id"])):
+            return chosen
+    raise api_error(422, "unknown_photo", "That photo is not of this title")
+
+
 @router.patch("/titles/{title_id}")
 def save_title(
     title_id: UUID,
@@ -438,6 +456,8 @@ def save_title(
                 after[name] = _merged_details(category.title_details, before[name], value)
                 if after[name] != before[name]:
                     after["details_version"] = category.details_version
+            elif name == "cover_photo_id":
+                after[name] = None if value is None else _cover(connection, before["id"], value)
             else:
                 after[name] = value
         return writer.save("title", before, after)
@@ -529,7 +549,7 @@ def delete_copy(
         ):
             raise api_error(409, "last_copy", "Delete the title to remove its last copy")
         deletion_id = uuid4().hex
-        writer.remove("copy", copy, deletion_id)
+        remove_copy(writer, copy, deletion_id)
     return deleted(deletion_id)
 
 

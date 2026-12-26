@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import PASSPHRASE, Account, make_client
 from tests.records import add, copy, record_body
+from tests.test_photos import picture, upload
 
 
 @dataclass
@@ -213,11 +214,13 @@ def test_the_mark_never_reaches_the_lists_owner(
     client: TestClient, app: FastAPI, account: Account, other: Other
 ) -> None:
     title = wanted(client)
-    add(client, record_body("Owned"))
+    owned = add(client, record_body("Owned"))
+    photo = upload(client, owned["copies"][0]["id"], picture()).json()
     entry = entry_of(title)
     location = client.post("/api/v1/locations", json={"name": "Shelf"}).json()
     real = {
         "title_id": [title["id"]],
+        "photo_id": [photo["id"]],
         "key": ["vinyl", "magic"],
         "filter_key": ["genre", "finish"],
         "entity_type": ["title", "user", "location"],

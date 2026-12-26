@@ -345,7 +345,7 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
     for row in connection.execute(
         "SELECT c.title_id, p.id FROM photos p JOIN copies c ON c.id = p.copy_id"  # noqa: S608
         " WHERE p.deleted_at IS NULL AND c.deleted_at IS NULL"
-        f" AND c.title_id IN ({_marks(ids)}) ORDER BY p.created_at, p.id",
+        f" AND c.title_id IN ({_marks(ids)}) ORDER BY p.created_at, p.rowid",
         ids,
     ):
         photos.setdefault(row["title_id"], []).append(row["id"])
@@ -470,3 +470,18 @@ def as_seen_by(connection: sqlite3.Connection, entry: Record, viewer_id: str) ->
     if entry["user_id"] == viewer_id:
         return entry
     return {**entry, "marked_by": marker(connection, entry["id"])}
+
+
+def live_photos(connection: sqlite3.Connection, copy_id: str) -> list[Record]:
+    rows = connection.execute(
+        "SELECT * FROM photos WHERE copy_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid",
+        (copy_id,),
+    ).fetchall()
+    return [_from_row(connection, "photo", row) for row in rows]
+
+
+def photo_count(connection: sqlite3.Connection, copy_id: str) -> int:
+    row = connection.execute(
+        "SELECT COUNT(*) FROM photos WHERE copy_id = ? AND deleted_at IS NULL", (copy_id,)
+    ).fetchone()
+    return int(row[0])

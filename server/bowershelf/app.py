@@ -7,12 +7,13 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from bowershelf import __version__, search
-from bowershelf.api import accounts, catalogue, categories, health, overview, sync, wishlist
+from bowershelf.api import accounts, catalogue, categories, health, overview, photos, sync, wishlist
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
 from bowershelf.migrate import migrate
+from bowershelf.photos import PhotoStore
 from bowershelf.security.body import BodyGuard
 from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.passwords import Passwords
@@ -42,6 +43,8 @@ def create_app(
     app.state.settings = settings
     app.state.registry = registry or load_registry(MODULES)
     settings.config_dir.mkdir(parents=True, exist_ok=True)
+    (settings.config_dir / "photos").mkdir(exist_ok=True)
+    app.state.photos = PhotoStore(settings.config_dir / "photos")
     database = Database(settings.config_dir / "bowershelf.db")
     migrate(database.path)
     app.state.database = database
@@ -57,6 +60,7 @@ def create_app(
     app.include_router(sync.router)
     app.include_router(overview.router)
     app.include_router(wishlist.router)
+    app.include_router(photos.router)
 
     if WEB_INDEX.is_file():
 
