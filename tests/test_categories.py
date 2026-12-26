@@ -1,0 +1,109 @@
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from bowershelf.categories import magic, vinyl
+from bowershelf.categories.contract import Category, FilterSpec, SortSpec
+from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
+from tests.conftest import Account
+
+
+def test_registry_loads_the_listed_modules() -> None:
+    assert [category.key for category in load_registry(MODULES)] == ["magic", "vinyl"]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        replace(vinyl.CATEGORY, key="Vinyl"),
+        replace(vinyl.CATEGORY, key="1x"),
+        replace(vinyl.CATEGORY, filters=(FilterSpec("x", "X", "title", "nothing"),)),
+        replace(vinyl.CATEGORY, filters=(FilterSpec("x", "X", "copy", "genres"),)),
+        replace(vinyl.CATEGORY, sorts=(SortSpec("x", "X", "media_condition"),)),
+        replace(vinyl.CATEGORY, sorts=(SortSpec("price", "X", "label"),)),
+        replace(vinyl.CATEGORY, views=replace(vinyl.CATEGORY.views, list_fields=("nothing",))),
+        replace(vinyl.CATEGORY, views=replace(vinyl.CATEGORY.views, copy_fields=("artists",))),
+    ],
+)
+def test_registry_refuses_a_broken_category(broken: Category) -> None:
+    with pytest.raises(RegistryError):
+        Registry([broken])
+
+
+def test_registry_refuses_duplicate_keys() -> None:
+    with pytest.raises(RegistryError, match="Two categories"):
+        Registry([vinyl.CATEGORY, vinyl.CATEGORY])
+
+
+@pytest.mark.parametrize("number", ["149\u2605", "7d", "001"])
+def test_collector_numbers_are_kept_as_typed(number: str) -> None:
+    details = magic.TitleDetails.model_validate({"set_code": " ABC ", "collector_number": number})
+    assert details.collector_number == number
+    assert details.set_code == "abc"
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        {"collector_number": "1"},
+        {"set_code": "abc"},
+        {"set_code": "abc", "collector_number": 7},
+        {"set_code": "abc", "collector_number": " "},
+        {"set_code": "abc", "collector_number": "1", "extra": 1},
+        {"set_code": "abc", "collector_number": "1", "colours": ["X"]},
+        {"set_code": "abc", "collector_number": "1", "faces": [{"power": "1"}]},
+    ],
+)
+def test_magic_title_is_checked(details: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        magic.TitleDetails.model_validate(details)
+
+
+def test_magic_copy_finish_is_required_and_language_defaults() -> None:
+    assert magic.CopyDetails.model_validate({"finish": "etched"}).language == "en"
+    for details in ({}, {"finish": "shiny"}, {"finish": "foil", "condition": "VG"}):
+        with pytest.raises(ValidationError):
+            magic.CopyDetails.model_validate(details)
+
+
+def test_vinyl_grades() -> None:
+    for grade in ("M", "NM", "VG+", "VG", "G+", "G", "F", "P"):
+        vinyl.CopyDetails(media_condition=grade, sleeve_condition=grade)
+    vinyl.CopyDetails(sleeve_condition="generic")
+    for details in ({"media_condition": "generic"}, {"sleeve_condition": "LP"}):
+        with pytest.raises(ValidationError):
+            vinyl.CopyDetails.model_validate(details)
+
+
+@pytest.mark.parametrize("value", ["1973", "1973-03", "1973-03-24", "2024-02-29"])
+def test_partial_dates(value: str) -> None:
+    assert vinyl.TitleDetails(release_date=value).release_date == value
+
+
+@pytest.mark.parametrize("value", ["73", "1973-13", "1973-3", "1973-02-30", "March 1973"])
+def test_bad_dates(value: str) -> None:
+    with pytest.raises(ValidationError):
+        vinyl.TitleDetails(release_date=value)
+
+
+def test_vinyl_counts_and_unknown_keys() -> None:
+    for details in ({"discs": 0}, {"discogs_id": 0}, {"mood": "calm"}):
+        with pytest.raises(ValidationError):
+            vinyl.TitleDetails.model_validate(details)
+
+
+def test_endpoint_lists_both(client: TestClient, account: Account) -> None:
+    listed = {item["key"]: item for item in client.get("/api/v1/categories").json()}
+    assert set(listed) == {"magic", "vinyl"}
+    assert listed["magic"]["allows_stacks"] is True
+    assert listed["vinyl"]["barcodes"] == "product"
+    assert listed["magic"]["barcodes"] == "none"
+    assert "collector_number" in listed["magic"]["title_schema"]["required"]
+    assert listed["vinyl"]["copy_schema"]["additionalProperties"] is False
+
+
+def test_endpoint_needs_sign_in(client: TestClient) -> None:
+    assert client.get("/api/v1/categories").status_code == 401

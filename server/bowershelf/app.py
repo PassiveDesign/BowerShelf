@@ -7,7 +7,8 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from bowershelf import __version__
-from bowershelf.api import accounts, health
+from bowershelf.api import accounts, categories, health
+from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
@@ -23,7 +24,7 @@ WEB_INDEX = Path(__file__).parents[2] / "web" / "index.html"
 def create_app(
     settings: Settings,
     *,
-    registry: object | None = None,
+    registry: Registry | None = None,
     clock: Clock | None = None,
     hasher: argon2.PasswordHasher | None = None,
 ) -> FastAPI:
@@ -36,6 +37,7 @@ def create_app(
     )
     app.add_middleware(CsrfMiddleware)
     app.state.settings = settings
+    app.state.registry = registry or load_registry(MODULES)
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.config_dir / "bowershelf.db")
     migrate(database.path)
@@ -46,6 +48,7 @@ def create_app(
     app.state.setup_code = SetupCode(database)
     app.include_router(health.router)
     app.include_router(accounts.router)
+    app.include_router(categories.router)
 
     if WEB_INDEX.is_file():
 

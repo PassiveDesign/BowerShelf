@@ -1,0 +1,93 @@
+"""The list of categories. Adding one is one folder and one line here."""
+
+import importlib
+import re
+from collections.abc import Iterable, Iterator
+from typing import Annotated, cast
+
+from fastapi import Depends, Request
+
+from bowershelf.categories.contract import Category
+
+MODULES = [
+    "bowershelf.categories.magic",
+    "bowershelf.categories.vinyl",
+]
+
+CORE_TITLE_FIELDS = frozenset({"name", "year", "barcodes"})
+CORE_COPY_FIELDS = frozenset(
+    {
+        "owner",
+        "location_id",
+        "quantity",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes",
+    }
+)
+CORE_SORTS = frozenset({"name", "created_at", "year", "price"})
+_KEY = re.compile(r"[a-z][a-z0-9_]*")
+
+
+class RegistryError(ValueError):
+    """A category module breaks the contract."""
+
+
+def _check(category: Category) -> None:
+    if not _KEY.fullmatch(category.key):
+        raise RegistryError(f"Bad category key: {category.key!r}")
+    title = set(category.title_details.model_fields)
+    copy = set(category.copy_details.model_fields)
+    all_title = title | CORE_TITLE_FIELDS
+    all_copy = copy | CORE_COPY_FIELDS
+    views = category.views
+    for where, names, known in (
+        ("list view", views.list_fields, all_title),
+        ("detail view", views.detail_fields, all_title),
+        ("copy view", views.copy_fields, all_copy),
+        ("add form", views.form_fields, all_title | all_copy),
+    ):
+        unknown = set(names) - known
+        if unknown:
+            raise RegistryError(f"{category.key}: {where} names unknown fields {sorted(unknown)}")
+    for spec in category.filters:
+        if spec.path not in (title if spec.scope == "title" else copy):
+            raise RegistryError(f"{category.key}: filter {spec.key} names an unknown field")
+    for sort in category.sorts:
+        if sort.path.removesuffix("[0]") not in title:
+            raise RegistryError(f"{category.key}: sort {sort.key} names an unknown field")
+        if sort.key in CORE_SORTS:
+            raise RegistryError(f"{category.key}: sort {sort.key} hides a core sort")
+    for specs in (category.filters, category.sorts):
+        keys = [spec.key for spec in specs]
+        if len(keys) != len(set(keys)):
+            raise RegistryError(f"{category.key}: a filter or sort key is repeated")
+
+
+class Registry:
+    def __init__(self, categories: Iterable[Category]) -> None:
+        self._categories: dict[str, Category] = {}
+        for category in categories:
+            _check(category)
+            if category.key in self._categories:
+                raise RegistryError(f"Two categories have the key {category.key!r}")
+            self._categories[category.key] = category
+
+    def get(self, key: str) -> Category | None:
+        return self._categories.get(key)
+
+    def __iter__(self) -> Iterator[Category]:
+        return iter(self._categories.values())
+
+
+def load_registry(modules: list[str]) -> Registry:
+    return Registry(cast(Category, importlib.import_module(name).CATEGORY) for name in modules)
+
+
+def get_registry(request: Request) -> Registry:
+    return cast(Registry, request.app.state.registry)
+
+
+RegistryDep = Annotated[Registry, Depends(get_registry)]
