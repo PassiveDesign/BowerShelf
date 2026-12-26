@@ -16,11 +16,16 @@ interface Versioned {
   deleted_at: string | null;
 }
 
+interface Queueable extends Versioned {
+  /** Added on this phone and not on the server yet. */
+  waiting?: boolean;
+}
+
 export interface Location extends Versioned {
   name: string;
 }
 
-export interface Copy extends Versioned {
+export interface Copy extends Queueable {
   title_id: string;
   owner: string; // a user id, or "shared"
   location_id: string | null;
@@ -39,7 +44,7 @@ export interface Photo extends Versioned {
   height: number;
 }
 
-export interface Entry extends Versioned {
+export interface Entry extends Queueable {
   title_id: string;
   user_id: string;
   priority: 1 | 2 | 3;
@@ -57,7 +62,7 @@ export interface CoverRef {
   id: string;
 }
 
-export interface TitleRecord extends Versioned {
+export interface TitleRecord extends Queueable {
   category: string;
   name: string;
   year: number | null;
@@ -104,10 +109,40 @@ export interface WishItem extends Entry {
   };
 }
 
+/** A barcode saved to be looked up later. */
+export interface Scan extends Queueable {
+  user_id: string;
+  code: string;
+  owner: string;
+  note: string | null;
+  title_id: string | null;
+}
+
+/** One of the two records behind a flag. `owner` is null for a title. */
+export interface Side {
+  id: string;
+  title_id: string;
+  name: string;
+  owner: string | null;
+}
+
+/** Two records that may be the same thing. */
+export interface Duplicate extends Versioned {
+  kind: "title" | "copy";
+  first_id: string;
+  second_id: string;
+  first: Side;
+  second: Side;
+}
+
 export interface CategoryInfo {
   key: string;
   label: string;
   allows_stacks: boolean;
+  filters: { key: string; label: string; scope: "title" | "copy"; path: string }[];
+  sorts: { key: string; label: string; path: string }[];
+  /** Title details that name creators, for search. */
+  people: string[];
   lookups: { key: string; label: string; inputs: string[] }[];
   imports: { key: string; label: string; hint: string }[];
 }
