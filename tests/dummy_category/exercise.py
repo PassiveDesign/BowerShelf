@@ -6,6 +6,7 @@ Arguments: the copy's server folder and an empty config folder.
 
 import sys
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -80,6 +81,15 @@ def main(server: Path, config_dir: Path) -> None:
         any(item["type"] == "title" and item["data"]["category"] == "stamps" for item in feed),
         "sync feed",
     )
+    queued = {
+        "type": "title",
+        "id": "0f7d7c1a-4b9e-4a53-9a57-2f0f1d6f7b11",
+        "data": {**body, "copies": [{"owner": "shared", "id": str(uuid4())}]},
+    }
+    additions = {"user_id": setup.json()["user"]["id"], "entries": [queued]}
+    sent = client.post("/api/v1/sync/additions", json=additions)
+    check(sent.json()["results"][0]["status"] == "added", sent.text)
+
     check(client.delete(f"{path}?version=2").status_code == 204, "delete")
     check(client.get(path).status_code == 404, "deleted")
 

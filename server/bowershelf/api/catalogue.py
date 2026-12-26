@@ -359,6 +359,27 @@ def add_title(
     return title
 
 
+def write_title(writer: Writer, registry: Registry, body: NewTitle, currency: str) -> Record:
+    """A new title with its copies and, if asked for, a place on the person's list."""
+    category = _category(registry, body.category)
+    if not body.copies and body.wishlist is None:
+        raise api_error(422, "copy_or_wishlist_required", "Add a copy, or put it on your list")
+    title = add_title(
+        writer,
+        category,
+        canonical_id(body.id),
+        body.name,
+        body.year,
+        body.barcodes,
+        body.details,
+    )
+    for copy in body.copies:
+        create_copy_of(writer, category, title["id"], copy, currency)
+    if body.wishlist is not None:
+        create_entry(writer, title["id"], body.wishlist, currency)
+    return title
+
+
 @router.post("/titles", status_code=201)
 def create_title(
     body: NewTitle,
@@ -368,25 +389,10 @@ def create_title(
     clock: ClockDep,
     registry: RegistryDep,
 ) -> Record:
-    category = _category(registry, body.category)
-    if not body.copies and body.wishlist is None:
-        raise api_error(422, "copy_or_wishlist_required", "Add a copy, or put it on your list")
     currency = request.app.state.settings.currency
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
-        title = add_title(
-            writer,
-            category,
-            canonical_id(body.id),
-            body.name,
-            body.year,
-            body.barcodes,
-            body.details,
-        )
-        for copy in body.copies:
-            create_copy_of(writer, category, title["id"], copy, currency)
-        if body.wishlist is not None:
-            create_entry(writer, title["id"], body.wishlist, currency)
+        title = write_title(writer, registry, body, currency)
         return title_view(connection, title, user)
 
 

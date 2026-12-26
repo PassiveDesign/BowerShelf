@@ -15,6 +15,7 @@ from bowershelf import __version__, search
 from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
+    additions,
     catalogue,
     categories,
     covers,
@@ -151,6 +152,7 @@ def create_app(
     app.include_router(categories.router)
     app.include_router(catalogue.router)
     app.include_router(sync.router)
+    app.include_router(additions.router)
     app.include_router(overview.router)
     app.include_router(wishlist.router)
     app.include_router(photos.router)
