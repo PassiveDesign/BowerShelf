@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>bowershelf</Name>
+  <Repository>ghcr.io/passivedesign/bowershelf:latest</Repository>
+  <Registry>https://ghcr.io/passivedesign/bowershelf</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/PassiveDesign/BowerShelf/issues</Support>
+  <Project>https://github.com/PassiveDesign/BowerShelf</Project>
+  <Overview>A self-hosted catalogue for a household's collections. Set /config to a direct disk path such as /mnt/cache/appdata/bowershelf: /mnt/user is a FUSE mount, which is unsafe for the SQLite database. Phones need HTTPS; see docs/HTTPS.md in the project.</Overview>
+  <Category>HomeAutomation: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8485]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/PassiveDesign/BowerShelf/main/web/public/icons/icon-512.png</Icon>
+  <Config Name="Web port" Target="8485" Default="8485" Mode="tcp" Description="The web app and the API." Type="Port" Display="always" Required="true" Mask="false">8485</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/cache/appdata/bowershelf" Mode="rw" Description="Database and photos. Use a direct disk path, not /mnt/user." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/bowershelf</Config>
+  <Config Name="User ID" Target="BOWERSHELF_PUID" Default="99" Mode="" Description="The user the server runs as. Not 0." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="Group ID" Target="BOWERSHELF_PGID" Default="100" Mode="" Description="The group the server runs as. Not 0." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Time zone" Target="BOWERSHELF_TZ" Default="UTC" Mode="" Description="For example Australia/Sydney." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+  <Config Name="Currency" Target="BOWERSHELF_CURRENCY" Default="AUD" Mode="" Description="Three letters, used when no currency is given." Type="Variable" Display="always" Required="false" Mask="false">AUD</Config>
+  <Config Name="Trusted proxies" Target="BOWERSHELF_TRUSTED_PROXIES" Default="" Mode="" Description="Addresses or networks of your reverse proxy, separated by commas." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+</Container>

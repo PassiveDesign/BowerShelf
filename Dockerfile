@@ -25,6 +25,9 @@ COPY server /app/server
 COPY web /app/web
 COPY scripts /app/scripts
 COPY tests /app/tests
+# Read by the packaging tests.
+COPY unraid /app/unraid
+COPY docker /app/docker
 ENV PATH="/opt/venv/bin:$PATH"
 
 FROM ${BASE} AS runtime
