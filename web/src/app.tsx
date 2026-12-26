@@ -7,6 +7,7 @@ import { Add } from "./screens/Add";
 import { Bin } from "./screens/Bin";
 import { Collection } from "./screens/Collection";
 import { Home } from "./screens/Home";
+import { Import } from "./screens/Import";
 import { LocationPage } from "./screens/LocationPage";
 import { Locations } from "./screens/Locations";
 import { More } from "./screens/More";
@@ -62,6 +63,7 @@ function screen(route: Route): ReactNode {
   if (match("/", route.path)) return <Home />;
   if (match("/collection", route.path)) return <Collection query={route.query} />;
   if (match("/add", route.path)) return <Add />;
+  if (match("/import", route.path)) return <Import query={route.query} />;
   const title = match("/title/:id", route.path);
   if (title) return <TitlePage key={title.id} id={title.id!} />;
   if (match("/wishlists", route.path)) return <Wishlists query={route.query} />;

@@ -24,7 +24,7 @@ import { WishFields, WISH_FIELDS } from "../forms/WishFields";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Lookup } from "../parts/Lookup";
 import { useToast } from "../parts/Toast";
-import { navigate } from "../router";
+import { Link, navigate } from "../router";
 import { useSession } from "../session";
 
 function NewTitle({ module }: { module: CategoryModule }) {
@@ -123,6 +123,11 @@ export function Add() {
           ))}
         </select>
       </div>
+      {offered.find((category) => category.key === chosen)?.imports.length ? (
+        <p>
+          <Link to={`/import?category=${chosen}`}>Import a file instead</Link>
+        </p>
+      ) : null}
       {module ? <NewTitle key={chosen} module={module} /> : null}
     </div>
   );
