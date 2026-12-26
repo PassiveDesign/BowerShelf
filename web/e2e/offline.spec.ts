@@ -228,7 +228,9 @@ test("shows what needs a connection", async ({ page, context }, info) => {
     await expect(page.getByRole("button", { name: words })).toBeVisible();
     await expect(page.getByRole("button", { name: words })).toBeDisabled();
   }
-  await expect(page.getByRole("button", { name: /copy$/ }).first()).toBeDisabled();
+  for (const words of [/^Edit .*’s copy$/, /^Delete .*’s copy$/]) {
+    await expect(page.getByRole("button", { name: words })).toBeDisabled();
+  }
   await expect(page.getByText("Needs a connection").first()).toBeVisible();
   await page.getByRole("button", { name: "Add a copy" }).click();
   await dialog(page, "Add a copy").getByRole("button", { name: "Save" }).click();
