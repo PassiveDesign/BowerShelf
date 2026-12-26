@@ -278,7 +278,23 @@ def test_page_boundaries_and_an_empty_follow_up(
     rest = page(client, short["next"], 1)
     assert (len(rest["changes"]), rest["has_more"]) == (1, False)
     empty = page(client, rest["next"], 200)
-    assert empty == {"changes": [], "next": rest["next"], "has_more": False}
+    assert empty == {"changes": [], "next": rest["next"], "has_more": False, "remaining": 0}
+
+
+def test_what_is_left_falls_to_nothing(client: TestClient, app: FastAPI, account: Account) -> None:
+    for name in ("One", "Two", "Three"):
+        add(client, record_body(name))
+    total = len(table(app))
+    seen, since, left = 0, None, []
+    while True:
+        body = page(client, since, 2)
+        seen += len(body["changes"])
+        since = body["next"]
+        left.append(body["remaining"])
+        assert seen + body["remaining"] == total
+        if not body["has_more"]:
+            break
+    assert left[-1] == 0 and left == sorted(left, reverse=True) and len(left) > 2
 
 
 def test_refused_cursors(client: TestClient, account: Account) -> None:

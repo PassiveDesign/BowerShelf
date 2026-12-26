@@ -42,7 +42,11 @@ def sync(
             " WHERE seq > ? ORDER BY seq LIMIT ?",
             (after, limit + 1),
         ).fetchall()
-    page = rows[:limit]
+        page = rows[:limit]
+        last = page[-1]["seq"] if page else after
+        remaining = connection.execute(
+            "SELECT COUNT(*) FROM changes WHERE seq > ?", (last,)
+        ).fetchone()[0]
     return {
         "changes": [
             {
@@ -55,6 +59,7 @@ def sync(
             }
             for row in page
         ],
-        "next": f"{feed_id}:{page[-1]['seq'] if page else after}",
+        "next": f"{feed_id}:{last}",
         "has_more": len(rows) > limit,
+        "remaining": remaining,  # items after this page, for showing progress
     }
