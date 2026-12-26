@@ -32,8 +32,10 @@ close-out) in workspace `/mnt/code/bowershelf`. Titles read `RESEARCH · BS-n ·
    block unchanged. Close-out cards also give the ID of this brief card, so you can read it again with `kanban_show`.
 5. Each unit writes its plan to `plan-bs-n.md` and its research to `research/bs-n.md`. Both stay untracked.
 6. **What needs the owner.** This is a new project, so the planner decides libraries, API names, tables, file layout and migrations
-   wherever this brief is silent, and records why. Dependencies need no approval if their licence is MIT, BSD, Apache, ISC, PSF,
-   MPL (unmodified) or, for fonts, OFL. Ask only to change a decision above, scope or acceptance, to add a paid service or
+   wherever this brief is silent, and records why. Dependencies need no approval if their licence is permissive (MIT,
+   MIT-0, MIT-CMU, BSD, Apache, ISC, PSF, IJG, FTL, zlib and similar), MPL (unmodified) or, for fonts, OFL. The same goes for
+   libraries bundled inside them. Ship the notices they require. GPL, LGPL, AGPL, other copyleft, non-commercial or paid
+   licences still need the owner. Ask only to change a decision above, scope or acceptance, to add a paid service or
    account, or to use any other licence.
 7. **Who pushes.** The coder pushes branch `bs-n` and gets CI green there before asking for review. When code-review is satisfied,
    it fast-forwards `main`, pushes the version tag, confirms CI on `main` and the published image, and then approves with the
