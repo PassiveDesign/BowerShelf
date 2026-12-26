@@ -12,6 +12,7 @@ from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
 from bowershelf.migrate import migrate
+from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.passwords import Passwords
 from bowershelf.security.setup_code import SetupCode
 
@@ -32,6 +33,7 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    app.add_middleware(CsrfMiddleware)
     app.state.settings = settings
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.config_dir / "bowershelf.db")

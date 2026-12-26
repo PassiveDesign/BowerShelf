@@ -10,7 +10,15 @@ from fastapi.testclient import TestClient
 from bowershelf.app import create_app
 from bowershelf.config import Settings
 from bowershelf.security.sessions import COOKIE, token_hash
-from tests.conftest import PASSPHRASE, Account, FakeClock, cheap_hasher, claim, setup_code
+from tests.conftest import (
+    PASSPHRASE,
+    Account,
+    FakeClock,
+    cheap_hasher,
+    claim,
+    make_client,
+    setup_code,
+)
 
 SECOND = {"username": "second", "display_name": "Second", "password": PASSPHRASE}
 
@@ -65,7 +73,7 @@ def test_two_simultaneous_claims(settings: Settings, clock: FakeClock) -> None:
 
     def attempt(username: str) -> None:
         body = {**SECOND, "username": username, "code": code}
-        statuses.append(TestClient(app).post("/api/v1/setup", json=body).status_code)
+        statuses.append(make_client(app).post("/api/v1/setup", json=body).status_code)
 
     threads = [threading.Thread(target=attempt, args=(name,)) for name in ("one", "two")]
     for thread in threads:
@@ -82,12 +90,12 @@ def test_setup_code_is_logged_only_when_needed(
     app = create_app(settings, hasher=cheap_hasher())
     code = setup_code(app)
     assert caplog.messages.count(f"BowerShelf setup code: {code}") == 1
-    claim(TestClient(app), app)
+    claim(make_client(app), app)
     caplog.clear()
     restarted = create_app(settings, hasher=cheap_hasher())
     assert not any("setup code" in message for message in caplog.messages)
     body = {**SECOND, "code": code}
-    assert TestClient(restarted).post("/api/v1/setup", json=body).status_code == 409
+    assert make_client(restarted).post("/api/v1/setup", json=body).status_code == 409
 
 
 def test_second_user_and_admin_only(client: TestClient, account: Account) -> None:
@@ -121,7 +129,7 @@ def test_failures_look_the_same(client: TestClient, account: Account) -> None:
 
 @pytest.mark.parametrize(("scheme", "secure"), [("http", False), ("https", True)])
 def test_cookie_flags(app: FastAPI, scheme: str, secure: bool) -> None:
-    client = TestClient(app, base_url=f"{scheme}://testserver")
+    client = make_client(app, base_url=f"{scheme}://testserver")
     claim(client, app)
     header = sign_in(client).headers["set-cookie"].lower()
     assert header.startswith(f"{COOKIE}=")
@@ -162,9 +170,9 @@ def test_sign_out_ends_the_session(client: TestClient, account: Account) -> None
 
 def test_password_is_rehashed_after_sign_in(settings: Settings) -> None:
     app = create_app(settings, hasher=cheap_hasher())
-    claim(TestClient(app), app)
+    claim(make_client(app), app)
     stronger = argon2.PasswordHasher(time_cost=2, memory_cost=8, parallelism=1)
-    client = TestClient(create_app(settings, hasher=stronger))
+    client = make_client(create_app(settings, hasher=stronger))
     assert sign_in(client).status_code == 200
     with app.state.database.read() as connection:
         stored = connection.execute("SELECT password_hash FROM users").fetchone()[0]
