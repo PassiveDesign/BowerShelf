@@ -5,7 +5,7 @@ write happen in one write transaction, so a stale save is always refused.
 """
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -16,13 +16,13 @@ from bowershelf import store
 from bowershelf.barcodes import BarcodeError, normalise
 from bowershelf.categories.contract import BarcodePolicy, Category, Details
 from bowershelf.categories.registry import Registry, RegistryDep
-from bowershelf.clock import ClockDep, format_time
+from bowershelf.clock import ClockDep
 from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.ids import canonical_id
-from bowershelf.recorder import record
-from bowershelf.security.sessions import CurrentUser, SignedInUser
-from bowershelf.store import SHARED, Kind, Record
+from bowershelf.security.sessions import CurrentUser
+from bowershelf.store import SHARED, Record
+from bowershelf.writer import Writer, fresh
 
 router = APIRouter(prefix="/api/v1")
 
@@ -187,48 +187,12 @@ def _plain(name: str, value: Any) -> Any:
     return value
 
 
-def _fresh(record_id: str, now: datetime) -> Record:
-    stamp = format_time(now)
-    return {
-        "id": record_id,
-        "version": 1,
-        "created_at": stamp,
-        "updated_at": stamp,
-        "deleted_at": None,
-    }
-
-
-def _create(
-    connection: sqlite3.Connection,
-    kind: Kind,
-    new: Record,
-    user: SignedInUser,
-    now: datetime,
-) -> None:
-    if store.get(connection, kind, new["id"]) is not None:
-        raise api_error(409, "id_exists", "Something with this ID already exists")
-    store.insert(connection, kind, new)
-    record(
-        connection,
-        actor_id=user.id,
-        at=now,
-        entity_type=kind,
-        entity_id=new["id"],
-        version=new["version"],
-        action="create",
-        before=None,
-        after=new,
-    )
-
-
 def _create_copy(
-    connection: sqlite3.Connection,
+    writer: Writer,
     category: Category,
     title_id: str,
     body: NewCopy,
     currency: str,
-    user: SignedInUser,
-    now: datetime,
 ) -> Record:
     values = {
         name: _plain(name, value)
@@ -236,109 +200,15 @@ def _create_copy(
         if name not in ("id", "title_id", "details")
     }
     copy = {
-        **_fresh(canonical_id(body.id), now),
+        **writer.fresh(canonical_id(body.id)),
         **values,
         "title_id": title_id,
         "details": _details(category.copy_details, body.details),
         "details_version": category.details_version,
     }
-    _check_copy(connection, category, copy, currency)
-    _create(connection, "copy", copy, user, now)
+    _check_copy(writer.connection, category, copy, currency)
+    writer.create("copy", copy)
     return copy
-
-
-def _current(
-    connection: sqlite3.Connection,
-    kind: Kind,
-    record_id: UUID,
-    version: int,
-    yours: dict[str, Any],
-) -> Record:
-    """The record to change, refusing a stale version before anything else."""
-    current = store.get(connection, kind, str(record_id))
-    if current is None:
-        raise api_error(404, "not_found", "There is no such record")
-    if current["version"] != version:
-        conflicts = []
-        for name, value in yours.items():
-            if name == "details" and isinstance(value, dict):
-                pairs = [
-                    (f"details.{key}", current["details"].get(key), item)
-                    for key, item in value.items()
-                ]
-            else:
-                pairs = [(name, current.get(name), value)]
-            conflicts += [
-                {"field": field, "current": theirs, "yours": mine}
-                for field, theirs, mine in pairs
-                if theirs != mine
-            ]
-        raise api_error(
-            409,
-            "stale_version",
-            "Someone else changed this first",
-            current=current,
-            yours=yours,
-            conflicts=conflicts,
-        )
-    if current["deleted_at"] is not None:
-        raise api_error(404, "not_found", "There is no such record")
-    return current
-
-
-def _save(
-    connection: sqlite3.Connection,
-    kind: Kind,
-    before: Record,
-    after: Record,
-    user: SignedInUser,
-    now: datetime,
-) -> Record:
-    """Write a change. Nothing changed means no new version, feed item or history."""
-    if after == before:
-        return before
-    after = {**after, "version": before["version"] + 1, "updated_at": format_time(now)}
-    store.update(connection, kind, after)
-    record(
-        connection,
-        actor_id=user.id,
-        at=now,
-        entity_type=kind,
-        entity_id=after["id"],
-        version=after["version"],
-        action="update",
-        before=before,
-        after=after,
-    )
-    return after
-
-
-def _remove(
-    connection: sqlite3.Connection,
-    kind: Kind,
-    before: Record,
-    user: SignedInUser,
-    now: datetime,
-) -> None:
-    """Mark as deleted. The row stays."""
-    stamp = format_time(now)
-    version = before["version"] + 1
-    store.update(
-        connection,
-        kind,
-        {**before, "version": version, "updated_at": stamp, "deleted_at": stamp},
-    )
-    record(
-        connection,
-        actor_id=user.id,
-        at=now,
-        entity_type=kind,
-        entity_id=before["id"],
-        version=version,
-        action="delete",
-        before=before,
-        after=None,
-    )
 
 
 def _live_title(connection: sqlite3.Connection, title_id: str) -> Record:
@@ -363,7 +233,7 @@ def create_title(
     category = _category(registry, body.category)
     now = clock.now()
     title = {
-        **_fresh(canonical_id(body.id), now),
+        **fresh(canonical_id(body.id), now),
         "category": category.key,
         "name": body.name,
         "year": body.year,
@@ -373,10 +243,10 @@ def create_title(
     }
     currency = request.app.state.settings.currency
     with database.write() as connection:
-        _create(connection, "title", title, user, now)
+        writer = Writer(connection, user, now, registry)
+        writer.create("title", title)
         copies = [
-            _create_copy(connection, category, title["id"], copy, currency, user, now)
-            for copy in body.copies
+            _create_copy(writer, category, title["id"], copy, currency) for copy in body.copies
         ]
     return {**title, "copies": copies}
 
@@ -457,7 +327,8 @@ def save_title(
 ) -> Record:
     changes = _submitted(TitleChanges, body.changes)
     with database.write() as connection:
-        before = _current(connection, "title", title_id, body.version, body.changes)
+        writer = Writer(connection, user, clock.now(), registry)
+        before = writer.current("title", title_id, body.version, body.changes)
         category = _category(registry, before["category"])
         after = {**before}
         for name, value in changes.items():
@@ -469,7 +340,7 @@ def save_title(
                     after["details_version"] = category.details_version
             else:
                 after[name] = value
-        return _save(connection, "title", before, after, user, clock.now())
+        return writer.save("title", before, after)
 
 
 @router.delete("/titles/{title_id}", status_code=204)
@@ -479,13 +350,14 @@ def delete_title(
     user: CurrentUser,
     database: DatabaseDep,
     clock: ClockDep,
+    registry: RegistryDep,
 ) -> Response:
-    now = clock.now()
     with database.write() as connection:
-        title = _current(connection, "title", title_id, version, {})
+        writer = Writer(connection, user, clock.now(), registry)
+        title = writer.current("title", title_id, version, {})
         for copy in store.live_copies(connection, title["id"]):
-            _remove(connection, "copy", copy, user, now)
-        _remove(connection, "title", title, user, now)
+            writer.remove("copy", copy)
+        writer.remove("title", title)
     return Response(status_code=204)
 
 
@@ -505,7 +377,8 @@ def create_copy(
     with database.write() as connection:
         title = _live_title(connection, str(body.title_id))
         category = _category(registry, title["category"])
-        return _create_copy(connection, category, title["id"], body, currency, user, clock.now())
+        writer = Writer(connection, user, clock.now(), registry)
+        return _create_copy(writer, category, title["id"], body, currency)
 
 
 @router.patch("/copies/{copy_id}")
@@ -521,7 +394,8 @@ def save_copy(
     changes = _submitted(CopyChanges, body.changes)
     currency = request.app.state.settings.currency
     with database.write() as connection:
-        before = _current(connection, "copy", copy_id, body.version, body.changes)
+        writer = Writer(connection, user, clock.now(), registry)
+        before = writer.current("copy", copy_id, body.version, body.changes)
         category = _category(registry, _live_title(connection, before["title_id"])["category"])
         after = {**before}
         for name, value in changes.items():
@@ -535,7 +409,7 @@ def save_copy(
         if after["price_cents"] is None and "currency" not in changes:
             after["currency"] = None
         _check_copy(connection, category, after, currency)
-        return _save(connection, "copy", before, after, user, clock.now())
+        return writer.save("copy", before, after)
 
 
 @router.delete("/copies/{copy_id}", status_code=204)
@@ -545,12 +419,14 @@ def delete_copy(
     user: CurrentUser,
     database: DatabaseDep,
     clock: ClockDep,
+    registry: RegistryDep,
 ) -> Response:
     with database.write() as connection:
-        copy = _current(connection, "copy", copy_id, version, {})
+        writer = Writer(connection, user, clock.now(), registry)
+        copy = writer.current("copy", copy_id, version, {})
         if len(store.live_copies(connection, copy["title_id"])) == 1:
             raise api_error(409, "last_copy", "Delete the title to remove its last copy")
-        _remove(connection, "copy", copy, user, clock.now())
+        writer.remove("copy", copy)
     return Response(status_code=204)
 
 
@@ -570,26 +446,36 @@ def list_locations(user: CurrentUser, database: DatabaseDep) -> list[Record]:
 
 @router.post("/locations", status_code=201)
 def create_location(
-    body: NewLocation, user: CurrentUser, database: DatabaseDep, clock: ClockDep
+    body: NewLocation,
+    user: CurrentUser,
+    database: DatabaseDep,
+    clock: ClockDep,
+    registry: RegistryDep,
 ) -> Record:
     now = clock.now()
-    location = {**_fresh(canonical_id(body.id), now), "name": body.name}
+    location = {**fresh(canonical_id(body.id), now), "name": body.name}
     with database.write() as connection:
         _check_location_name(connection, location)
-        _create(connection, "location", location, user, now)
+        Writer(connection, user, now, registry).create("location", location)
     return location
 
 
 @router.patch("/locations/{location_id}")
 def save_location(
-    location_id: UUID, body: Save, user: CurrentUser, database: DatabaseDep, clock: ClockDep
+    location_id: UUID,
+    body: Save,
+    user: CurrentUser,
+    database: DatabaseDep,
+    clock: ClockDep,
+    registry: RegistryDep,
 ) -> Record:
     changes = _submitted(LocationChanges, body.changes)
     with database.write() as connection:
-        before = _current(connection, "location", location_id, body.version, body.changes)
+        writer = Writer(connection, user, clock.now(), registry)
+        before = writer.current("location", location_id, body.version, body.changes)
         after = {**before, **changes}
         _check_location_name(connection, after)
-        return _save(connection, "location", before, after, user, clock.now())
+        return writer.save("location", before, after)
 
 
 @router.delete("/locations/{location_id}", status_code=204)
@@ -599,12 +485,14 @@ def delete_location(
     user: CurrentUser,
     database: DatabaseDep,
     clock: ClockDep,
+    registry: RegistryDep,
 ) -> Response:
     with database.write() as connection:
-        location = _current(connection, "location", location_id, version, {})
+        writer = Writer(connection, user, clock.now(), registry)
+        location = writer.current("location", location_id, version, {})
         if store.location_in_use(connection, location["id"]):
             raise api_error(409, "location_in_use", "Move the copies out of this location first")
-        _remove(connection, "location", location, user, clock.now())
+        writer.remove("location", location)
     return Response(status_code=204)
 
 

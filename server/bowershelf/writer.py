@@ -1,0 +1,137 @@
+"""Versioned writes: every change to a record goes through here.
+
+The caller owns the write transaction, so the read, the version check and the write
+commit together.
+"""
+
+import sqlite3
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from bowershelf import store
+from bowershelf.categories.registry import Registry
+from bowershelf.clock import format_time
+from bowershelf.errors import api_error
+from bowershelf.recorder import record
+from bowershelf.security.sessions import SignedInUser
+from bowershelf.store import Kind, Record
+
+
+def fresh(record_id: str, now: datetime) -> Record:
+    """The fields every new record starts with."""
+    stamp = format_time(now)
+    return {
+        "id": record_id,
+        "version": 1,
+        "created_at": stamp,
+        "updated_at": stamp,
+        "deleted_at": None,
+    }
+
+
+class Writer:
+    """Writes by one person, at one moment, inside one transaction."""
+
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        user: SignedInUser,
+        now: datetime,
+        registry: Registry,
+    ) -> None:
+        self.connection = connection
+        self.user = user
+        self.now = now
+        self.registry = registry
+
+    def fresh(self, record_id: str) -> Record:
+        return fresh(record_id, self.now)
+
+    def create(self, kind: Kind, new: Record) -> None:
+        if store.get(self.connection, kind, new["id"]) is not None:
+            raise api_error(409, "id_exists", "Something with this ID already exists")
+        store.insert(self.connection, kind, new)
+        record(
+            self.connection,
+            actor_id=self.user.id,
+            at=self.now,
+            entity_type=kind,
+            entity_id=new["id"],
+            version=new["version"],
+            action="create",
+            before=None,
+            after=new,
+        )
+
+    def current(self, kind: Kind, record_id: UUID, version: int, yours: dict[str, Any]) -> Record:
+        """The record to change, refusing a stale version before anything else."""
+        current = store.get(self.connection, kind, str(record_id))
+        if current is None:
+            raise api_error(404, "not_found", "There is no such record")
+        if current["version"] != version:
+            conflicts = []
+            for name, value in yours.items():
+                if name == "details" and isinstance(value, dict):
+                    pairs = [
+                        (f"details.{key}", current["details"].get(key), item)
+                        for key, item in value.items()
+                    ]
+                else:
+                    pairs = [(name, current.get(name), value)]
+                conflicts += [
+                    {"field": field, "current": theirs, "yours": mine}
+                    for field, theirs, mine in pairs
+                    if theirs != mine
+                ]
+            raise api_error(
+                409,
+                "stale_version",
+                "Someone else changed this first",
+                current=current,
+                yours=yours,
+                conflicts=conflicts,
+            )
+        if current["deleted_at"] is not None:
+            raise api_error(404, "not_found", "There is no such record")
+        return current
+
+    def save(self, kind: Kind, before: Record, after: Record) -> Record:
+        """Write a change. Nothing changed means no new version, feed item or history."""
+        if after == before:
+            return before
+        after = {**after, "version": before["version"] + 1, "updated_at": format_time(self.now)}
+        store.update(self.connection, kind, after)
+        record(
+            self.connection,
+            actor_id=self.user.id,
+            at=self.now,
+            entity_type=kind,
+            entity_id=after["id"],
+            version=after["version"],
+            action="update",
+            before=before,
+            after=after,
+        )
+        return after
+
+    def remove(self, kind: Kind, before: Record) -> None:
+        """Mark as deleted. The row stays."""
+        stamp = format_time(self.now)
+        version = before["version"] + 1
+        store.update(
+            self.connection,
+            kind,
+            {**before, "version": version, "updated_at": stamp, "deleted_at": stamp},
+        )
+        record(
+            self.connection,
+            actor_id=self.user.id,
+            at=self.now,
+            entity_type=kind,
+            entity_id=before["id"],
+            version=version,
+            action="delete",
+            before=before,
+            after=None,
+        )
