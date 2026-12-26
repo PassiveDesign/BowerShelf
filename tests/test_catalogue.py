@@ -1,0 +1,343 @@
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from tests.conftest import Account, FakeClock
+from tests.records import EAN8, EAN13, UPCA, add, card_body, copy, record_body
+
+
+def code(response: Any, status: int) -> str:
+    assert response.status_code == status, response.text
+    detail = response.json()["detail"]
+    assert isinstance(detail, dict), detail
+    return str(detail["code"])
+
+
+def names(client: TestClient, query: str = "") -> list[str]:
+    response = client.get(f"/api/v1/titles?{query}")
+    assert response.status_code == 200, response.text
+    return [item["name"] for item in response.json()["items"]]
+
+
+def change(client: TestClient, path: str, version: int, **changes: Any) -> Any:
+    return client.patch(f"/api/v1/{path}", json={"version": version, "changes": changes})
+
+
+def test_hand_entry_of_a_record(client: TestClient, account: Account) -> None:
+    title_id = str(uuid4())
+    body = record_body(
+        id=title_id.upper(),
+        year=1973,
+        barcodes=[UPCA],
+        copies=[
+            copy(
+                account.user_id,
+                price_cents=2500,
+                purchase_date="2026-01-02",
+                bought_from="Shop One",
+                notes="Invented",
+                details={"media_condition": "VG+", "sleeve_condition": "generic"},
+            )
+        ],
+    )
+    created = add(client, body)
+    assert created["id"] == title_id
+    assert created["barcodes"] == ["0" + UPCA]
+    assert created["version"] == 1
+    [first] = created["copies"]
+    assert first["owner"] == account.user_id
+    assert (first["currency"], first["quantity"]) == ("AUD", 1)
+    assert client.get(f"/api/v1/titles/{title_id}").json() == created
+    assert code(client.post("/api/v1/titles", json=body), 409) == "id_exists"
+
+
+def test_hand_entry_of_a_card_stack(client: TestClient, account: Account) -> None:
+    created = add(client, card_body())
+    assert created["details"] == {"set_code": "abc", "collector_number": "149\u2605"}
+    assert created["copies"][0]["quantity"] == 4
+    assert created["copies"][0]["details"] == {"finish": "foil", "language": "en"}
+    second = client.post(
+        "/api/v1/copies",
+        json={"title_id": created["id"], **copy(details={"finish": "nonfoil"})},
+    )
+    assert second.status_code == 201
+    assert len(client.get(f"/api/v1/titles/{created['id']}").json()["copies"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (record_body(copies=[copy(quantity=2)]), "stacks_not_allowed"),
+        (card_body(barcodes=[EAN13]), "barcodes_not_used"),
+        (record_body(barcodes=["123"]), "bad_barcode"),
+        (record_body(category="stamps"), "unknown_category"),
+        (record_body(copies=[copy(str(uuid4()))]), "unknown_owner"),
+        (record_body(copies=[copy(location_id=str(uuid4()))]), "unknown_location"),
+        (record_body(copies=[copy(currency="AUD")]), "currency_without_price"),
+        (record_body(details={"mood": "calm"}), "invalid_details"),
+        (record_body(details={"release_date": "1973-02-30"}), "invalid_details"),
+        (record_body(copies=[copy(details={"media_condition": "LP"})]), "invalid_details"),
+        (card_body(copies=[copy()]), "invalid_details"),
+    ],
+)
+def test_refused_entries_write_nothing(
+    client: TestClient, app: FastAPI, account: Account, body: dict[str, Any], expected: str
+) -> None:
+    assert code(client.post("/api/v1/titles", json=body), 422) == expected
+    with app.state.database.read() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM titles").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM changes").fetchone()[0] == 1
+
+
+def test_owner_and_a_copy_are_required(client: TestClient, account: Account) -> None:
+    for body in (record_body(copies=[]), record_body(copies=[{}])):
+        assert client.post("/api/v1/titles", json=body).status_code == 422
+
+
+def test_save_rules(client: TestClient, account: Account) -> None:
+    created = add(client, record_body(copies=[copy(price_cents=100, currency="NZD")]))
+    title, first = f"titles/{created['id']}", f"copies/{created['copies'][0]['id']}"
+    assert code(change(client, title, 1, category="magic"), 422) == "invalid_changes"
+    assert code(change(client, first, 1, title_id=str(uuid4())), 422) == "invalid_changes"
+    assert code(change(client, first, 1, owner=None), 422) == "invalid_changes"
+    assert code(change(client, first, 1, quantity=2), 422) == "stacks_not_allowed"
+    for value in ("x", None):
+        refused = change(client, title, 1, details={"mood": value})
+        assert code(refused, 422) == "invalid_details"
+    priced = change(client, first, 1, price_cents=200).json()
+    assert (priced["price_cents"], priced["currency"], priced["version"]) == (200, "NZD", 2)
+    cleared = change(client, first, 2, price_cents=None).json()
+    assert (cleared["price_cents"], cleared["currency"]) == (None, None)
+    assert code(change(client, first, 3, currency="AUD"), 422) == "currency_without_price"
+    again = change(client, first, 3, price_cents=5).json()
+    assert again["currency"] == "AUD"
+
+
+def test_card_takes_no_barcodes_when_saved(client: TestClient, account: Account) -> None:
+    created = add(client, card_body())
+    refused = change(client, f"titles/{created['id']}", 1, barcodes=[EAN13])
+    assert code(refused, 422) == "barcodes_not_used"
+
+
+def test_a_save_that_changes_nothing_writes_nothing(
+    client: TestClient, app: FastAPI, account: Account
+) -> None:
+    created = add(client, record_body(barcodes=[UPCA]))
+
+    def written() -> list[int]:
+        with app.state.database.read() as connection:
+            return [
+                connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
+                for table in ("changes", "history")
+            ]
+
+    before = written()
+    same = change(
+        client,
+        f"titles/{created['id']}",
+        1,
+        name=" Album One ",
+        barcodes=["0" + UPCA],
+        details={"label": "Label One", "country": None},
+    )
+    assert (same.status_code, same.json()["version"]) == (200, 1)
+    assert written() == before
+
+
+def test_delete_rules(client: TestClient, app: FastAPI, account: Account) -> None:
+    location = client.post("/api/v1/locations", json={"name": "Shelf"}).json()
+    taken = client.post("/api/v1/locations", json={"name": "SHELF"})
+    assert code(taken, 409) == "name_taken"
+    created = add(client, record_body(copies=[copy(location_id=location["id"]), copy()]))
+    first, second = created["copies"]
+    held = next(c for c in created["copies"] if c["location_id"])
+    other = first if held is second else second
+    busy = client.delete(f"/api/v1/locations/{location['id']}?version=1")
+    assert code(busy, 409) == "location_in_use"
+    assert client.delete(f"/api/v1/copies/{other['id']}?version=1").status_code == 204
+    last = client.delete(f"/api/v1/copies/{held['id']}?version=1")
+    assert code(last, 409) == "last_copy"
+
+    assert client.delete(f"/api/v1/titles/{created['id']}?version=1").status_code == 204
+    assert client.get(f"/api/v1/titles/{created['id']}").status_code == 404
+    assert names(client) == []
+    assert client.delete(f"/api/v1/locations/{location['id']}?version=1").status_code == 204
+    assert client.get("/api/v1/locations").json() == []
+    assert client.post("/api/v1/locations", json={"name": "Shelf"}).status_code == 201
+    with app.state.database.read() as connection:
+        deletes = [
+            row["entity_type"]
+            for row in connection.execute(
+                "SELECT entity_type FROM changes WHERE op = 'delete' ORDER BY seq"
+            )
+        ]
+        kept = connection.execute(
+            "SELECT COUNT(*) FROM copies WHERE deleted_at IS NOT NULL"
+        ).fetchone()[0]
+    assert deletes == ["copy", "copy", "title", "location"]
+    assert kept == 2
+
+
+def test_missing_records(client: TestClient, account: Account) -> None:
+    missing = uuid4()
+    for path in ("titles", "copies", "locations"):
+        assert change(client, f"{path}/{missing}", 1).status_code == 404
+        assert client.delete(f"/api/v1/{path}/{missing}?version=1").status_code == 404
+    refused = client.post("/api/v1/copies", json={"title_id": str(missing), **copy()})
+    assert refused.status_code == 404
+    assert client.get(f"/api/v1/history/title/{missing}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["titles", "locations", f"titles/{uuid4()}", f"history/title/{uuid4()}"],
+)
+def test_sign_in_is_required(client: TestClient, path: str) -> None:
+    assert client.get(f"/api/v1/{path}").status_code == 401
+
+
+def test_barcodes_are_shared_and_found_in_either_form(client: TestClient, account: Account) -> None:
+    add(client, record_body("Two codes", barcodes=[UPCA, EAN8]))
+    add(client, record_body("Same code", barcodes=["0" + UPCA]))
+    add(client, record_body("Other", barcodes=[EAN13]))
+    assert names(client, f"barcode={UPCA}") == ["Same code", "Two codes"]
+    assert names(client, f"barcode=0{UPCA}") == ["Same code", "Two codes"]
+    assert names(client, f"barcode={EAN8}") == ["Two codes"]
+    assert code(client.get("/api/v1/titles?barcode=12"), 422) == "bad_barcode"
+
+
+def test_filters(client: TestClient, account: Account) -> None:
+    shelf = client.post("/api/v1/locations", json={"name": "Shelf"}).json()["id"]
+    add(
+        client,
+        record_body(
+            "A",
+            details={"genres": ["Jazz", "Funk"], "styles": ["Modal"], "label": "North"},
+            copies=[
+                copy(
+                    account.user_id,
+                    location_id=shelf,
+                    details={"media_condition": "NM", "sleeve_condition": "VG"},
+                )
+            ],
+        ),
+    )
+    add(client, record_body("B", details={"genres": ["Rock"], "label": "South"}))
+    add(
+        client,
+        card_body(
+            "C",
+            details={
+                "set_code": "XYZ",
+                "collector_number": "7d",
+                "rarity": "rare",
+                "colours": ["U", "R"],
+            },
+            copies=[copy(details={"finish": "etched", "language": "ja", "condition": "LP"})],
+        ),
+    )
+    assert names(client) == ["A", "B", "C"]
+    assert names(client, "category=vinyl") == ["A", "B"]
+    assert names(client, f"owner={account.user_id}") == ["A"]
+    assert names(client, "owner=shared") == ["B", "C"]
+    assert names(client, f"location_id={shelf}") == ["A"]
+    for chosen, expected in (
+        ("genre:Funk", "A"),
+        ("style:Modal", "A"),
+        ("label:South", "B"),
+        ("media_condition:NM", "A"),
+        ("sleeve_condition:VG", "A"),
+    ):
+        assert names(client, f"category=vinyl&filter={chosen}") == [expected], chosen
+    for chosen in (
+        "set:xyz",
+        "rarity:rare",
+        "colour:R",
+        "finish:etched",
+        "language:ja",
+        "condition:LP",
+    ):
+        assert names(client, f"category=magic&filter={chosen}") == ["C"], chosen
+    assert names(client, "category=vinyl&filter=genre:Jazz&filter=label:South") == []
+    assert names(client, "category=vinyl&filter=genre:Jazz&filter=genre:Funk") == ["A"]
+    page = client.get("/api/v1/titles?limit=1&offset=1").json()
+    assert ([item["name"] for item in page["items"]], page["total"]) == (["B"], 3)
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("filter=genre:Jazz", "category_required"),
+        ("category=vinyl&filter=finish:foil", "unknown_filter"),
+        ("category=vinyl&filter=genre", "bad_filter"),
+        ("sort=artist", "unknown_sort"),
+        ("category=magic&sort=artist", "unknown_sort"),
+        ("category=stamps", "unknown_category"),
+    ],
+)
+def test_refused_queries(client: TestClient, account: Account, query: str, expected: str) -> None:
+    assert code(client.get(f"/api/v1/titles?{query}"), 422) == expected
+
+
+def test_sorts(client: TestClient, account: Account, clock: FakeClock) -> None:
+    for name, year, artist, label in (
+        ("bravo", 1990, "Zed", "alpha label"),
+        ("Alpha", None, "amy", "Gamma"),
+        ("charlie", 1970, "Bob", "beta"),
+    ):
+        details = {"artists": [artist], "label": label}
+        add(client, record_body(name, year=year, details=details))
+        clock.advance(seconds=1)
+    assert names(client) == ["Alpha", "bravo", "charlie"]
+    assert names(client, "order=desc") == ["charlie", "bravo", "Alpha"]
+    assert names(client, "sort=created_at") == ["bravo", "Alpha", "charlie"]
+    assert names(client, "sort=year") == ["charlie", "bravo", "Alpha"]
+    assert names(client, "sort=year&order=desc") == ["bravo", "charlie", "Alpha"]
+    assert names(client, "category=vinyl&sort=artist") == ["Alpha", "charlie", "bravo"]
+    assert names(client, "category=vinyl&sort=label") == ["bravo", "charlie", "Alpha"]
+
+
+def test_card_sorts(client: TestClient, account: Account) -> None:
+    for name, set_code, number in (("one", "bbb", "2"), ("two", "aaa", "3"), ("three", "ccc", "1")):
+        add(client, card_body(name, details={"set_code": set_code, "collector_number": number}))
+    assert names(client, "category=magic&sort=set") == ["two", "one", "three"]
+    assert names(client, "category=magic&sort=collector_number") == ["three", "one", "two"]
+
+
+def test_price_sort(client: TestClient, account: Account) -> None:
+    def priced(name: str, number: int, *prices: int | None) -> dict[str, Any]:
+        copies = [copy(price_cents=price) if price is not None else copy() for price in prices]
+        return add(
+            client, record_body(name, id=f"00000000-0000-4000-8000-{number:012}", copies=copies)
+        )
+
+    priced("several", 1, 900, 300, None)
+    dropped = priced("cheapest deleted", 2, 100, 800)
+    priced("unpriced", 3, None)
+    priced("tie first", 4, 500)
+    priced("tie second", 5, 500)
+    priced("unpriced later", 6, None)
+    cheapest = next(c for c in dropped["copies"] if c["price_cents"] == 100)
+    assert client.delete(f"/api/v1/copies/{cheapest['id']}?version=1").status_code == 204
+
+    assert names(client, "sort=price") == [
+        "several",
+        "tie first",
+        "tie second",
+        "cheapest deleted",
+        "unpriced",
+        "unpriced later",
+    ]
+    assert names(client, "sort=price&order=desc") == [
+        "cheapest deleted",
+        "tie first",
+        "tie second",
+        "several",
+        "unpriced",
+        "unpriced later",
+    ]
+    # Filters on copies do not change which price is used.
+    assert names(client, "sort=price&owner=shared") == names(client, "sort=price")
