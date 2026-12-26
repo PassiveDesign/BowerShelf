@@ -48,6 +48,8 @@ test.describe("on a server with a category this app has no module for", () => {
     const copy = dialog(page, "Edit copy");
     await copy.getByLabel("Notes").fill("Seen in the page");
     await copy.getByRole("button", { name: "Save" }).click();
+    // The sheet closes only once the server has the change.
+    await expect(copy).toHaveCount(0);
     await expect(page.getByText("Seen in the page")).toBeVisible();
 
     expect(bodies).toHaveLength(2);
@@ -83,6 +85,7 @@ test.describe("in a category this app knows", () => {
     const sheet = dialog(page, "Edit title");
     await sheet.getByLabel("Label", { exact: true }).fill("Changed");
     await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toHaveCount(0);
     await expect(page.getByText("Changed")).toBeVisible();
 
     expect(bodies).toHaveLength(1);
