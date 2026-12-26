@@ -239,7 +239,8 @@ export function Import({ query }: { query: URLSearchParams }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = choices[choice];
-  // A preview is of one file for one owner in one currency.
+  // A preview is of one file for one owner in one currency, so none of those can be changed
+  // while one is being made: the reply would be shown beside choices it was not made with.
   useEffect(() => {
     setSeen(null);
     setDone(null);
@@ -303,7 +304,12 @@ export function Import({ query }: { query: URLSearchParams }) {
         {choices.length > 1 ? (
           <Field label="Kind of file">
             {(props) => (
-              <select {...props} value={choice} onChange={(e) => setChoice(Number(e.target.value))}>
+              <select
+                {...props}
+                value={choice}
+                disabled={busy}
+                onChange={(e) => setChoice(Number(e.target.value))}
+              >
                 {choices.map((item, index) => (
                   <option key={`${item.category}/${item.key}`} value={index}>
                     {item.label}
@@ -319,6 +325,7 @@ export function Import({ query }: { query: URLSearchParams }) {
               {...props}
               type="file"
               accept=".csv,text/csv"
+              disabled={busy}
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
           )}
@@ -326,7 +333,12 @@ export function Import({ query }: { query: URLSearchParams }) {
         <div className="pair">
           <Field label="Owner">
             {(props) => (
-              <select {...props} value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <select
+                {...props}
+                value={owner}
+                disabled={busy}
+                onChange={(e) => setOwner(e.target.value)}
+              >
                 <option value="shared">Shared</option>
                 {users.map((person: User) => (
                   <option key={person.id} value={person.id}>
@@ -350,7 +362,12 @@ export function Import({ query }: { query: URLSearchParams }) {
           </Field>
           <Field label="Currency" hint="The file does not say which currency its prices are in">
             {(props) => (
-              <input {...props} value={currency} onChange={(e) => setCurrency(e.target.value)} />
+              <input
+                {...props}
+                value={currency}
+                disabled={busy}
+                onChange={(e) => setCurrency(e.target.value)}
+              />
             )}
           </Field>
         </div>

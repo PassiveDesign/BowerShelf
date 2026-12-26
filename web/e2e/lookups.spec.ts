@@ -115,8 +115,12 @@ test("says which key is missing", async ({ page }) => {
 test("previews and confirms an import", async ({ page }) => {
   const row = (line: number, name: string) => ({ line, name, detail: "ABC 1" });
   const fresh = { quantity: 1, price_cents: 150, have: 0 };
-  await page.route("**/api/v1/imports/preview", (route) =>
-    route.fulfill({
+  // Held back until the form has been looked at with the preview still being made.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/v1/imports/preview", async (route) => {
+    await held;
+    await route.fulfill({
       json: {
         digest: "invented-digest",
         currency: "AUD",
@@ -142,8 +146,8 @@ test("previews and confirms an import", async ({ page }) => {
         unmatched_csv: "Name,Reason\r\nCard Three,There is no such card\r\n",
         earlier: [],
       },
-    }),
-  );
+    });
+  });
   const sent: unknown[] = [];
   await page.route("**/api/v1/imports", (route) => {
     sent.push(route.request().postDataJSON());
@@ -162,9 +166,15 @@ test("previews and confirms an import", async ({ page }) => {
   await page.getByLabel("Owner").selectOption("shared");
   await page.getByRole("button", { name: "Preview" }).click();
 
+  // The reply must not end up beside choices it was not made with.
+  const choices = ["Moxfield CSV file", "Owner", "Currency"];
+  for (const label of choices) await expect(page.getByLabel(label)).toBeDisabled();
+  answer();
+
   await expect(page.getByLabel("Add row 1: Card One")).toBeChecked();
   await expect(page.getByLabel("Add row 2: Card Two")).not.toBeChecked();
   await expect(page.getByText("There is no such card")).toBeVisible();
+  for (const label of choices) await expect(page.getByLabel(label)).toBeEnabled();
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download as CSV" }).click();
