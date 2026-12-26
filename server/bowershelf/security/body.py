@@ -15,10 +15,15 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from bowershelf.errors import api_error
 
 MAX_BYTES = 1024 * 1024
+# Far more than any record needs. The C parser recurses once per level, and on Alpine's
+# small thread stacks deep nesting ends the process before RecursionError is raised.
+MAX_DEPTH = 100
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Photo upload reads and limits its own body, after sign-in.
 _OWN_LIMIT = re.compile(r"/api/v1/copies/[^/]+/photos")
 _SURROGATE = re.compile("[\ud800-\udfff]")
+# A whole string, closed or not, or one bracket. Possessive, so it cannot backtrack.
+_STRING_OR_BRACKET = re.compile(r'"(?:[^"\\]++|\\.)*+(?:"|\\?\Z)|[\[\]{}]', re.DOTALL)
 
 
 def _is_json(content_type: str) -> bool:
@@ -28,6 +33,28 @@ def _is_json(content_type: str) -> bool:
 
 def _not_a_number(_: str) -> float:
     raise ValueError("not a JSON number")
+
+
+def _too_deep(text: str) -> bool:
+    depth = 0
+    for found in _STRING_OR_BRACKET.finditer(text):
+        token = found[0]
+        if token in ("[", "{"):
+            depth += 1
+            if depth > MAX_DEPTH:
+                return True
+        elif token in ("]", "}"):
+            depth -= 1
+    return False
+
+
+def _parse(body: bytes) -> object:
+    """Read JSON as the application will, or raise ``ValueError``."""
+    # Decoded first, so that the depth is counted in any encoding the parser accepts.
+    text = body.decode(json.detect_encoding(body), "surrogatepass")
+    if _too_deep(text):
+        raise ValueError("nested too deeply")
+    return json.loads(text, parse_constant=_not_a_number)
 
 
 def _usable(value: object) -> bool:
@@ -90,7 +117,7 @@ class BodyGuard:
 
         if body and _is_json(headers.get("content-type", "")):
             try:
-                value = json.loads(bytes(body), parse_constant=_not_a_number)
+                value = _parse(bytes(body))
             except (ValueError, RecursionError):
                 await _refuse(422, "bad_json", "That is not valid JSON", scope, receive, send)
                 return

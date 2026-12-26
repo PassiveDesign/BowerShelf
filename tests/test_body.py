@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from bowershelf.security.body import MAX_BYTES
+from bowershelf.security.body import MAX_BYTES, MAX_DEPTH
 from bowershelf.security.csrf import HEADER
 from tests.conftest import PASSPHRASE, Account
 from tests.records import add, copy, record_body
@@ -123,3 +123,26 @@ def test_a_cross_site_request_is_refused_before_its_body(raw_client: TestClient)
     )
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "cross_site_blocked"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "utf-32-le"])
+def test_nesting_is_bounded_before_parsing(
+    client: TestClient, account: Account, encoding: str
+) -> None:
+    # The quote and brackets inside the string do not count.
+    text = r'["\"[[[", ' + "[" * (MAX_DEPTH - 1) + "]" * MAX_DEPTH
+    response = send(client, "POST", "/api/v1/titles", text.encode(encoding))
+    assert response.status_code == 422
+    assert not isinstance(response.json()["detail"], dict)  # parsed, then refused by shape
+    deeper = ("[" * (MAX_DEPTH + 1) + "]" * (MAX_DEPTH + 1)).encode(encoding)
+    refused = send(client, "POST", "/api/v1/titles", deeper)
+    assert refused.json()["detail"]["code"] == "bad_json"
+
+
+@pytest.mark.parametrize("end", ["", "\\"], ids=["unclosed", "lone-backslash"])
+def test_a_body_of_quotes_is_refused_quickly(
+    client: TestClient, account: Account, end: str
+) -> None:
+    content = ('"' + '\\"' * 400_000 + end).encode()
+    response = send(client, "POST", "/api/v1/titles", content)
+    assert response.json()["detail"]["code"] == "bad_json"

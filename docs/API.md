@@ -35,7 +35,7 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
 
 - A request body is at most 1 MiB, or 413 `too_large`. A photo has its own limit of 25 MiB.
 - A lone UTF-16 surrogate in any key or value, or a number that is not finite, is 422 `bad_text`.
-  `NaN`, `Infinity` and JSON that cannot be read are 422 `bad_json`.
+  `NaN`, `Infinity`, nesting more than 100 deep and JSON that cannot be read are 422 `bad_json`.
 - Text is limited: names and `bought_from` 500 characters, notes 10,000, a link 2,000, a barcode 64,
   a category key 64, and at most 20 `filter` values of 600. Text inside `details` is at most 500, and
   lists at most 100 entries (track list 500, card faces 10).
