@@ -130,6 +130,7 @@
         "notes"
       ]
     },
+    "people": [],
     "title_schema": {
       "$defs": {
         "Face": {
@@ -480,6 +481,9 @@
         "notes"
       ]
     },
+    "people": [
+      "artists"
+    ],
     "title_schema": {
       "$defs": {
         "Track": {

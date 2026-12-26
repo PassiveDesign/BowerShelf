@@ -33,6 +33,7 @@ def describe(category: Category) -> dict[str, Any]:
         "filters": [asdict(spec) for spec in category.filters],
         "sorts": [asdict(spec) for spec in category.sorts],
         "views": asdict(category.views),
+        "people": category.people,
         "title_schema": category.title_details.model_json_schema(),
         "copy_schema": category.copy_details.model_json_schema(),
     }

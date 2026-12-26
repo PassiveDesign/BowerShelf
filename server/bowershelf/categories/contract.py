@@ -107,3 +107,5 @@ class Category:
     # Where a title's cover can be fetched from, going by its details.
     cover: Callable[[dict[str, Any]], CoverRef | None] | None = None
     imports: tuple[ImportSpec, ...] = ()
+    # What makes two titles the same, going by their details. See duplicates.py.
+    identities: Callable[[dict[str, Any]], tuple[str, ...]] | None = None

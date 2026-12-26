@@ -74,6 +74,11 @@ def _discogs_ref(details: dict[str, Any]) -> str | None:
     return str(number) if isinstance(number, int) else None
 
 
+def _identities(details: dict[str, Any]) -> tuple[str, ...]:
+    number = _discogs_ref(details)
+    return () if number is None else (f"discogs:{number}",)
+
+
 def _cover(details: dict[str, Any]) -> CoverRef | None:
     # Never the Discogs picture: its terms do not allow keeping it.
     number = _discogs_ref(details)
@@ -131,6 +136,7 @@ CATEGORY = Category(
     ),
     vendors=(DISCOGS, MUSICBRAINZ, COVER_ART),
     cover=_cover,
+    identities=_identities,
     filters=(
         FilterSpec("genre", "Genre", "title", "genres"),
         FilterSpec("style", "Style", "title", "styles"),

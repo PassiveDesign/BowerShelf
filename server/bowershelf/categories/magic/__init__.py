@@ -111,6 +111,7 @@ CATEGORY = Category(
     ),
     vendors=(SCRYFALL,),
     cover=_cover,
+    identities=moxfield.identities,
     imports=(
         ImportSpec(
             "moxfield",
