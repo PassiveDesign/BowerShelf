@@ -216,6 +216,66 @@ def test_a_slow_reply_is_given_up(net: Net) -> None:
         net.web.get_image(VENDOR, URL)
 
 
+def trickle(net: Net, sent: list[int], piece: bytes, **headers: str) -> None:
+    """A reply that arrives a few bytes at a time, five seconds apart, as a slow host sends it."""
+
+    def slowly() -> Iterator[bytes]:
+        for number in range(200):
+            net.clock.advance(seconds=5)
+            sent.append(number)
+            yield piece if number else piece + b"x"
+
+    net.vendors.register(
+        "GET", HOST, "/thing", lambda r: httpx2.Response(200, headers=headers, content=slowly())
+    )
+
+
+def test_a_trickled_reply_is_given_up_in_time(net: Net) -> None:
+    sent: list[int] = []
+    trickle(net, sent, b"x")
+    with pytest.raises(Failed):
+        net.web.get_image(VENDOR, URL)
+    assert len(sent) == 5  # 25 s: the first piece past the limit
+
+
+def test_a_compressed_trickle_that_decodes_to_nothing_is_given_up(net: Net) -> None:
+    sent: list[int] = []
+
+    def slowly() -> Iterator[bytes]:
+        # The start of a gzip stream with a file name that never ends: no output at all.
+        yield b"\x1f\x8b\x08\x08\x00\x00\x00\x00\x00\x03"
+        for number in range(200):
+            net.clock.advance(seconds=5)
+            sent.append(number)
+            yield b"a"
+
+    net.vendors.register(
+        "GET",
+        HOST,
+        "/thing",
+        lambda r: httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=slowly()),
+    )
+    with pytest.raises(Failed):
+        net.web.get_image(VENDOR, URL)
+    assert len(sent) == 5
+
+
+def test_closing_stops_a_reply_being_read(net: Net) -> None:
+    sent: list[int] = []
+
+    def slowly() -> Iterator[bytes]:
+        for number in range(200):
+            if number == 2:
+                net.web.close()
+            sent.append(number)
+            yield b"x"
+
+    net.vendors.register("GET", HOST, "/thing", lambda r: httpx2.Response(200, content=slowly()))
+    with pytest.raises(Failed, match="stopping"):
+        net.web.get_image(VENDOR, URL)
+    assert len(sent) == 3
+
+
 @pytest.mark.parametrize(
     "content", [b"{", b"[" * 100_000, b'{"name": "\\ud800"}', b'{"n": NaN}', b""]
 )

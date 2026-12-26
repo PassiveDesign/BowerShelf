@@ -7,9 +7,9 @@ import logging
 import math
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, cast
 
 import httpx2
 
@@ -39,6 +39,26 @@ LONGEST_ASKED_WAIT = 3600
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 
 State = Literal["no_key", "unused", "ok", "busy", "refused", "failed"]
+
+
+class _Watched(httpx2.SyncByteStream):
+    """The reply as it arrives, checked after every piece that comes off the wire.
+
+    Checking the decoded content instead would miss a slow reply that fills no block, or that
+    decompresses to nothing.
+    """
+
+    def __init__(self, stream: httpx2.SyncByteStream, check: Callable[[], None]) -> None:
+        self._stream = stream
+        self._check = check
+
+    def __iter__(self) -> Iterator[bytes]:
+        for piece in self._stream:
+            self._check()
+            yield piece
+
+    def close(self) -> None:
+        self._stream.close()
 
 
 @dataclass
@@ -235,15 +255,18 @@ class Web:
         raise self._failed(vendor, "too many redirects")
 
     def _read(self, vendor: Vendor, reply: httpx2.Response, limit: int, deadline: float) -> bytes:
+        def check() -> None:
+            if self._closed:
+                raise Failed("The server is stopping")
+            if self._clock.now().timestamp() > deadline:
+                raise self._failed(vendor, "a reply that took too long")
+
+        reply.stream = _Watched(cast(httpx2.SyncByteStream, reply.stream), check)
         content = bytearray()
         for chunk in reply.iter_bytes(64 * 1024):
             content += chunk
-            if self._closed:
-                raise Failed("The server is stopping")
             if len(content) > limit:
                 raise self._failed(vendor, "a reply that is too large")
-            if self._clock.now().timestamp() > deadline:
-                raise self._failed(vendor, "a reply that took too long")
         return bytes(content)
 
     def _next(self, vendor: Vendor, address: httpx2.URL, location: str | None) -> httpx2.URL:
