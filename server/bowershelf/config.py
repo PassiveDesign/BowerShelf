@@ -3,12 +3,21 @@
 import ipaddress
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_PORT = 8485
 DEFAULT_CURRENCY = "AUD"
 PHOTO_MAX_BYTES = 25 * 1024 * 1024
+# The keys of the lookup services. All are optional.
+LOOKUP_KEY_NAMES = (
+    "BOWERSHELF_DISCOGS_TOKEN",
+    "BOWERSHELF_IGDB_CLIENT_ID",
+    "BOWERSHELF_IGDB_CLIENT_SECRET",
+    "BOWERSHELF_BGG_TOKEN",
+)
+MAX_KEY = 500
+MAX_EMAIL = 254
 
 
 class ConfigError(ValueError):
@@ -21,6 +30,9 @@ class Settings:
     port: int = DEFAULT_PORT
     currency: str = DEFAULT_CURRENCY
     trusted_proxies: tuple[str, ...] = ()
+    contact_email: str = ""
+    # By variable name. Kept out of repr, so that a logged Settings shows no key.
+    lookup_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
 
 
 def _port(text: str) -> int:
@@ -47,10 +59,36 @@ def _proxies(text: str) -> tuple[str, ...]:
     return proxies
 
 
+def _email(text: str) -> str:
+    address = r"[^\s@<>()]+@[^\s@<>()]+"
+    if text and not (
+        len(text) <= MAX_EMAIL
+        and text.isascii()
+        and text.isprintable()
+        and re.fullmatch(address, text)
+    ):
+        raise ConfigError("BOWERSHELF_CONTACT_EMAIL must be an email address")
+    return text
+
+
+def _lookup_keys(env: Mapping[str, str]) -> dict[str, str]:
+    keys = {}
+    for name in LOOKUP_KEY_NAMES:
+        value = env.get(name, "").strip()
+        if not value:
+            continue
+        if len(value) > MAX_KEY or not re.fullmatch(r"[!-~]+", value):
+            raise ConfigError(f"{name} must be printable ASCII without spaces")
+        keys[name] = value
+    return keys
+
+
 def load_settings(env: Mapping[str, str], config_dir: Path) -> Settings:
     return Settings(
         config_dir=config_dir,
         port=_port(env.get("BOWERSHELF_PORT") or str(DEFAULT_PORT)),
         currency=_currency(env.get("BOWERSHELF_CURRENCY") or DEFAULT_CURRENCY),
         trusted_proxies=_proxies(env.get("BOWERSHELF_TRUSTED_PROXIES", "")),
+        contact_email=_email(env.get("BOWERSHELF_CONTACT_EMAIL", "")),
+        lookup_keys=_lookup_keys(env),
     )

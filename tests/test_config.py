@@ -5,6 +5,23 @@ import pytest
 from bowershelf.config import ConfigError, Settings, load_settings
 
 
+def test_lookup_settings_are_read_and_kept_out_of_repr(tmp_path: Path) -> None:
+    env = {
+        "BOWERSHELF_CONTACT_EMAIL": "owner@example.test",
+        "BOWERSHELF_DISCOGS_TOKEN": "  invented-key ",
+        "BOWERSHELF_IGDB_CLIENT_ID": "",
+        "BOWERSHELF_IGDB_CLIENT_SECRET": "   ",
+        "BOWERSHELF_BGG_TOKEN": "other-invented",
+    }
+    settings = load_settings(env, tmp_path)
+    assert settings.contact_email == "owner@example.test"
+    assert settings.lookup_keys == {
+        "BOWERSHELF_DISCOGS_TOKEN": "invented-key",
+        "BOWERSHELF_BGG_TOKEN": "other-invented",
+    }
+    assert "invented" not in repr(settings)
+
+
 def test_defaults(tmp_path: Path) -> None:
     assert load_settings({}, tmp_path) == Settings(tmp_path, 8485, "AUD", ())
 
@@ -36,6 +53,13 @@ def test_values_are_read(tmp_path: Path) -> None:
         ("BOWERSHELF_CURRENCY", "DOLLARS"),
         ("BOWERSHELF_TRUSTED_PROXIES", "*"),
         ("BOWERSHELF_TRUSTED_PROXIES", "192.0.2.1,proxy.example.test"),
+        ("BOWERSHELF_CONTACT_EMAIL", "owner"),
+        ("BOWERSHELF_CONTACT_EMAIL", "Owner <owner@example.test>"),
+        ("BOWERSHELF_CONTACT_EMAIL", "owner@example.test\n"),
+        ("BOWERSHELF_CONTACT_EMAIL", "o" * 250 + "@example.test"),
+        ("BOWERSHELF_DISCOGS_TOKEN", "two words"),
+        ("BOWERSHELF_BGG_TOKEN", "k\u00e9y"),
+        ("BOWERSHELF_IGDB_CLIENT_ID", "k" * 501),
     ],
 )
 def test_bad_values_name_the_variable_only(tmp_path: Path, name: str, value: str) -> None:

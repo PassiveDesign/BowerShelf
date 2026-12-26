@@ -22,6 +22,9 @@ def main() -> None:
         print(f"Configuration error: {error}", file=sys.stderr)
         raise SystemExit(2) from None
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    # At INFO, the HTTP client logs every address it calls.
+    for name in ("httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     proxies = list(settings.trusted_proxies)
     uvicorn.run(
         create_app(settings),
