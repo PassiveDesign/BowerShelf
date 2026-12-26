@@ -3,20 +3,35 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 import argon2
+import httpx2
 from fastapi import FastAPI
 
 from bowershelf import __version__, search
 from bowershelf import bin as deleted_things
-from bowershelf.api import accounts, catalogue, categories, health, overview, photos, sync, wishlist
+from bowershelf.api import (
+    accounts,
+    catalogue,
+    categories,
+    health,
+    lookups,
+    overview,
+    photos,
+    sync,
+    wishlist,
+)
 from bowershelf.api import bin as bin_api
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
+from bowershelf.lookups.cache import Cache
+from bowershelf.lookups.contract import Access
+from bowershelf.lookups.http import Web
 from bowershelf.migrate import migrate
 from bowershelf.photos import PhotoStore
 from bowershelf.security.body import BodyGuard
@@ -55,6 +70,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        app.state.lookups.web.close()
 
 
 def create_app(
@@ -64,6 +80,9 @@ def create_app(
     clock: Clock | None = None,
     hasher: argon2.PasswordHasher | None = None,
     web_dir: Path | None = None,
+    transport: httpx2.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    background: bool = True,
 ) -> FastAPI:
     app = FastAPI(
         title="BowerShelf",
@@ -73,12 +92,15 @@ def create_app(
         openapi_url="/api/openapi.json",
         lifespan=_lifespan,
     )
+    registry = registry or load_registry(MODULES)
+    image_hosts = sorted({host for vendor in registry.vendors() for host in vendor.image_hosts})
     # The last one added is outermost: the cross-site check refuses first.
     app.add_middleware(BodyGuard)
     app.add_middleware(CsrfMiddleware)
-    app.add_middleware(SecurityHeaders)
+    app.add_middleware(SecurityHeaders, image_hosts=image_hosts)
     app.state.settings = settings
-    app.state.registry = registry or load_registry(MODULES)
+    app.state.registry = registry
+    app.state.background = background
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     (settings.config_dir / "photos").mkdir(exist_ok=True)
     app.state.photos = PhotoStore(settings.config_dir / "photos")
@@ -87,6 +109,8 @@ def create_app(
     app.state.database = database
     search.fill_missing(database, app.state.registry)
     app.state.clock = clock or SystemClock()
+    web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
+    app.state.lookups = Access(web, Cache(database, app.state.clock))
     app.state.passwords = Passwords(hasher)
     app.state.limiter = SlidingWindowLimiter(app.state.clock)
     app.state.setup_code = SetupCode(database)
@@ -99,6 +123,7 @@ def create_app(
     app.include_router(wishlist.router)
     app.include_router(photos.router)
     app.include_router(bin_api.router)
+    app.include_router(lookups.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR

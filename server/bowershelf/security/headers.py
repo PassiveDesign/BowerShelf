@@ -1,17 +1,24 @@
 """Security and caching headers on every reply. A pure ASGI middleware, outermost."""
 
+from collections.abc import Sequence
+
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _ALWAYS = {
-    "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' blob:; style-src 'self'; object-src 'none';"
-        " base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-    ),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
 }
 _FOREVER = "public, max-age=31536000, immutable"
+
+
+def _policy(image_hosts: Sequence[str]) -> str:
+    """Scripts and styles come only from here. Some pictures are shown from a vendor."""
+    images = " ".join(["'self'", "blob:", *(f"https://{host}" for host in image_hosts)])
+    return (
+        f"default-src 'self'; img-src {images}; style-src 'self'; object-src 'none';"
+        " base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    )
 
 
 def _caching(path: str, status: int, content_type: str) -> str:
@@ -24,8 +31,9 @@ def _caching(path: str, status: int, content_type: str) -> str:
 
 
 class SecurityHeaders:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, image_hosts: Sequence[str] = ()) -> None:
         self.app = app
+        self.headers = {"Content-Security-Policy": _policy(image_hosts), **_ALWAYS}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -35,7 +43,7 @@ class SecurityHeaders:
         async def add(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                for name, value in _ALWAYS.items():
+                for name, value in self.headers.items():
                     headers[name] = value
                 if "cache-control" not in headers:
                     headers["Cache-Control"] = _caching(

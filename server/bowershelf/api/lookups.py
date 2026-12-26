@@ -1,0 +1,196 @@
+"""Asking the vendors. These only ever suggest: nothing here writes a record.
+
+The searches are POSTs so that another site cannot spend the quota, and so that what was
+searched for stays out of access logs.
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict
+from typing import Annotated, Any, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import StringConstraints, ValidationError
+
+from bowershelf import store
+from bowershelf.api.catalogue import Body, CategoryKey, live_title
+from bowershelf.categories.contract import Category, LookupSpec
+from bowershelf.categories.registry import Registry, RegistryDep
+from bowershelf.db import DatabaseDep
+from bowershelf.errors import api_error
+from bowershelf.lookups.contract import (
+    Access,
+    BadQuery,
+    Busy,
+    LookupProblem,
+    NotConfigured,
+    NotFound,
+    Provider,
+    Refused,
+    Vendor,
+)
+from bowershelf.lookups.http import image_address
+from bowershelf.security.sessions import CurrentUser
+from bowershelf.store import Record
+
+router = APIRouter(prefix="/api/v1")
+
+_Short = Annotated[str, StringConstraints(max_length=64)]
+_Asked = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+_Ref = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+def _access(request: Request) -> Access:
+    return cast(Access, request.app.state.lookups)
+
+
+AccessDep = Annotated[Access, Depends(_access)]
+
+
+class Search(Body):
+    category: CategoryKey
+    lookup: _Short
+    by: _Short
+    text: _Asked
+
+
+class Fetch(Body):
+    category: CategoryKey
+    lookup: _Short
+    ref: _Ref
+    fresh: bool = False
+
+
+@contextmanager
+def answering() -> Iterator[None]:
+    """A vendor's trouble as this API's error."""
+    try:
+        yield
+    except NotConfigured as error:
+        raise api_error(409, "lookup_not_configured", str(error)) from None
+    except BadQuery as error:
+        raise api_error(422, "bad_lookup", str(error)) from None
+    except NotFound as error:
+        raise api_error(404, "not_found", str(error)) from None
+    except Busy as error:
+        headers = {"Retry-After": str(error.seconds)}
+        raise api_error(503, "lookup_busy", str(error), headers=headers) from None
+    except Refused as error:
+        raise api_error(502, "lookup_refused", str(error)) from None
+    except LookupProblem as error:
+        raise api_error(502, "lookup_failed", str(error)) from None
+
+
+def _lookup(registry: Registry, category_key: str, key: str) -> tuple[Category, LookupSpec]:
+    category = registry.get(category_key)
+    if category is None:
+        raise api_error(422, "unknown_category", "There is no such category")
+    for spec in category.lookups:
+        if spec.key == key and spec.provider is not None:
+            return category, spec
+    raise api_error(422, "unknown_lookup", "There is no such lookup")
+
+
+def _image(provider: Provider, url: str | None) -> str | None:
+    return None if provider.vendor is None else image_address(provider.vendor, url)
+
+
+@router.post("/lookups/search")
+def search(body: Search, user: CurrentUser, registry: RegistryDep, access: AccessDep) -> Record:
+    _, spec = _lookup(registry, body.category, body.lookup)
+    provider = cast(Provider, spec.provider)
+    if body.by not in spec.inputs:
+        raise api_error(422, "bad_lookup", "That lookup cannot be searched that way")
+    with answering():
+        found = provider.search(access, body.by, body.text)
+    return {
+        "candidates": [
+            {**asdict(item), "image": _image(provider, item.image)} for item in found.candidates
+        ],
+        "more": found.more,
+    }
+
+
+@router.post("/lookups/fetch")
+def fetch(body: Fetch, user: CurrentUser, registry: RegistryDep, access: AccessDep) -> Record:
+    category, spec = _lookup(registry, body.category, body.lookup)
+    provider = cast(Provider, spec.provider)
+    with answering():
+        found = provider.fetch(access, body.ref, body.fresh)
+    try:
+        details = category.title_details.model_validate(found.details)
+    except ValidationError:
+        raise api_error(502, "lookup_failed", "The reply does not fit this category") from None
+    return {
+        "ref": found.ref,
+        "link": found.link,
+        "draft": {
+            "name": found.name,
+            "year": found.year,
+            "barcodes": found.barcodes,
+            "details": details.model_dump(mode="json", exclude_none=True),
+        },
+        "image": _image(provider, found.image),
+    }
+
+
+def _service(access: Access, vendor: Vendor) -> Record:
+    """Whether a service can be used. It names variables and never shows a value."""
+    state = access.web.state(vendor)
+    return {
+        "key": vendor.key,
+        "label": vendor.label,
+        "needs": list(vendor.needs),
+        "configured": state != "no_key",
+        "state": state,
+        "notice": vendor.notice,
+    }
+
+
+@router.get("/lookups")
+def services(user: CurrentUser, registry: RegistryDep, access: AccessDep) -> list[Record]:
+    return [_service(access, vendor) for vendor in registry.vendors()]
+
+
+@router.post("/lookups/{vendor}/check")
+def check(vendor: str, user: CurrentUser, registry: RegistryDep, access: AccessDep) -> Record:
+    found = next((item for item in registry.vendors() if item.key == vendor), None)
+    if found is None:
+        raise api_error(404, "not_found", "There is no such service")
+    try:
+        found.probe(access.web)
+    except LookupProblem:
+        pass  # the state says what happened
+    return _service(access, found)
+
+
+@router.get("/titles/{title_id}/live-image")
+def live_image(
+    title_id: UUID,
+    user: CurrentUser,
+    database: DatabaseDep,
+    registry: RegistryDep,
+    access: AccessDep,
+) -> dict[str, Any] | None:
+    """A vendor's picture to show while online, when there is nothing of our own."""
+    with database.read() as connection:
+        title = live_title(connection, str(title_id))
+        has_cover = store.summaries(connection, [title["id"]])[title["id"]]["cover"] is not None
+    category = registry.get(title["category"])
+    if has_cover or category is None:
+        return None
+    for spec in category.lookups:
+        if spec.provider is None or spec.ref is None:
+            continue
+        ref = spec.ref(title["details"])
+        if ref is None:
+            continue
+        try:
+            found = spec.provider.fetch(access, ref, False)
+        except LookupProblem:
+            continue
+        url = _image(spec.provider, found.image)
+        if url is not None:
+            return {"url": url, "link": found.link}
+    return None

@@ -38,6 +38,14 @@ def main(server: Path, config_dir: Path) -> None:
 
     listed = {item["key"] for item in client.get("/api/v1/categories").json()}
     check("stamps" in listed, listed)
+    asked = {"category": "stamps", "lookup": "catalogue"}
+    search = client.post("/api/v1/lookups/search", json={**asked, "by": "text", "text": "Nowhere"})
+    check(search.status_code == 200, search.text)
+    [candidate] = search.json()["candidates"]
+    fetched = client.post("/api/v1/lookups/fetch", json={**asked, "ref": candidate["ref"]})
+    check(fetched.status_code == 200, fetched.text)
+    check(fetched.json()["draft"]["details"] == {"country": "Nowhere"}, fetched.text)
+
     body = {
         "category": "stamps",
         "name": "Stamp One",

@@ -10,6 +10,7 @@ from bowershelf.categories.contract import (
     Text,
     ViewSpec,
 )
+from bowershelf.lookups.contract import Access, Candidate, Found, Results
 
 
 class TitleDetails(Details):
@@ -19,6 +20,20 @@ class TitleDetails(Details):
 
 class CopyDetails(Details):
     mint: Text | None = None
+
+
+class Catalogue:
+    """A lookup that answers from memory and needs no service."""
+
+    vendor = None
+
+    def search(self, access: Access, by: str, text: str) -> Results:
+        link = "https://example.test/stamps/1"
+        return Results([Candidate("1", f"Stamp of {text}", "", link)])
+
+    def fetch(self, access: Access, ref: str, fresh: bool) -> Found:
+        details = {"country": "Nowhere"}
+        return Found(ref, "https://example.test/stamps/1", "Stamp One", None, [], details)
 
 
 _TITLE = ("name", "country", "face_value", "year", "barcodes")
@@ -32,7 +47,7 @@ CATEGORY = Category(
     copy_details=CopyDetails,
     allows_stacks=True,
     barcodes=BarcodePolicy.PRODUCT,
-    lookups=(LookupSpec("catalogue", "Catalogue", ("text",)),),
+    lookups=(LookupSpec("catalogue", "Catalogue", ("text",), provider=Catalogue()),),
     filters=(FilterSpec("country", "Country", "title", "country"),),
     sorts=(SortSpec("face_value", "Face value", "face_value"),),
     views=ViewSpec(
