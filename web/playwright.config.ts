@@ -9,7 +9,12 @@ export default defineConfig({
   globalTimeout: 20 * 60 * 1000,
   globalSetup: "./e2e/global-setup.ts",
   reporter: [["list"]],
-  use: { baseURL: process.env.E2E_MAIN_URL, trace: "retain-on-failure" },
+  // Routed requests are not seen once a worker handles them. offline.spec.ts allows it.
+  use: {
+    baseURL: process.env.E2E_MAIN_URL,
+    trace: "retain-on-failure",
+    serviceWorkers: "block",
+  },
   projects: [
     {
       name: "phone",

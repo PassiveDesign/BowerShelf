@@ -123,6 +123,9 @@ test.describe("signed in", () => {
       "/settings",
       "/locations",
       "/bin",
+      "/scan",
+      "/needs",
+      "/waiting",
     ];
     // The narrowest phone the brief names, then this project's own width.
     for (const width of [360, page.viewportSize()!.width]) {

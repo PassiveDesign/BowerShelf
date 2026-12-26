@@ -1,4 +1,4 @@
-// Acceptance 4: home, a list, a detail page and the add form, light and dark.
+// Acceptance 4: home, a list, a detail page and the add form, light and dark. And scanning.
 import { expect, test } from "@playwright/test";
 
 import { api, record, state } from "./helpers";
@@ -27,6 +27,7 @@ test("takes screenshots", async ({ page, request }) => {
     ["list", "/collection?sort=created_at&order=desc", "Invented Sessions"],
     ["detail", `/title/${title.id}`, "Gatefold sleeve"],
     ["add", "/add", "What is this?"],
+    ["scan", "/scan", "This browser cannot scan"],
   ];
   for (const [width, height] of [
     [390, 844],
