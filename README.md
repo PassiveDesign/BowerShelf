@@ -3,8 +3,9 @@
 A self-hosted catalogue for a household's collections: vinyl, CDs, video games, books, board games and Magic cards.
 One container, with a web app that installs on a phone and works offline.
 
-**Status:** 0.1.0, the foundation. It has an API only, with vinyl records and Magic cards entered by hand.
-The web app arrives in the next version. See [BRIEF.md](BRIEF.md) for the plan.
+**Status:** 0.2.0, the web app. Sign in, browse, search and filter, add and edit by hand, photos,
+locations, wishlists and a bin. Lookups and offline use arrive in later versions.
+See [BRIEF.md](BRIEF.md) for the plan.
 
 ## Start it
 
@@ -15,10 +16,15 @@ docker compose up -d
 docker logs bowershelf
 ```
 
-The log holds a line `BowerShelf setup code: ...`. Use that code to create the first account
-(see [docs/API.md](docs/API.md)). A restart before then makes a new code. The first account adds the others.
+The log holds a line `BowerShelf setup code: ...`. Open `http://localhost:8485` and use that code to
+create the first account. A restart before then makes a new code. The first account adds the others in
+Settings.
 
-The data is in `./config`.
+The data is in `./config`: the database, and uploaded photos in `./config/photos`. Photos are resized
+on the server and stripped of location data.
+
+On Unraid, use the template in [unraid/bowershelf.xml](unraid/bowershelf.xml). Phones need HTTPS for
+installing and, later, offline use: see [docs/HTTPS.md](docs/HTTPS.md).
 
 **Keep `/config` on a local disk.** SQLite in WAL mode can be corrupted on a network share or a FUSE mount.
 
@@ -42,8 +48,14 @@ sign-in limit and the session cookie is not marked `Secure`.
 
 ## Documentation
 
+- [HTTPS](docs/HTTPS.md)
 - [API](docs/API.md)
 - [Adding a category](docs/CATEGORIES.md)
 - [Changelog](CHANGELOG.md)
 
-MIT licensed.
+## Licences
+
+BowerShelf is MIT licensed. This software is based in part on the work of the Independent JPEG Group.
+This software is based in part on the work of the FreeType Team (https://www.freetype.org).
+
+The notices for what it includes are in [third-party.txt](web/public/third-party.txt).

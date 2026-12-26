@@ -1,7 +1,7 @@
-# API, version 0.1.0
+# API, version 0.2.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.1.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.2.0"}`.
 
 ## Accounts and sessions
 
@@ -29,7 +29,16 @@ Every request other than `GET`, `HEAD` and `OPTIONS` must send this header.
 - For sign-in and setup, any non-empty value will do.
 
 A request from another site (by `Sec-Fetch-Site` or `Origin`) is refused with 403 `cross_site_blocked`.
-Bodies must be sent as `Content-Type: application/json`.
+Bodies must be sent as `Content-Type: application/json`, except a photo (see Photos).
+
+## Limits on what is sent
+
+- A request body is at most 1 MiB, or 413 `too_large`. A photo has its own limit of 25 MiB.
+- A lone UTF-16 surrogate in any key or value, or a number that is not finite, is 422 `bad_text`.
+  `NaN`, `Infinity` and JSON that cannot be read are 422 `bad_json`.
+- Text is limited: names and `bought_from` 500 characters, notes 10,000, a link 2,000, a barcode 64,
+  a category key 64, and at most 20 `filter` values of 600. Text inside `details` is at most 500, and
+  lists at most 100 entries (track list 500, card faces 10).
 
 ## Errors
 
@@ -44,26 +53,80 @@ Bodies must be sent as `Content-Type: application/json`.
 
 | Request | Notes |
 |---|---|
-| `POST /api/v1/titles` | `id?`, `category`, `name`, `year?`, `barcodes?`, `details`, `copies` (at least one) |
-| `GET /api/v1/titles` | `category`, `barcode`, `owner`, `location_id`, `filter=key:value` (repeatable), `sort`, `order`, `limit` (50, at most 200), `offset`; returns `{items, total}` |
-| `GET /api/v1/titles/{id}` | The title with its copies |
+| `POST /api/v1/titles` | `id?`, `category`, `name`, `year?`, `barcodes?`, `details`, `copies`, `wishlist?` |
+| `GET /api/v1/titles` | `q`, `category`, `barcode`, `owner`, `location_id`, `owned`, `wishlist` (`any` or a user id), `filter=key:value` (repeatable), `sort`, `order`, `limit` (50, at most 200), `offset`; returns `{items, total}` |
+| `GET /api/v1/titles/{id}` | The title with its `copies`, `photos` and `wishlist` |
 | `POST /api/v1/copies` | A copy with `title_id` |
+| `GET /api/v1/copies?location_id=<id>\|none` | `{items, total}`, each copy with `title: {id, name, category}`; `limit` (50, at most 500), `offset` |
+| `POST /api/v1/copies/move` | `{copies: [{id, version}], location_id}`, 1 to 500, all or nothing; 409 `stale_copies` with `ids` |
 | `GET`, `POST /api/v1/locations` | List and create (`name`) |
+| `GET /api/v1/locations/counts` | `{<id>: quantity, "none": quantity}` |
 | `PATCH /api/v1/{titles,copies,locations}/{id}` | `{"version": n, "changes": {...}}` |
 | `DELETE /api/v1/{titles,copies,locations}/{id}?version=n` | 204 |
 | `GET /api/v1/history/{user,location,title,copy}/{id}` | Newest first: `at`, `user_id`, `action`, `version`, `fields` |
 | `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts and views |
+| `GET /api/v1/categories/{key}/values/{filter}` | `[{value, count}]` in use, most used first, at most 200 |
+| `GET /api/v1/home` | `{recent, counts, wanted}` |
+| `GET /api/v1/settings` | `{version, currency, photo_max_bytes}` |
 
 - A client may choose an `id` (a UUID). A used one is refused with 409 `id_exists`.
+- A new title needs a copy or a `wishlist` entry (422 `copy_or_wishlist_required`).
 - A copy needs an `owner`: a user id, or `"shared"`. It may have `location_id`, `quantity`, `price_cents`,
   `currency`, `purchase_date`, `bought_from`, `notes` and the category's `details`.
 - Money is whole cents. A price without a currency takes `BOWERSHELF_CURRENCY`.
 - Barcodes are checked, and a 12-digit UPC-A is stored as its 13-digit form. Either form finds it.
+- `q` ignores accents and case, and every word must be found in the name, creators, barcodes or notes.
+  Something shaped like a barcode (8 to 13 digits) is one term.
+- `owner`, `location_id` and copy filters must all be met by one and the same copy.
+- Each listed title has `summary`: `copies`, `quantity`, `owners`, `location_ids`, `lowest_price`,
+  `wanted_by` and `cover` (a photo id or `null`).
 - Sorts are `name`, `created_at`, `year`, `price` (the cheapest copy; no currency conversion) and, with
   `category`, that category's own. Category filters need `category`.
 - `category` and `title_id` cannot change. Inside `details`, a key left out stays as it is and `null` clears it.
-- Deleting a title deletes its copies. The last copy cannot be deleted alone (409 `last_copy`), nor a location
-  that holds copies (409 `location_in_use`).
+- `PATCH` on a title accepts `cover_photo_id`, a photo of one of its copies (422 `unknown_photo`), or `null`.
+- A title always has a copy or a wishlist entry: the last copy cannot be deleted alone when there is no
+  entry (409 `last_copy`). A location that holds copies cannot be deleted (409 `location_in_use`).
+
+## Deleting, the bin and undo
+
+Deleting a title deletes its copies, their photos and its wishlist entries; deleting a copy deletes its
+photos. Every `DELETE` of a record answers with `X-BowerShelf-Deletion-Id`, the name of that one group.
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/bin` | `{items, total}`, newest first: `{deletion_id, type, name, detail, deleted_at, expires_at}` |
+| `POST /api/v1/bin/{deletion_id}/restore` | Restores the whole group: `{title_id, restored: [{type, id}]}` |
+
+A restore is refused with 409 `parent_deleted`, `name_taken` or `already_on_list`, and 403
+`not_your_list` for another person's entry deleted on its own. A copy whose location has gone comes back
+without one. Things are removed for good 30 days after deletion; their history stays.
+
+## Photos
+
+| Request | Notes |
+|---|---|
+| `POST /api/v1/copies/{id}/photos` | The body is the picture, `Content-Type: image/jpeg` or `image/png`. 201 |
+| `GET /api/v1/photos/{id}?size=small\|large` | `image/jpeg`; sign-in needed |
+| `DELETE /api/v1/photos/{id}?version=n` | 204 |
+
+A photo is at most 25 MiB and 52 megapixels, and a copy holds 20. It is turned upright, shrunk to 2000 px
+(small: 400 px) and saved as a new JPEG, so no location or other metadata survives. Refusals are
+415 `photo_type`, 422 `photo_too_large`, `bad_photo` or `too_many_photos`, and 413.
+
+## Wishlists
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/wishlist?user=<id>` | `{items}`, each with its `title`. Your own list without `user` |
+| `POST /api/v1/wishlist` | `id?`, `title_id`, `priority?` (1 high to 3 low), `target_price_cents?`, `currency?`, `link?`, `notes?`; always your list; 409 `already_on_list` |
+| `PATCH`, `DELETE /api/v1/wishlist/{id}` | Versioned. Only the list's owner (403 `not_your_list`) |
+| `POST /api/v1/wishlist/{id}/got-it` | `{version, copy}`: adds the copy and removes the entry at once |
+| `PUT`, `DELETE /api/v1/wishlist/{id}/mark` | "Someone is on it". 204 |
+
+`marked_by` (a user id or `null`) is present only when you are not the entry's owner. The owner's own
+replies never show a mark, the owner gets 403 `own_entry` from the mark routes whether or not there is
+one, and marks are **not** in the sync feed or the history. 409 `already_marked` if a third person has
+it; only the marker removes it. A link must be `http` or `https` (422 `bad_link`); it is never fetched.
 
 ## Two edits at once
 
@@ -88,7 +151,8 @@ A stale delete has empty `yours` and `conflicts`.
  "next": "<cursor>", "has_more": false}
 ```
 
-- There is one item per write, delivered once, in order. `type` is `user`, `location`, `title` or `copy`.
+- There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
+  `photo` or `wishlist`. A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
 - Leave out `since` (or send `0`) to start from the beginning.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.
