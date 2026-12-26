@@ -1,4 +1,4 @@
-"""Titles, copies and locations.
+"""Titles, copies and locations, and the wishlist rules that titles share.
 
 Every save names the version it was made against. The read, the comparison and the
 write happen in one write transaction, so a stale save is always refused.
@@ -7,6 +7,7 @@ write happen in one write transaction, so a stale save is always refused.
 import sqlite3
 from datetime import date
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Query, Request, Response
@@ -20,7 +21,7 @@ from bowershelf.clock import ClockDep
 from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.ids import canonical_id
-from bowershelf.security.sessions import CurrentUser
+from bowershelf.security.sessions import CurrentUser, SignedInUser
 from bowershelf.store import SHARED, Record
 from bowershelf.writer import Writer, fresh
 
@@ -40,6 +41,10 @@ CategoryKey = Annotated[str, StringConstraints(max_length=64)]
 # Checked for length before the digits are looked at.
 Barcode = Annotated[str, StringConstraints(max_length=64)]
 FilterText = Annotated[str, StringConstraints(max_length=600)]
+Priority = Literal[1, 2, 3]  # 1 is highest
+# Checked by hand, so that a bad or long link gets one plain answer. It is never fetched.
+Link = str
+MAX_LINK = 2000
 
 
 class Body(BaseModel):
@@ -63,6 +68,15 @@ class NewCopyOfTitle(NewCopy):
     title_id: UUID
 
 
+class WishFields(Body):
+    id: UUID | None = None
+    priority: Priority = 2
+    target_price_cents: Cents | None = None
+    currency: Currency | None = None
+    link: Link | None = None
+    notes: Notes | None = None
+
+
 class NewTitle(Body):
     id: UUID | None = None
     category: CategoryKey
@@ -70,7 +84,8 @@ class NewTitle(Body):
     year: Year | None = None
     barcodes: list[Barcode] = Field(default_factory=list, max_length=100)
     details: dict[str, Any]
-    copies: list[NewCopy] = Field(min_length=1, max_length=100)
+    copies: list[NewCopy] = Field(default_factory=list, max_length=100)
+    wishlist: WishFields | None = None
 
 
 class NewLocation(Body):
@@ -114,7 +129,7 @@ def _problems(error: ValidationError) -> list[dict[str, Any]]:
     ]
 
 
-def _submitted[Changes: Body](model: type[Changes], changes: dict[str, Any]) -> dict[str, Any]:
+def submitted[Changes: Body](model: type[Changes], changes: dict[str, Any]) -> dict[str, Any]:
     """Check the shape of a save and return only the keys that were sent."""
     try:
         parsed = model.model_validate(changes)
@@ -186,6 +201,59 @@ def _check_copy(
             raise api_error(422, "unknown_location", "There is no such location")
 
 
+def check_entry(entry: Record, currency: str) -> None:
+    """The rules that hold for a new wishlist entry and for a saved one."""
+    if entry["target_price_cents"] is None:
+        if entry["currency"] is not None:
+            raise api_error(422, "currency_without_price", "A currency needs a price")
+    elif entry["currency"] is None:
+        entry["currency"] = currency
+    link = entry["link"]
+    if link is None:
+        return
+    try:
+        parts = urlsplit(link)
+        usable = (
+            len(link) <= MAX_LINK and parts.scheme in ("http", "https") and bool(parts.hostname)
+        )
+    except ValueError:
+        usable = False
+    if not usable:
+        raise api_error(422, "bad_link", "A link starts with http:// or https://")
+
+
+def create_entry(writer: Writer, title_id: str, body: WishFields, currency: str) -> Record:
+    """Put a title on the signed-in person's own list."""
+    entry = {
+        **writer.fresh(canonical_id(body.id)),
+        "title_id": title_id,
+        "user_id": writer.user.id,
+        "priority": body.priority,
+        "target_price_cents": body.target_price_cents,
+        "currency": body.currency,
+        "link": body.link,
+        "notes": body.notes,
+    }
+    check_entry(entry, currency)
+    if store.on_list(writer.connection, title_id, writer.user.id):
+        raise api_error(409, "already_on_list", "That is already on your list")
+    writer.create("wishlist", entry)
+    return entry
+
+
+def title_view(connection: sqlite3.Connection, title: Record, user: SignedInUser) -> Record:
+    """A title with everything that hangs off it, as this person may see it."""
+    return {
+        **title,
+        "copies": store.live_copies(connection, title["id"]),
+        "photos": [],
+        "wishlist": [
+            store.as_seen_by(connection, entry, user.id)
+            for entry in store.live_entries(connection, title["id"])
+        ],
+    }
+
+
 def _plain(name: str, value: Any) -> Any:
     """A parsed value in its stored and public form."""
     if isinstance(value, UUID):
@@ -195,7 +263,7 @@ def _plain(name: str, value: Any) -> Any:
     return value
 
 
-def _create_copy(
+def create_copy_of(
     writer: Writer,
     category: Category,
     title_id: str,
@@ -219,11 +287,20 @@ def _create_copy(
     return copy
 
 
-def _deleted(deletion_id: str) -> Response:
+def deleted(deletion_id: str) -> Response:
     return Response(status_code=204, headers={DELETION_HEADER: deletion_id})
 
 
-def _live_title(connection: sqlite3.Connection, title_id: str) -> Record:
+def remove_title(writer: Writer, title: Record, deletion_id: str) -> None:
+    """Delete a title and everything that hangs off it, as one group."""
+    for copy in store.live_copies(writer.connection, title["id"]):
+        writer.remove("copy", copy, deletion_id)
+    for entry in store.live_entries(writer.connection, title["id"]):
+        writer.remove("wishlist", entry, deletion_id)
+    writer.remove("title", title, deletion_id)
+
+
+def live_title(connection: sqlite3.Connection, title_id: str) -> Record:
     title = store.get(connection, "title", title_id)
     if title is None or title["deleted_at"] is not None:
         raise api_error(404, "not_found", "There is no such title")
@@ -243,6 +320,8 @@ def create_title(
     registry: RegistryDep,
 ) -> Record:
     category = _category(registry, body.category)
+    if not body.copies and body.wishlist is None:
+        raise api_error(422, "copy_or_wishlist_required", "Add a copy, or put it on your list")
     now = clock.now()
     title = {
         **fresh(canonical_id(body.id), now),
@@ -258,10 +337,11 @@ def create_title(
     with database.write() as connection:
         writer = Writer(connection, user, now, registry)
         writer.create("title", title)
-        copies = [
-            _create_copy(writer, category, title["id"], copy, currency) for copy in body.copies
-        ]
-    return {**title, "copies": copies}
+        for copy in body.copies:
+            create_copy_of(writer, category, title["id"], copy, currency)
+        if body.wishlist is not None:
+            create_entry(writer, title["id"], body.wishlist, currency)
+        return title_view(connection, title, user)
 
 
 @router.get("/titles")
@@ -332,8 +412,8 @@ def list_titles(
 @router.get("/titles/{title_id}")
 def get_title(title_id: UUID, user: CurrentUser, database: DatabaseDep) -> Record:
     with database.read() as connection:
-        title = _live_title(connection, str(title_id))
-        return {**title, "copies": store.live_copies(connection, title["id"])}
+        title = live_title(connection, str(title_id))
+        return title_view(connection, title, user)
 
 
 @router.patch("/titles/{title_id}")
@@ -345,7 +425,7 @@ def save_title(
     clock: ClockDep,
     registry: RegistryDep,
 ) -> Record:
-    changes = _submitted(TitleChanges, body.changes)
+    changes = submitted(TitleChanges, body.changes)
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
         before = writer.current("title", title_id, body.version, body.changes)
@@ -376,10 +456,8 @@ def delete_title(
         writer = Writer(connection, user, clock.now(), registry)
         title = writer.current("title", title_id, version, {})
         deletion_id = uuid4().hex
-        for copy in store.live_copies(connection, title["id"]):
-            writer.remove("copy", copy, deletion_id)
-        writer.remove("title", title, deletion_id)
-    return _deleted(deletion_id)
+        remove_title(writer, title, deletion_id)
+    return deleted(deletion_id)
 
 
 # Copies
@@ -396,10 +474,10 @@ def create_copy(
 ) -> Record:
     currency = request.app.state.settings.currency
     with database.write() as connection:
-        title = _live_title(connection, str(body.title_id))
+        title = live_title(connection, str(body.title_id))
         category = _category(registry, title["category"])
         writer = Writer(connection, user, clock.now(), registry)
-        return _create_copy(writer, category, title["id"], body, currency)
+        return create_copy_of(writer, category, title["id"], body, currency)
 
 
 @router.patch("/copies/{copy_id}")
@@ -412,12 +490,12 @@ def save_copy(
     clock: ClockDep,
     registry: RegistryDep,
 ) -> Record:
-    changes = _submitted(CopyChanges, body.changes)
+    changes = submitted(CopyChanges, body.changes)
     currency = request.app.state.settings.currency
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
         before = writer.current("copy", copy_id, body.version, body.changes)
-        category = _category(registry, _live_title(connection, before["title_id"])["category"])
+        category = _category(registry, live_title(connection, before["title_id"])["category"])
         after = {**before}
         for name, value in changes.items():
             if name == "details":
@@ -445,11 +523,14 @@ def delete_copy(
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
         copy = writer.current("copy", copy_id, version, {})
-        if len(store.live_copies(connection, copy["title_id"])) == 1:
+        # A title keeps a copy or a place on a list.
+        if len(store.live_copies(connection, copy["title_id"])) == 1 and not store.live_entries(
+            connection, copy["title_id"]
+        ):
             raise api_error(409, "last_copy", "Delete the title to remove its last copy")
         deletion_id = uuid4().hex
         writer.remove("copy", copy, deletion_id)
-    return _deleted(deletion_id)
+    return deleted(deletion_id)
 
 
 # Locations
@@ -491,7 +572,7 @@ def save_location(
     clock: ClockDep,
     registry: RegistryDep,
 ) -> Record:
-    changes = _submitted(LocationChanges, body.changes)
+    changes = submitted(LocationChanges, body.changes)
     with database.write() as connection:
         writer = Writer(connection, user, clock.now(), registry)
         before = writer.current("location", location_id, body.version, body.changes)
@@ -516,7 +597,7 @@ def delete_location(
             raise api_error(409, "location_in_use", "Move the copies out of this location first")
         deletion_id = uuid4().hex
         writer.remove("location", location, deletion_id)
-    return _deleted(deletion_id)
+    return deleted(deletion_id)
 
 
 # History

@@ -413,3 +413,60 @@ def counts_by_category(connection: sqlite3.Connection) -> list[Record]:
 def wanted_count(connection: sqlite3.Connection) -> int:
     row = connection.execute("SELECT COUNT(*) FROM wishlist_entries WHERE deleted_at IS NULL")
     return int(row.fetchone()[0])
+
+
+def live_entries(connection: sqlite3.Connection, title_id: str) -> list[Record]:
+    """A title's wishlist entries, without the mark."""
+    rows = connection.execute(
+        "SELECT * FROM wishlist_entries WHERE title_id = ? AND deleted_at IS NULL"
+        " ORDER BY priority, created_at, id",
+        (title_id,),
+    ).fetchall()
+    return [_from_row(connection, "wishlist", row) for row in rows]
+
+
+def entries_of(connection: sqlite3.Connection, user_id: str) -> list[Record]:
+    """One person's list, highest priority first."""
+    rows = connection.execute(
+        "SELECT * FROM wishlist_entries WHERE user_id = ? AND deleted_at IS NULL"
+        " ORDER BY priority, created_at, id",
+        (user_id,),
+    ).fetchall()
+    return [_from_row(connection, "wishlist", row) for row in rows]
+
+
+def on_list(connection: sqlite3.Connection, title_id: str, user_id: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM wishlist_entries WHERE title_id = ? AND user_id = ? AND deleted_at IS NULL",
+        (title_id, user_id),
+    ).fetchone()
+    return row is not None
+
+
+# The mark, "someone is on it", is never part of a record: it has no version, and it is not
+# in the feed or the history. The list's owner must not learn of it.
+
+
+def marker(connection: sqlite3.Connection, entry_id: str) -> str | None:
+    row = connection.execute(
+        "SELECT user_id FROM wishlist_marks WHERE entry_id = ?", (entry_id,)
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def set_mark(connection: sqlite3.Connection, entry_id: str, user_id: str, at: str) -> None:
+    connection.execute(
+        "INSERT OR IGNORE INTO wishlist_marks (entry_id, user_id, created_at) VALUES (?, ?, ?)",
+        (entry_id, user_id, at),
+    )
+
+
+def clear_mark(connection: sqlite3.Connection, entry_id: str) -> None:
+    connection.execute("DELETE FROM wishlist_marks WHERE entry_id = ?", (entry_id,))
+
+
+def as_seen_by(connection: sqlite3.Connection, entry: Record, viewer_id: str) -> Record:
+    """An entry with ``marked_by``, except for the person whose list it is."""
+    if entry["user_id"] == viewer_id:
+        return entry
+    return {**entry, "marked_by": marker(connection, entry["id"])}

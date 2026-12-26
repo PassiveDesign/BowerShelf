@@ -65,6 +65,7 @@ class Activity:
         self.locations: dict[str, int] = {}
         self.titles: dict[str, int] = {}
         self.copies: dict[str, tuple[str, int]] = {}  # id -> (title id, version)
+        self.entries: dict[str, tuple[str, int]] = {}  # id -> (title id, version)
         self.deleted = 0
 
     def step(self) -> None:
@@ -74,7 +75,9 @@ class Activity:
             actions += [self.edit_location, self.delete_location]
         if self.titles:
             actions += [self.new_copy, self.edit_title, self.edit_copy]
-            actions += [self.delete_title, self.delete_copy]
+            actions += [self.delete_title, self.delete_copy, self.new_entry]
+        if self.entries:
+            actions += [self.edit_entry, self.delete_entry]
         self.random.choice(actions)()
 
     def new_location(self) -> None:
@@ -117,6 +120,28 @@ class Activity:
         self._edit("copies", record_id, version, {"notes": f"Note {self.number}"})
         self.copies[record_id] = (title_id, version + 1)
 
+    def new_entry(self) -> None:
+        taken = {title_id for title_id, _ in self.entries.values()}
+        free = [title_id for title_id in self.titles if title_id not in taken]
+        if not free:
+            self.new_title()
+            return
+        title_id = self.random.choice(free)
+        response = self.client.post("/api/v1/wishlist", json={"title_id": title_id})
+        assert response.status_code == 201, response.text
+        self.entries[response.json()["id"]] = (title_id, 1)
+
+    def edit_entry(self) -> None:
+        record_id = self.random.choice(list(self.entries))
+        title_id, version = self.entries[record_id]
+        self._edit("wishlist", record_id, version, {"notes": f"Want {self.number}"})
+        self.entries[record_id] = (title_id, version + 1)
+
+    def delete_entry(self) -> None:
+        record_id = self.random.choice(list(self.entries))
+        self._delete("wishlist", record_id, self.entries.pop(record_id)[1])
+        self.deleted += 1
+
     def _delete(self, path: str, record_id: str, version: int) -> None:
         response = self.client.delete(f"/api/v1/{path}/{record_id}?version={version}")
         assert response.status_code == 204, response.text
@@ -132,7 +157,10 @@ class Activity:
         gone = [c for c, (title_id, _) in self.copies.items() if title_id == record_id]
         for item in gone:
             del self.copies[item]
-        self.deleted += 1 + len(gone)
+        entries = [e for e, (title_id, _) in self.entries.items() if title_id == record_id]
+        for item in entries:
+            del self.entries[item]
+        self.deleted += 1 + len(gone) + len(entries)
 
     def delete_copy(self) -> None:
         record_id = self.random.choice(list(self.copies))
@@ -168,7 +196,7 @@ def test_every_change_and_deletion_exactly_once(
         deletions = [(c["type"], c["id"]) for c in changes if c["op"] == "delete"]
         assert len(deletions) == len(set(deletions)) == busy.deleted
         assert all(c["data"] is None for c in changes if c["op"] == "delete")
-        assert {c["type"] for c in changes} == {"user", "location", "title", "copy"}
+        assert {c["type"] for c in changes} == {"user", "location", "title", "copy", "wishlist"}
 
 
 @pytest.mark.parametrize("limit", PAGE_SIZES[:3])
@@ -212,7 +240,8 @@ def test_a_writer_running_during_paging(client: TestClient, app: FastAPI, busy: 
 
 def test_replaying_the_feed_gives_the_live_records(client: TestClient, busy: Activity) -> None:
     changes, _ = read_feed(client, 7)
-    replayed: dict[str, dict[str, Any]] = {"title": {}, "copy": {}, "location": {}, "user": {}}
+    kinds = ("title", "copy", "location", "user", "wishlist")
+    replayed: dict[str, dict[str, Any]] = {kind: {} for kind in kinds}
     for item in changes:
         if item["op"] == "delete":
             del replayed[item["type"]][item["id"]]
@@ -232,6 +261,10 @@ def test_replaying_the_feed_gives_the_live_records(client: TestClient, busy: Act
         item["id"]: item for item in client.get("/api/v1/locations").json()
     }
     assert replayed["user"] == {item["id"]: item for item in client.get("/api/v1/users").json()}
+    wanted = client.get("/api/v1/wishlist").json()["items"]
+    assert replayed["wishlist"] == {
+        item["id"]: {k: v for k, v in item.items() if k != "title"} for item in wanted
+    }
 
 
 def test_page_boundaries_and_an_empty_follow_up(

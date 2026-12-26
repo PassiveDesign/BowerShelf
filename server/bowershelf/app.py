@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from bowershelf import __version__, search
-from bowershelf.api import accounts, catalogue, categories, health, overview, sync
+from bowershelf.api import accounts, catalogue, categories, health, overview, sync, wishlist
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
@@ -56,6 +56,7 @@ def create_app(
     app.include_router(catalogue.router)
     app.include_router(sync.router)
     app.include_router(overview.router)
+    app.include_router(wishlist.router)
 
     if WEB_INDEX.is_file():
 

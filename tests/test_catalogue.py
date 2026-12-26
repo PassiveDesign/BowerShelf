@@ -456,7 +456,9 @@ def test_a_list_row_sums_up_its_copies(client: TestClient, app: FastAPI, account
     other = copy(account.user_id, location_id=shelf, details={"finish": "nonfoil"}, price_cents=900)
     created = add(client, card_body(copies=[stack, other]))
     want(app, created["id"], account.user_id)
-    assert listed(client)["Card One"] == {
+    summary = listed(client)["Card One"]
+    summary["owners"].sort(key=lambda owner: owner != "shared")  # same-second copies
+    assert summary == {
         "copies": 2,
         "quantity": 4,
         "owners": ["shared", account.user_id],
