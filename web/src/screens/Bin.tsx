@@ -18,6 +18,7 @@ const KINDS: Record<BinItem["type"], string> = {
   wishlist: "Wishlist entry",
   photo: "Photo",
   location: "Location",
+  scan: "Scanned barcode",
 };
 const day = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" });
 

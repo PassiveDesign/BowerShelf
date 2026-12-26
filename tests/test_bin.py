@@ -1,6 +1,7 @@
 """Deleting goes to a bin: undo restores exactly that, and 30 days later it is gone."""
 
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -8,8 +9,11 @@ from fastapi.testclient import TestClient
 
 from bowershelf import bin as deleted_things
 from bowershelf.config import Settings
+from bowershelf.security.sessions import SignedInUser
+from bowershelf.store import Kind, Record
+from bowershelf.writer import Writer
 from tests.conftest import PASSPHRASE, Account, FakeClock
-from tests.records import add, copy, record_body
+from tests.records import EAN13, add, copy, record_body
 from tests.test_photos import files, picture, upload
 from tests.test_wishlist import Other, other, wanted
 
@@ -226,6 +230,89 @@ def test_the_purge_after_thirty_days(
     changes = client.get("/api/v1/sync?limit=500").json()["changes"]
     assert [c["op"] for c in changes if c["id"] == title["id"]] == ["delete"]
     assert client.get(f"/api/v1/history/title/{title['id']}").status_code == 200
+
+
+def written(
+    app: FastAPI, clock: FakeClock, actor: str, record_kind: Kind, /, **fields: Any
+) -> Record:
+    """A record as the server writes it, without going through a route."""
+    with app.state.database.write() as connection:
+        user = SignedInUser(actor, "first", "First", True, 1, "")
+        writer = Writer(connection, user, clock.now(), app.state.registry)
+        made = {**writer.fresh(str(uuid4())), **fields}
+        writer.create(record_kind, made)
+    return made
+
+
+def removed(app: FastAPI, clock: FakeClock, user_id: str, kind: Kind, record: Record) -> str:
+    with app.state.database.write() as connection:
+        user = SignedInUser(user_id, "first", "First", True, 1, "")
+        writer = Writer(connection, user, clock.now(), app.state.registry)
+        deletion_id = uuid4().hex
+        writer.remove(kind, record, deletion_id)
+    return deletion_id
+
+
+def a_scan(app: FastAPI, clock: FakeClock, user_id: str, title_id: str | None = None) -> Record:
+    return written(
+        app,
+        clock,
+        user_id,
+        "scan",
+        user_id=user_id,
+        code=EAN13,
+        owner="shared",
+        note="From the shop",
+        title_id=title_id,
+    )
+
+
+def test_only_a_dismissed_scan_is_listed_and_restored(
+    client: TestClient, app: FastAPI, clock: FakeClock, account: Account
+) -> None:
+    user = account.user_id
+    dismissed = removed(app, clock, user, "scan", a_scan(app, clock, user))
+    title = add(client, record_body())
+    used = removed(app, clock, user, "scan", a_scan(app, clock, user, title["id"]))
+    flag = written(
+        app, clock, user, "duplicate", kind="title", first_id=title["id"], second_id=title["id"]
+    )
+    kept_both = removed(app, clock, user, "duplicate", flag)
+
+    [item] = bin_items(client)
+    assert client.get("/api/v1/bin").json()["total"] == 1
+    assert (item["deletion_id"], item["type"]) == (dismissed, "scan")
+    assert (item["name"], item["detail"]) == (EAN13, "From the shop")
+    for hidden in (used, kept_both):
+        assert code(restore(client, hidden), 404) == "not_found"
+    response = restore(client, dismissed)
+    assert response.status_code == 200, response.text
+    assert response.json()["title_id"] is None
+    assert [entry["type"] for entry in response.json()["restored"]] == ["scan"]
+    assert bin_items(client) == []
+
+
+def test_scans_and_flags_are_purged_after_thirty_days(
+    client: TestClient, app: FastAPI, clock: FakeClock, account: Account
+) -> None:
+    user = account.user_id
+    title = add(client, record_body())
+    removed(app, clock, user, "scan", a_scan(app, clock, user))
+    removed(app, clock, user, "scan", a_scan(app, clock, user, title["id"]))
+    flag = written(
+        app, clock, user, "duplicate", kind="title", first_id=title["id"], second_id=title["id"]
+    )
+    removed(app, clock, user, "duplicate", flag)
+    clock.advance(days=30, seconds=1)
+    assert (
+        deleted_things.purge(
+            app.state.database, app.state.photos, app.state.covers.files, clock.now()
+        )
+        == 3
+    )
+    with app.state.database.read() as connection:
+        for table in ("scans", "duplicates"):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0  # noqa: S608
 
 
 def test_the_purge_runs_when_the_server_starts(

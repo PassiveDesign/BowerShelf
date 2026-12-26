@@ -204,7 +204,7 @@ export interface Home {
 
 export interface BinItem {
   deletion_id: string;
-  type: "title" | "copy" | "wishlist" | "photo" | "location";
+  type: "title" | "copy" | "wishlist" | "photo" | "location" | "scan";
   name: string;
   detail: string;
   deleted_at: string;

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover"]
+Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover", "scan", "duplicate"]
 Record = dict[str, Any]
 
 SHARED = "shared"
@@ -22,6 +22,8 @@ _TABLES: dict[Kind, str] = {
     "photo": "photos",
     "wishlist": "wishlist_entries",
     "cover": "covers",
+    "scan": "scans",
+    "duplicate": "duplicates",
 }
 _STAMPS = ("version", "created_at", "updated_at", "deleted_at")
 _COLUMNS: dict[Kind, tuple[str, ...]] = {
@@ -64,13 +66,16 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
         "notes",
         *_STAMPS,
     ),
+    "scan": ("id", "user_id", "code", "owner_id", "note", "title_id", *_STAMPS),
+    "duplicate": ("id", "kind", "first_id", "second_id", *_STAMPS),
 }
+_OWNED: tuple[Kind, ...] = ("copy", "scan")  # "owner" is stored as owner_id
 _CORE_SORTS = {"name": "t.name COLLATE NOCASE", "created_at": "t.created_at"}
 
 
 def _to_row(kind: Kind, record: Record) -> list[Any]:
     values = dict(record)
-    if kind == "copy":
+    if kind in _OWNED:
         owner = values.pop("owner")
         values["owner_id"] = None if owner == SHARED else owner
     if "details" in values:
@@ -82,7 +87,7 @@ def _from_row(connection: sqlite3.Connection, kind: Kind, row: sqlite3.Row) -> R
     record: Record = {column: row[column] for column in _COLUMNS[kind]}
     if "details" in record:
         record["details"] = json.loads(record["details"])
-    if kind == "copy":
+    if kind in _OWNED:
         record["owner"] = record.pop("owner_id") or SHARED
     if kind == "title":
         codes = connection.execute(
@@ -183,6 +188,38 @@ def history(connection: sqlite3.Connection, entity_type: str, entity_id: str) ->
         (entity_type, entity_id),
     ).fetchall()
     return [{**dict(row), "fields": json.loads(row["fields"])} for row in rows]
+
+
+def seen_before(connection: sqlite3.Connection, entity_type: str, record_id: str) -> bool:
+    """Whether this was ever written. History stays after a delete and after the purge."""
+    row = connection.execute(
+        "SELECT 1 FROM history WHERE entity_type = ? AND entity_id = ? LIMIT 1",
+        (entity_type, record_id),
+    ).fetchone()
+    return row is not None
+
+
+def live_scans(connection: sqlite3.Connection) -> list[Record]:
+    """Barcodes waiting for details, oldest first."""
+    rows = connection.execute(
+        "SELECT * FROM scans WHERE deleted_at IS NULL ORDER BY created_at, id"
+    ).fetchall()
+    return [_from_row(connection, "scan", row) for row in rows]
+
+
+def live_duplicates(connection: sqlite3.Connection) -> list[Record]:
+    """Flags whose two records are both still there, oldest first."""
+    both = " AND ".join(
+        f"EXISTS (SELECT 1 FROM {{table}} r WHERE r.id = d.{column} AND r.deleted_at IS NULL)"  # noqa: S608
+        for column in ("first_id", "second_id")
+    )
+    rows = connection.execute(
+        "SELECT * FROM duplicates d WHERE d.deleted_at IS NULL AND"  # noqa: S608 - fixed names
+        f" ((d.kind = 'title' AND {both.format(table='titles')})"
+        f" OR (d.kind = 'copy' AND {both.format(table='copies')}))"
+        " ORDER BY d.created_at, d.id"
+    ).fetchall()
+    return [_from_row(connection, "duplicate", row) for row in rows]
 
 
 @dataclass(frozen=True)

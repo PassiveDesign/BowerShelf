@@ -170,6 +170,53 @@ def test_data_from_the_first_version_is_grouped_and_kept(tmp_path: Path) -> None
     assert len(separate) == 4 and None not in separate
 
 
+def test_data_from_the_lookup_version_is_unchanged(tmp_path: Path) -> None:
+    third = tmp_path / "third"
+    third.mkdir()
+    for name in ("0001_initial.sql", "0002_web_app.sql", "0003_lookups.sql"):
+        shutil.copy(MIGRATIONS / name, third)
+    path = tmp_path / "a.db"
+    assert migrate(path, third) == 3
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', 'x', ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO titles (id, category, name, details, details_version,"
+            " created_at, updated_at) VALUES ('t', 'c', 'n', '{}', 1, ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO copies (id, title_id, quantity, details, details_version,"
+            " created_at, updated_at) VALUES ('c', 't', 1, '{}', 1, ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
+            " VALUES (?, 'u', 'title', 't', 1, 'create', '{}')",
+            (_AT,),
+        )
+
+    def contents(connection: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return {
+            table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")]  # noqa: S608
+            for table in sorted(row[0] for row in names.fetchall())
+            if table != "schema_migrations"
+        }
+
+    with Database(path).read() as connection:
+        before = contents(connection)
+    assert migrate(path) >= 4
+    with Database(path).read() as connection:
+        after = contents(connection)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert {table: after[table] for table in before} == before
+    assert after["scans"] == [] and after["duplicates"] == []
+
+
 def test_data_from_the_web_app_version_is_unchanged(tmp_path: Path) -> None:
     second = tmp_path / "second"
     second.mkdir()

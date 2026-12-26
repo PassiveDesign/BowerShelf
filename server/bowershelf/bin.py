@@ -26,12 +26,18 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("photo", "photos"),
     ("cover", "covers"),
     ("location", "locations"),
+    ("scan", "scans"),
+    ("duplicate", "duplicates"),
 )
+# Never listed or restored. A cover is only ever deleted with its title, or replaced, and a
+# removed flag means a person kept both records.
+_HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate"})
 _ALL_GROUPS = " UNION ALL ".join(
     f"SELECT deletion_id, deleted_at FROM {table} WHERE deleted_at IS NOT NULL"  # noqa: S608
+    # A scan that became a title is done with; only a dismissed one can come back.
+    + (" AND title_id IS NULL" if kind == "scan" else "")
     for kind, table in _ORDER
-    # A cover is only ever deleted with its title, or replaced. A replaced one is not listed.
-    if kind != "cover"
+    if kind not in _HIDDEN
 )
 
 
@@ -66,6 +72,8 @@ def _describe(connection: sqlite3.Connection, group: list[tuple[Kind, Record]]) 
     kind, top = group[0]
     if kind == "location":
         return {"type": kind, "name": top["name"], "detail": ""}
+    if kind == "scan":
+        return {"type": kind, "name": top["code"], "detail": top["note"] or ""}
     detail = ""
     if kind == "title":
         kinds = [other for other, _ in group]
@@ -125,7 +133,7 @@ def restore(writer: Writer, deletion_id: str) -> Record:
     """Bring a whole group back, or none of it."""
     connection = writer.connection
     group = _group(connection, deletion_id)
-    if not group or group[0][0] == "cover":
+    if not group or group[0][0] in _HIDDEN or group[0][1].get("title_id") and group[0][0] == "scan":
         raise api_error(404, "not_found", "There is nothing like that in the bin")
     top_kind, top = group[0]
     if top_kind == "wishlist" and top["user_id"] != writer.user.id:
@@ -152,7 +160,9 @@ def restore(writer: Writer, deletion_id: str) -> Record:
             title_id = _live(connection, "copy", record["copy_id"])["title_id"]
         elif kind == "cover":
             title_id = _live(connection, "title", record["title_id"])["id"]
-        elif store.location_named(connection, record["name"], besides=record["id"]):
+        elif kind == "location" and store.location_named(
+            connection, record["name"], besides=record["id"]
+        ):
             raise api_error(409, "name_taken", "A location already has that name")
         after = writer.restore(kind, record, changes)
         if kind == "title":
@@ -196,6 +206,8 @@ def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datet
         run("DELETE FROM titles WHERE id = ?", "title")
         run("UPDATE copies SET location_id = NULL WHERE location_id = ?", "location")
         run("DELETE FROM locations WHERE id = ?", "location")
+        run("DELETE FROM scans WHERE id = ?", "scan")
+        run("DELETE FROM duplicates WHERE id = ?", "duplicate")
         # The last item in the feed is the deletion, which other devices still need.
         for kind, ids in gone.items():
             connection.executemany(
