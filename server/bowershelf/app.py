@@ -13,6 +13,7 @@ from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
 from bowershelf.db import Database
 from bowershelf.migrate import migrate
+from bowershelf.security.body import BodyGuard
 from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.passwords import Passwords
 from bowershelf.security.ratelimit import SlidingWindowLimiter
@@ -35,6 +36,8 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    # The last one added is outermost: the cross-site check refuses first.
+    app.add_middleware(BodyGuard)
     app.add_middleware(CsrfMiddleware)
     app.state.settings = settings
     app.state.registry = registry or load_registry(MODULES)
