@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { useLoad } from "../api/load";
-import type { Home as HomeData } from "../api/types";
+import type { Duplicate, Home as HomeData, Scan } from "../api/types";
 import { moduleFor } from "../categories";
 import { useLink } from "../local/link";
 import { run, useSync } from "../local/sync";
@@ -41,6 +41,34 @@ function Synced() {
   );
 }
 
+/** The first few saved barcodes, and how many records may be doubled. */
+function Waiting() {
+  const scans = useLoad<{ items: Scan[] }>("/scans").data?.items ?? [];
+  const flags = useLoad<{ items: Duplicate[] }>("/duplicates").data?.items.length ?? 0;
+  if (!scans.length && !flags) return null;
+  return (
+    <section className="block">
+      <h2>Needs details</h2>
+      <ul className="list">
+        {scans.slice(0, 3).map((scan) => (
+          <li key={scan.id}>
+            {scan.code}
+            {scan.note ? ` · ${scan.note}` : ""}
+          </li>
+        ))}
+      </ul>
+      {flags ? (
+        <p>
+          {number.format(flags)} possible {flags === 1 ? "duplicate" : "duplicates"}
+        </p>
+      ) : null}
+      <p>
+        <Link to="/needs">See what needs details</Link>
+      </p>
+    </section>
+  );
+}
+
 export function Home() {
   const { users, categories } = useSession();
   const { data, error } = useLoad<HomeData>("/home");
@@ -72,6 +100,7 @@ export function Home() {
       </div>
       <ErrorNote message={error?.message} />
       <Synced />
+      <Waiting />
       {data && data.recent.length === 0 && data.wanted === 0 ? (
         <Empty title="Nothing on the shelves yet">
           <p>Add the first thing by hand. It can be something you own or something you want.</p>

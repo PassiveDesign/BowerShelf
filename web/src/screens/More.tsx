@@ -8,6 +8,7 @@ export function More() {
       <ul className="list">
         {[
           ["/scan", "Scan", "Do we own this?"],
+          ["/needs", "Needs details", "Saved barcodes and possible duplicates"],
           ["/import", "Import", "Bring in a collection from a file"],
           ["/locations", "Locations", "Where things are kept"],
           ["/bin", "Bin", "Deleted in the last 30 days"],

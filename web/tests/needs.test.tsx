@@ -1,0 +1,101 @@
+// "Needs details": candidates are offered and none is chosen; a busy service stops the run.
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "../src/api/client";
+import type { Candidate, Scan } from "../src/api/types";
+import { addAddress, lookUpInTurn, ScanItem, type Result } from "../src/screens/Needs";
+
+vi.mock("../src/session", () => ({
+  useSession: () => ({
+    users: [{ id: "u1", display_name: "First" }],
+    categories: [{ key: "vinyl", lookups: [] }],
+  }),
+}));
+
+const scan: Scan = {
+  id: "s1",
+  user_id: "u1",
+  code: "0036000291452",
+  owner: "shared",
+  note: "Blue sleeve",
+  title_id: null,
+  version: 1,
+  created_at: "",
+  updated_at: "",
+  deleted_at: null,
+};
+const lookup = { category: "vinyl", key: "discogs", label: "Discogs" };
+const candidate = (ref: string): Candidate => ({
+  ref,
+  name: `Album ${ref}`,
+  detail: "",
+  link: `https://example.test/${ref}`,
+  image: null,
+});
+
+describe("a saved barcode", () => {
+  it.each([
+    ["two candidates", ["1", "2"]],
+    ["one candidate", ["1"]],
+  ])("shows %s and chooses none", (_, refs) => {
+    const results: Result[] = [
+      { lookup, reply: { candidates: refs.map(candidate), more: false } },
+    ];
+    const onAddCopy = vi.fn();
+    const html = renderToString(
+      createElement(ScanItem, {
+        scan,
+        results,
+        owned: [],
+        online: true,
+        onLookUp: () => {},
+        onAddCopy,
+        onDismiss: () => {},
+      }),
+    ).replaceAll("<!-- -->", "");
+    expect(html.match(/>Use this</g)).toHaveLength(refs.length);
+    for (const words of ["0036000291452", "For Shared", "saved by First", "Blue sleeve"]) {
+      expect(html).toContain(words);
+    }
+    expect(onAddCopy).not.toHaveBeenCalled();
+  });
+
+  it("fills the form from what was saved", () => {
+    const address = new URL(addAddress(scan, { category: "vinyl" }), "http://local");
+    expect(Object.fromEntries(address.searchParams)).toEqual({
+      category: "vinyl",
+      barcode: scan.code,
+      owner: "shared",
+      note: "Blue sleeve",
+      scan: "s1",
+    });
+  });
+
+  it.each(["lookup_busy", "lookup_not_configured"])("stops the run at %s", async (code) => {
+    const search = vi.fn(async (_: unknown, barcode: string) => {
+      if (barcode === "b") throw new ApiError(503, code, "Not now");
+      return { candidates: [], more: false };
+    });
+    const reported: string[] = [];
+    const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
+    const sentence = await lookUpInTurn(scans, [lookup], search, (id) => reported.push(id));
+    expect(sentence).toBe("Discogs: Not now");
+    expect(reported).toEqual(["a"]);
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on after any other failure", async () => {
+    const search = async (_: unknown, barcode: string) => {
+      if (barcode === "a") throw new ApiError(502, "lookup_failed", "Odd reply");
+      return { candidates: [], more: false };
+    };
+    const reported: Result[][] = [];
+    const scans = ["a", "b"].map((id) => ({ id, code: id }));
+    expect(await lookUpInTurn(scans, [lookup], search, (_, found) => reported.push(found))).toBe(
+      "",
+    );
+    expect(reported.map(([result]) => result!.problem ?? "ok")).toEqual(["Odd reply", "ok"]);
+  });
+});

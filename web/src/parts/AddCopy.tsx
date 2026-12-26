@@ -12,11 +12,13 @@ import { useToast } from "./Toast";
 export function AddCopy({
   title,
   module,
+  scan,
   onDone,
   onClose,
 }: {
   title: { id: string; name: string; copies: Copy[] };
   module: CategoryModule;
+  scan?: string; // the saved barcode this completes
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -35,6 +37,7 @@ export function AddCopy({
           ...values,
           // What the phone knew of, to tell what someone else added meanwhile.
           seen: title.copies.map((copy) => copy.id).slice(0, 1000),
+          ...(scan ? { scan_id: scan } : {}),
         };
         const entry = { type: "copy" as const, id, data, label: title.name };
         const how = await add({ ...entry, user_id: user.id });

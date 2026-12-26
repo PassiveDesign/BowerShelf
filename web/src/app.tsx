@@ -12,6 +12,7 @@ import { Import } from "./screens/Import";
 import { LocationPage } from "./screens/LocationPage";
 import { Locations } from "./screens/Locations";
 import { More } from "./screens/More";
+import { Needs } from "./screens/Needs";
 import { Scan } from "./screens/Scan";
 import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
@@ -83,6 +84,7 @@ function screen(route: Route): ReactNode {
   if (location) return <LocationPage key={location.id} id={location.id!} />;
   if (match("/waiting", route.path)) return <Waiting />;
   if (match("/scan", route.path)) return <Scan query={route.query} />;
+  if (match("/needs", route.path)) return <Needs />;
   if (match("/bin", route.path)) return <Bin />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
