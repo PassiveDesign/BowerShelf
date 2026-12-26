@@ -3,9 +3,9 @@
 A self-hosted catalogue for a household's collections: vinyl, CDs, video games, books, board games and Magic cards.
 One container, with a web app that installs on a phone and works offline.
 
-**Status:** 0.3.0. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
-and a bin; records looked up on Discogs, cards on Scryfall, covers, and a Moxfield import. Offline
-use and barcode scanning arrive in a later version.
+**Status:** 0.4.0. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
+and a bin; records looked up on Discogs, cards on Scryfall, covers, and a Moxfield import; an app that
+installs on a phone, works offline for browsing and adding, and scans barcodes.
 See [BRIEF.md](BRIEF.md) for the plan.
 
 ## Start it
@@ -25,7 +25,7 @@ The data is in `./config`: the database, uploaded photos in `./config/photos` an
 `./config/covers`. Photos are resized on the server and stripped of location data.
 
 On Unraid, use the template in [unraid/bowershelf.xml](unraid/bowershelf.xml). Phones need HTTPS for
-installing and, later, offline use: see [docs/HTTPS.md](docs/HTTPS.md).
+installing, offline use and the camera: see [docs/HTTPS.md](docs/HTTPS.md).
 
 **Keep `/config` on a local disk.** SQLite in WAL mode can be corrupted on a network share or a FUSE mount.
 
@@ -70,6 +70,28 @@ It prints one `PASS`, `FAIL` or `SKIP` line for each and no key.
 
 Data provided by Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or
 endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data and images from Scryfall.
+
+## On your phone
+
+**Install.** Over HTTPS, open BowerShelf, then choose **Add to Home screen** in the browser's menu. The
+first time, wait for **Up to date**: that is when the phone holds its copy of the collection.
+
+**Offline you can** browse and search with cover pictures, scan or type a barcode to see whether you own
+it, add records, copies and wishlist entries, and save a barcode for later.
+
+**Offline you cannot** edit, delete, move, add photos or locations, look things up or import. Those
+buttons stay where they are and say that they need a connection.
+
+What you add offline is listed under **waiting to upload** and sent when the app is open and the server is
+in reach. It is not sent in the background. **The browser may clear its storage, taking additions that have
+not been uploaded with it, so upload soon.**
+
+**Needs details** lists saved barcodes to finish, and records that may have been added twice. Nothing is
+merged for you.
+
+**Signing out** removes the copy of the collection from that phone. Additions not yet uploaded stay until
+the same person signs in there again. A session that has ended does not remove the copy: the collection
+can still be browsed on that phone. The copy is not encrypted, so lock the phone.
 
 ## Importing from Moxfield
 

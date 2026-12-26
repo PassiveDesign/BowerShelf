@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+Offline use and scanning.
+
+- The web app installs on a phone and opens without the server, even after the session has ended.
+- A copy of the collection on the phone: browse, search and filter offline, with cover pictures.
+- Records, copies and wishlist entries can be added offline and are uploaded once, however often it takes.
+- Barcode scanning with the browser's own reader, and typing where it has none.
+- **Needs details:** saved barcodes to finish, and possible duplicates, which are flagged and never merged.
+- API: `POST /api/v1/sync/additions`, `/api/v1/scans`, `/api/v1/duplicates`, `remaining` in the sync feed,
+  `people` on categories, and two new feed types, `scan` and `duplicate`.
+- The database is upgraded on start. Version 0.3.0 cannot open it afterwards.
+
 ## 0.3.0
 
 Lookups and the Magic import.

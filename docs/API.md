@@ -1,7 +1,7 @@
-# API, version 0.3.0
+# API, version 0.4.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.3.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.4.0"}`.
 
 ## Accounts and sessions
 
@@ -66,7 +66,7 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
 | `PATCH /api/v1/{titles,copies,locations}/{id}` | `{"version": n, "changes": {...}}` |
 | `DELETE /api/v1/{titles,copies,locations}/{id}?version=n` | 204 |
 | `GET /api/v1/history/{user,location,title,copy}/{id}` | Newest first: `at`, `user_id`, `action`, `version`, `fields` |
-| `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts and views |
+| `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts, views and `people` (the title details that name creators) |
 | `GET /api/v1/categories/{key}/values/{filter}` | `[{value, count}]` in use, most used first, at most 200 |
 | `GET /api/v1/home` | `{recent, counts, wanted}` |
 | `GET /api/v1/settings` | `{version, currency, photo_max_bytes}` |
@@ -179,6 +179,49 @@ replies never show a mark, the owner gets 403 `own_entry` from the mark routes w
 one, and marks are **not** in the sync feed or the history. 409 `already_marked` if a third person has
 it; only the marker removes it. A link must be `http` or `https` (422 `bad_link`); it is never fetched.
 
+## Additions from a phone
+
+`POST /api/v1/sync/additions` takes what was added without the server, and is safe to send again.
+
+```json
+{"user_id": "<who queued them>",
+ "entries": [{"type": "title", "id": "<uuid>", "data": {}}]}
+```
+
+- 1 to 100 entries. `user_id` must be the person signed in (409 `wrong_person`).
+- `type` is `title` (the body of `POST /api/v1/titles` without `id`), `copy` (of `POST /api/v1/copies`),
+  `wishlist` (of `POST /api/v1/wishlist`) or `scan` (`code`, `owner`, `note?`).
+- Every record has an ID chosen by the client, including each copy and wish inside a title.
+- A `title`, `copy` or `wishlist` entry may carry `scan_id`: the saved barcode it completes, which is
+  then removed. A `copy` may carry `seen`, the IDs of the title's copies the phone knew of.
+
+The answer is `{results: [{id, status, code, message, errors, notes, possible_duplicates}]}`, one for each
+entry in order. Each entry is saved on its own: one that fails does not stop the others.
+
+| `status` | Meaning | What to do |
+|---|---|---|
+| `added` | Saved now | Forget it |
+| `already` | Saved before, even if it was deleted or purged since | Forget it |
+| `refused` | It cannot be saved as it is (`code`, `message`, `errors`) | Show it to the person |
+| `failed` | Not saved this time, such as when its title did not get through | Send it again |
+
+- A resend is recognised by the entry's `type` and `id`. Send the same IDs however often it takes.
+- A `location_id` that has since been deleted is left off, and `notes` holds `location_gone`.
+- Nothing is merged. A title that may be the same as another, or a copy of a title and owner that the
+  phone had not seen, is saved and flagged; `possible_duplicates` names the others.
+
+## Saved barcodes and possible duplicates
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/scans` | `{items}`: `id`, `user_id`, `code`, `owner`, `note`, `title_id` and the usual record fields |
+| `DELETE /api/v1/scans/{id}?version=n` | 204, to the bin, with `X-BowerShelf-Deletion-Id` |
+| `GET /api/v1/duplicates` | `{items}`: a flag with `kind` (`title` or `copy`), `first` and `second`, each `{id, title_id, name, owner}` |
+| `DELETE /api/v1/duplicates/{id}?version=n` | 204: keep both. Neither record changes |
+
+Two titles with a vendor's identity each are the same only if they share one. Otherwise a shared barcode,
+or the same name and creators, is enough.
+
 ## Two edits at once
 
 Every record has a `version`, and a save or delete names the one it was made against. If it is out of date, nothing
@@ -199,14 +242,15 @@ A stale delete has empty `yours` and `conflicts`.
 
 ```json
 {"changes": [{"seq": 41, "type": "copy", "id": "...", "op": "upsert", "version": 3, "data": {}}],
- "next": "<cursor>", "has_more": false}
+ "next": "<cursor>", "has_more": false, "remaining": 0}
 ```
 
 - There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
-  `photo`, `wishlist` or `cover` (`title_id`, `source`, `ref`, `width`, `height`). A restore is an `upsert`. Wishlist marks are not in the feed.
+  `photo`, `wishlist`, `cover` (`title_id`, `source`, `ref`, `width`, `height`), `scan` or `duplicate`
+  (`kind`, `first_id`, `second_id`). A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
 - Leave out `since` (or send `0`) to start from the beginning.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.
-- Keep asking while `has_more` is true.
+- Keep asking while `has_more` is true. `remaining` counts the items after this page, to show progress.
 - 410 `resync_required` means the cursor belongs to another database. Start again from the beginning, and keep
   the local copy until the new download has finished.

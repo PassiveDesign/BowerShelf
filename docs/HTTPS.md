@@ -6,6 +6,8 @@ Browsers allow offline pages, the camera and installing to the home screen only 
 `localhost`. BowerShelf works over plain HTTP on your own network in a browser tab, but a phone will
 need HTTPS for those things. It also keeps your password and session private on the way.
 
+The certificate must be one the phone trusts. A phone that shows a warning will not install the app.
+
 BowerShelf does not do TLS itself. Put a reverse proxy in front of it.
 
 ## What the proxy must do
@@ -62,6 +64,18 @@ everyone appears to come from the proxy's one address, so a few wrong passwords 
 limit sign-in for the whole house.
 
 Set it to the proxy only. Anyone at a trusted address can claim to be anywhere else.
+
+## Install it on a phone
+
+1. Open `https://bowershelf.example.test` in the phone's browser and sign in.
+2. In Chrome on Android, open the menu and choose **Add to Home screen** or **Install app**.
+3. Open BowerShelf from the home screen and wait for **Up to date** on the home page.
+
+## The camera
+
+Scanning uses the barcode reader built into the browser. The first time, the browser asks to use the
+camera; if you refuse, or the browser has no reader, type the number under the bars. The permission can be
+changed in the browser's site settings.
 
 ## Check it
 

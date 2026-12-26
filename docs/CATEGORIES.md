@@ -23,6 +23,7 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `sorts` | `SortSpec(key, label, path)`, over title details; `path[0]` sorts a list by its first entry |
 | `views` | `ViewSpec(list_fields, detail_fields, copy_fields, form_fields)` |
 | `people` | Title details that name creators, so that search finds them |
+| `identities` | Optional: from a title's details, the vendor ids that say which thing it is. Two titles that both have some are flagged as possible duplicates only if they share one |
 
 Every string needs a limit (`Text`, `Literal`, a pattern or a format) and every list a `max_length`.
 
@@ -42,6 +43,9 @@ These live in the category's folder or in `server/bowershelf/lookups/`; no other
   return one whose terms do not allow keeping it.
 - An importer's `read` turns a file into `ImportRow`s, `match` finds each row's thing by line or says why
   not, and `identities` says which details make two titles the same.
+
+A lookup whose `inputs` include `barcode` is also offered when a scanned barcode is not in the
+collection, and under Needs details.
 
 ## 2. The line
 
