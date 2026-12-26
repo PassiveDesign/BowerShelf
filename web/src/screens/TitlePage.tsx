@@ -64,6 +64,11 @@ function CopyBlock({
   const { users, locations } = useSession();
   const owner = personName(users, copy.owner);
   const place = locations.find((location) => location.id === copy.location_id)?.name;
+  // What the module has no field for is shown under its stored name, and never sent.
+  const fields = new Set(module.copyFields.map((spec) => spec.key));
+  const others = Object.fromEntries(
+    Object.entries(copy.details).filter(([key]) => !fields.has(key)),
+  );
   const facts: [string, string | null | undefined][] = [
     ["Condition", module.condition(copy)],
     ["Quantity", copy.quantity > 1 ? String(copy.quantity) : ""],
@@ -108,7 +113,8 @@ function CopyBlock({
             </div>
           ))}
       </dl>
-      {known ? null : <RawDetails details={copy.details} />}
+      {known && Object.keys(others).length > 0 ? <h4>Other details</h4> : null}
+      <RawDetails details={others} />
       <Photos title={title} copyId={copy.id} onChanged={onChanged} />
     </li>
   );
