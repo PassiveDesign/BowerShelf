@@ -1,7 +1,7 @@
-# API, version 0.2.0
+# API, version 0.3.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.2.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.3.0"}`.
 
 ## Accounts and sessions
 
@@ -39,6 +39,8 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
 - Text is limited: names and `bought_from` 500 characters, notes 10,000, a link 2,000, a barcode 64,
   a category key 64, and at most 20 `filter` values of 600. Text inside `details` is at most 500, and
   lists at most 100 entries (track list 500, card faces 10).
+- Lookup search text and `ref` are 1 to 300 characters. An import file has at most 10,000 rows and, like
+  any body, must fit in 1 MiB.
 
 ## Errors
 
@@ -55,7 +57,7 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
 |---|---|
 | `POST /api/v1/titles` | `id?`, `category`, `name`, `year?`, `barcodes?`, `details`, `copies`, `wishlist?` |
 | `GET /api/v1/titles` | `q`, `category`, `barcode`, `owner`, `location_id`, `owned`, `wishlist` (`any` or a user id), `filter=key:value` (repeatable), `sort`, `order`, `limit` (50, at most 200), `offset`; returns `{items, total}` |
-| `GET /api/v1/titles/{id}` | The title with its `copies`, `photos` and `wishlist` |
+| `GET /api/v1/titles/{id}` | The title with its `cover`, `copies`, `photos` and `wishlist` |
 | `POST /api/v1/copies` | A copy with `title_id` |
 | `GET /api/v1/copies?location_id=<id>\|none` | `{items, total}`, each copy with `title: {id, name, category}`; `limit` (50, at most 500), `offset` |
 | `POST /api/v1/copies/move` | `{copies: [{id, version}], location_id}`, 1 to 500, all or nothing; 409 `stale_copies` with `ids` |
@@ -79,7 +81,9 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
   Something shaped like a barcode (8 to 13 digits) is one term.
 - `owner`, `location_id` and copy filters must all be met by one and the same copy.
 - Each listed title has `summary`: `copies`, `quantity`, `owners`, `location_ids`, `lowest_price`,
-  `wanted_by` and `cover` (a photo id or `null`).
+  `wanted_by` and `cover`.
+- `cover` is `{"type": "photo" | "cover", "id": "..."}` or `null`: the chosen photo, else the stored vendor
+  cover, else the oldest photo. **Changed in 0.3.0:** it was a photo id.
 - Sorts are `name`, `created_at`, `year`, `price` (the cheapest copy; no currency conversion) and, with
   `category`, that category's own. Category filters need `category`.
 - `category` and `title_id` cannot change. Inside `details`, a key left out stays as it is and `null` clears it.
@@ -112,6 +116,53 @@ without one. Things are removed for good 30 days after deletion; their history s
 A photo is at most 25 MiB and 52 megapixels, and a copy holds 20. It is turned upright, shrunk to 2000 px
 (small: 400 px) and saved as a new JPEG, so no location or other metadata survives. Refusals are
 415 `photo_type`, 422 `photo_too_large`, `bad_photo` or `too_many_photos`, and 413.
+
+## Lookups
+
+Lookups only suggest. None of these writes a record.
+
+| Request | Body | Result |
+|---|---|---|
+| `POST /api/v1/lookups/search` | `category`, `lookup`, `by`, `text` | `{candidates: [{ref, name, detail, link, image}], more}` |
+| `POST /api/v1/lookups/fetch` | `category`, `lookup`, `ref`, `fresh?` | `{ref, link, draft: {name, year, barcodes, details}, image}`; `fresh` skips the cache |
+| `GET /api/v1/lookups` | | One per service: `{key, label, needs, configured, state, notice}` |
+| `POST /api/v1/lookups/{service}/check` | | Calls the service once and returns the same item |
+| `GET /api/v1/titles/{id}/live-image` | | `{url, link}` or `null`: a vendor picture to show while online |
+
+- `category` is `vinyl` with `lookup` `discogs` (`by`: `barcode`, `text`, `release_url`), or `magic` with
+  `scryfall` (`text`, `set_number`, such as `isd 51`).
+- `needs` names environment variables, never their values. `state` is `no_key`, `unused`, `ok`, `busy`,
+  `refused` or `failed`.
+- Errors: 409 `lookup_not_configured` (names the variable), 422 `bad_lookup`, `unknown_lookup` or
+  `unknown_category`, 404 `not_found`, 503 `lookup_busy` with `Retry-After` in seconds, 502 `lookup_refused`
+  or `lookup_failed`.
+- Replies are cached without prices: Discogs for 5 hours, others for 24. Each service is paced, and after a
+  429 or 503 it is left alone for 30 seconds, doubling to 15 minutes, or longer if it asks.
+
+## Covers
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/covers/{id}?size=small\|large` | `image/jpeg`; sign-in needed |
+| `POST /api/v1/titles/{id}/cover` | Look for the cover again. 202, or 409 `no_cover_source` |
+
+A title with a `discogs_id` or `scryfall_id` gets its cover in the background, after the reply. A cover is a
+record of its own, so the title's `version` does not change. It is deleted, restored and purged with its
+title.
+
+## Import
+
+| Request | Body | Result |
+|---|---|---|
+| `POST /api/v1/imports/preview` | `category`, `importer`, `text` (the file), `owner`, `currency?` | `{digest, currency, counts, new, changed, removed, missing, unmatched, unmatched_csv, earlier}` |
+| `POST /api/v1/imports` | The same plus `location_id?`, `digest`, `add: [line]`, `change: [line]` | 201 `{batch_id, titles_added, added, changed}` |
+
+- The one importer is `moxfield`, of category `magic`. Rows are matched on set and collector number.
+- `add` names lines from `new` or `removed`, `change` lines from `changed` (422 `bad_selection`).
+- 409 `preview_changed`: the file, the choices or the collection changed since the preview; nothing is
+  written. 422 `unknown_import`, `unknown_owner` or `unknown_location`; a file that is not an export is 422
+  `bad_lookup`, and Scryfall's troubles answer as above.
+- Each row becomes one copy. An import never deletes. Rows are remembered per owner.
 
 ## Wishlists
 
@@ -152,7 +203,7 @@ A stale delete has empty `yours` and `conflicts`.
 ```
 
 - There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
-  `photo` or `wishlist`. A restore is an `upsert`. Wishlist marks are not in the feed.
+  `photo`, `wishlist` or `cover` (`title_id`, `source`, `ref`, `width`, `height`). A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
 - Leave out `since` (or send `0`) to start from the beginning.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.

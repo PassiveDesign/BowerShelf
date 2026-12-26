@@ -15,7 +15,10 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `title_details`, `copy_details` | pydantic models based on `Details`, which refuses unknown keys |
 | `allows_stacks` | Whether a copy may have a quantity above 1 |
 | `barcodes` | `BarcodePolicy.PRODUCT` or `BarcodePolicy.NONE` |
-| `lookups` | `LookupSpec(key, label, inputs)`, a description only for now |
+| `lookups` | `LookupSpec(key, label, inputs, provider, ref)`; see Lookups below |
+| `vendors` | Every `Vendor` its lookups and covers use |
+| `cover` | Optional: from a title's details, the `CoverRef` to fetch, or `None` |
+| `imports` | `ImportSpec(key, label, hint, read, match, identities)` for files it can bring in |
 | `filters` | `FilterSpec(key, label, scope, path)`, `scope` being `title` or `copy` |
 | `sorts` | `SortSpec(key, label, path)`, over title details; `path[0]` sorts a list by its first entry |
 | `views` | `ViewSpec(list_fields, detail_fields, copy_fields, form_fields)` |
@@ -24,6 +27,21 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 Every string needs a limit (`Text`, `Literal`, a pattern or a format) and every list a `max_length`.
 
 Every `path` and view field must name a real field, or the server will not start.
+
+## Lookups, covers and imports
+
+These live in the category's folder or in `server/bowershelf/lookups/`; no other core file changes.
+
+- A `Vendor` names its hosts and the pause between calls to each, a probe, the variables it needs, the hosts
+  a browser may load its pictures from and how long replies may be kept. All calls go through
+  `lookups/http.py`, which allows only those hosts.
+- A provider has a `vendor` (`None` if it needs no service), `search(access, by, text)`, which returns
+  candidates, and `fetch(access, ref, fresh)`, which returns one thing as a draft. `ref` reads the
+  vendor's id back from a title's details.
+- A cover source has a `key` and `image(access, ref)`, raising `NotFound` when there is no picture. Never
+  return one whose terms do not allow keeping it.
+- An importer's `read` turns a file into `ImportRow`s, `match` finds each row's thing by line or says why
+  not, and `identities` says which details make two titles the same.
 
 ## 2. The line
 
@@ -36,7 +54,9 @@ adding it touches nothing else.
 
 Create `web/src/categories/<key>/index.tsx` with a default export of `CategoryModule`
 (`web/src/categories/contract.ts`): the fields, filters, sorts, a second line for list rows and, if a
-list of fields is not enough, a `Detail` component.
+list of fields is not enough, a `Detail` component. For each lookup, `lookups` gives the same `key`,
+`label` and inputs as the server, the credit to show, and how to read the vendor's id and public page from
+the details. The import screen needs nothing here.
 
 ## 4. Its line
 

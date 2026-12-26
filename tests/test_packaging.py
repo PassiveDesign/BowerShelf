@@ -34,3 +34,9 @@ def test_every_variable_is_one_the_container_reads() -> None:
     for name in names:
         assert re.search(rf"\b{name}\b", read), name
     assert "BOWERSHELF_PORT" not in names
+
+
+def test_the_lookup_key_is_masked_and_empty() -> None:
+    [key] = [c for c in configs("Variable") if c.attrib["Target"] == "BOWERSHELF_DISCOGS_TOKEN"]
+    assert (key.attrib["Mask"], key.attrib["Required"]) == ("true", "false")
+    assert not key.attrib["Default"] and not key.text

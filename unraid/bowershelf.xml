@@ -18,4 +18,6 @@
   <Config Name="Time zone" Target="BOWERSHELF_TZ" Default="UTC" Mode="" Description="For example Australia/Sydney." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
   <Config Name="Currency" Target="BOWERSHELF_CURRENCY" Default="AUD" Mode="" Description="Three letters, used when no currency is given." Type="Variable" Display="always" Required="false" Mask="false">AUD</Config>
   <Config Name="Trusted proxies" Target="BOWERSHELF_TRUSTED_PROXIES" Default="" Mode="" Description="Addresses or networks of your reverse proxy, separated by commas." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Discogs token" Target="BOWERSHELF_DISCOGS_TOKEN" Default="" Mode="" Description="Optional. A Discogs personal access token, for looking up records." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Contact email" Target="BOWERSHELF_CONTACT_EMAIL" Default="" Mode="" Description="Optional. Told to MusicBrainz and the Cover Art Archive, as they ask, so they can reach you." Type="Variable" Display="always" Required="false" Mask="false"></Config>
 </Container>

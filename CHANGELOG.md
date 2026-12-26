@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+Lookups and the Magic import.
+
+- Look records up on Discogs (barcode, words or a release address) and cards on Scryfall. Candidates are
+  offered and you choose; a refresh shows what would change first.
+- Covers from the Cover Art Archive and Scryfall, stored in `/config/covers`. Discogs pictures are never
+  stored.
+- Import a Moxfield CSV, with a preview. It never deletes, and the same file twice adds nothing.
+- `scripts/live_check.py` checks the lookup services from the deployed container.
+- New settings: `BOWERSHELF_DISCOGS_TOKEN` and `BOWERSHELF_CONTACT_EMAIL`, both optional.
+- **Changed:** `summary.cover` in the API is now `{type, id}` instead of a photo id, and the sync feed has
+  a new `cover` type.
+- The database is upgraded on start. Version 0.2.0 cannot open it afterwards.
+
 ## 0.2.0
 
 The web app.

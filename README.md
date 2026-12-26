@@ -3,8 +3,9 @@
 A self-hosted catalogue for a household's collections: vinyl, CDs, video games, books, board games and Magic cards.
 One container, with a web app that installs on a phone and works offline.
 
-**Status:** 0.2.0, the web app. Sign in, browse, search and filter, add and edit by hand, photos,
-locations, wishlists and a bin. Lookups and offline use arrive in later versions.
+**Status:** 0.3.0. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
+and a bin; records looked up on Discogs, cards on Scryfall, covers, and a Moxfield import. Offline
+use and barcode scanning arrive in a later version.
 See [BRIEF.md](BRIEF.md) for the plan.
 
 ## Start it
@@ -20,8 +21,8 @@ The log holds a line `BowerShelf setup code: ...`. Open `http://localhost:8485` 
 create the first account. A restart before then makes a new code. The first account adds the others in
 Settings.
 
-The data is in `./config`: the database, and uploaded photos in `./config/photos`. Photos are resized
-on the server and stripped of location data.
+The data is in `./config`: the database, uploaded photos in `./config/photos` and fetched covers in
+`./config/covers`. Photos are resized on the server and stripped of location data.
 
 On Unraid, use the template in [unraid/bowershelf.xml](unraid/bowershelf.xml). Phones need HTTPS for
 installing and, later, offline use: see [docs/HTTPS.md](docs/HTTPS.md).
@@ -40,11 +41,42 @@ Set these in the environment, or copy `.env.example` to `.env` beside `docker-co
 | `BOWERSHELF_TZ` | `UTC` | Time zone of the container |
 | `BOWERSHELF_CURRENCY` | `AUD` | Currency of a price given without one |
 | `BOWERSHELF_TRUSTED_PROXIES` | none | Addresses or networks of your reverse proxies, comma-separated |
+| `BOWERSHELF_DISCOGS_TOKEN` | none | Your Discogs token. Without it only the Discogs lookup is off |
+| `BOWERSHELF_CONTACT_EMAIL` | none | Told to MusicBrainz and the Cover Art Archive, which ask for a contact |
 
-The other variables in `.env.example` are for later versions.
+The IGDB and BGG names in `.env.example` are for 0.5.0.
 
 Behind a reverse proxy, set `BOWERSHELF_TRUSTED_PROXIES` to the proxy's address. Without it, everyone shares one
 sign-in limit and the session cookie is not marked `Secure`.
+
+## Lookups and covers
+
+Looking something up only offers candidates: you choose, and nothing you typed is replaced without
+being shown first. Adding by hand always works.
+
+- **Records:** Discogs. Make a personal access token under Settings, Developers, on discogs.com
+  (<https://www.discogs.com/settings/developers>) and set `BOWERSHELF_DISCOGS_TOKEN`.
+- **Cards:** Scryfall. No key.
+- **Covers:** from the Cover Art Archive (found through MusicBrainz) and from Scryfall, fetched in the
+  background. Discogs pictures are never stored; one may be shown while you are online.
+
+To check that the server can reach each service, once it is deployed:
+
+```sh
+docker exec bowershelf python /app/scripts/live_check.py
+```
+
+It prints one `PASS`, `FAIL` or `SKIP` line for each and no key.
+
+Data provided by Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or
+endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data and images from Scryfall.
+
+## Importing from Moxfield
+
+Export your collection from Moxfield as CSV, then open **More, Import**. Choose the file, its owner, a
+location and the currency the prices are in (the file does not say). You see a preview before anything
+is written. Importing the same file again adds nothing, and an import never deletes. Each owner's
+imports are remembered separately. Before a large import, stop the container and copy `/config`.
 
 ## Documentation
 
