@@ -168,3 +168,52 @@ def test_data_from_the_first_version_is_grouped_and_kept(tmp_path: Path) -> None
     assert groups["gone"] == groups["with-title-1"] == groups["with-title-2"]
     separate = {groups[key] for key in ("gone", "alone", "before-title", "l")}
     assert len(separate) == 4 and None not in separate
+
+
+def test_data_from_the_web_app_version_is_unchanged(tmp_path: Path) -> None:
+    second = tmp_path / "second"
+    second.mkdir()
+    for name in ("0001_initial.sql", "0002_web_app.sql"):
+        shutil.copy(MIGRATIONS / name, second)
+    path = tmp_path / "a.db"
+    assert migrate(path, second) == 2
+    tables = ("users", "titles", "copies", "photos", "history")
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', 'x', ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO titles (id, category, name, details, details_version,"
+            " created_at, updated_at) VALUES ('t', 'c', 'n', '{}', 1, ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO copies (id, title_id, quantity, details, details_version,"
+            " created_at, updated_at) VALUES ('c', 't', 1, '{}', 1, ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO photos (id, copy_id, width, height, created_at, updated_at)"
+            " VALUES ('p', 'c', 2, 3, ?, ?)",
+            (_AT, _AT),
+        )
+        connection.execute(
+            "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
+            " VALUES (?, 'u', 'title', 't', 1, 'create', '{}')",
+            (_AT,),
+        )
+
+    def contents(connection: sqlite3.Connection) -> list[list[tuple[object, ...]]]:
+        return [
+            [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")]  # noqa: S608
+            for table in tables
+        ]
+
+    with Database(path).read() as connection:
+        before = contents(connection)
+    assert migrate(path) >= 3
+    with Database(path).read() as connection:
+        assert contents(connection) == before
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

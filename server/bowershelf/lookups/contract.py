@@ -2,9 +2,10 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    from bowershelf.lookups.cache import Cache
     from bowershelf.lookups.http import Web
 
 
@@ -77,3 +78,37 @@ class Found:
     barcodes: list[str]
     details: dict[str, Any]
     image: str | None = None
+
+
+@dataclass(frozen=True)
+class Access:
+    """What a provider is given: the way out, and what it has already been told."""
+
+    web: "Web"
+    cache: "Cache"
+
+
+class Provider(Protocol):
+    @property
+    def vendor(self) -> Vendor | None:
+        """``None`` for a provider that needs no service."""
+        ...
+
+    def search(self, access: Access, by: str, text: str) -> Results: ...
+
+    def fetch(self, access: Access, ref: str, fresh: bool) -> Found: ...
+
+
+class CoverSource(Protocol):
+    @property
+    def key(self) -> str: ...
+
+    def image(self, access: Access, ref: str) -> bytes:
+        """``NotFound`` when there is none."""
+        ...
+
+
+@dataclass(frozen=True)
+class CoverRef:
+    source: CoverSource
+    ref: str
