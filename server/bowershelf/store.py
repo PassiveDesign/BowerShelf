@@ -485,3 +485,40 @@ def photo_count(connection: sqlite3.Connection, copy_id: str) -> int:
         "SELECT COUNT(*) FROM photos WHERE copy_id = ? AND deleted_at IS NULL", (copy_id,)
     ).fetchone()
     return int(row[0])
+
+
+def copies_in(
+    connection: sqlite3.Connection, location_id: str | None, limit: int, offset: int
+) -> tuple[list[Record], int]:
+    """Live copies in one location, or in none, by title name."""
+    source = (
+        "FROM copies c JOIN titles t ON t.id = c.title_id"
+        " WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL AND c.location_id IS ?"
+    )
+    total = connection.execute(f"SELECT COUNT(*) {source}", (location_id,)).fetchone()[0]  # noqa: S608
+    rows = connection.execute(
+        "SELECT c.*, t.name AS title_name, t.category AS title_category "  # noqa: S608
+        f"{source} ORDER BY t.name COLLATE NOCASE, t.id, c.created_at, c.rowid LIMIT ? OFFSET ?",
+        (location_id, limit, offset),
+    ).fetchall()
+    items = [
+        {
+            **_from_row(connection, "copy", row),
+            "title": {
+                "id": row["title_id"],
+                "name": row["title_name"],
+                "category": row["title_category"],
+            },
+        }
+        for row in rows
+    ]
+    return items, total
+
+
+def location_counts(connection: sqlite3.Connection) -> dict[str, int]:
+    rows = connection.execute(
+        "SELECT COALESCE(c.location_id, 'none') AS place, SUM(c.quantity) AS quantity"
+        " FROM copies c JOIN titles t ON t.id = c.title_id"
+        " WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL GROUP BY 1"
+    ).fetchall()
+    return {"none": 0, **{row["place"]: row["quantity"] for row in rows}}

@@ -119,6 +119,16 @@ class CopyChanges(Body):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class Moving(Body):
+    id: UUID
+    version: int
+
+
+class Move(Body):
+    copies: list[Moving] = Field(min_length=1, max_length=500)
+    location_id: UUID | None
+
+
 class LocationChanges(Body):
     name: Name = ""
 
@@ -553,6 +563,55 @@ def delete_copy(
     return deleted(deletion_id)
 
 
+@router.post("/copies/move")
+def move_copies(
+    body: Move,
+    user: CurrentUser,
+    database: DatabaseDep,
+    clock: ClockDep,
+    registry: RegistryDep,
+) -> dict[str, list[Record]]:
+    """Put many copies somewhere else: all of them, or none."""
+    wanted = {str(item.id): item.version for item in body.copies}
+    if len(wanted) != len(body.copies):
+        raise api_error(422, "repeated_copy", "A copy is listed twice")
+    location_id = None if body.location_id is None else str(body.location_id)
+    with database.write() as connection:
+        writer = Writer(connection, user, clock.now(), registry)
+        if location_id is not None:
+            location = store.get(connection, "location", location_id)
+            if location is None or location["deleted_at"] is not None:
+                raise api_error(422, "unknown_location", "There is no such location")
+        found = []
+        stale = []
+        for copy_id, version in wanted.items():
+            copy = store.get(connection, "copy", copy_id)
+            if copy is None:
+                raise api_error(404, "not_found", "There is no such record")
+            if copy["version"] != version or copy["deleted_at"] is not None:
+                stale.append(copy_id)
+            found.append(copy)
+        if stale:
+            raise api_error(409, "stale_copies", "Someone else changed these first", ids=stale)
+        moved = [writer.save("copy", copy, {**copy, "location_id": location_id}) for copy in found]
+    return {"copies": moved}
+
+
+@router.get("/copies")
+def list_copies(
+    user: CurrentUser,
+    database: DatabaseDep,
+    location_id: Literal["none"] | UUID,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0, le=10**12)] = 0,
+) -> dict[str, Any]:
+    """The copies in one location, or in none, with the title of each."""
+    place = None if location_id == "none" else str(location_id)
+    with database.read() as connection:
+        items, total = store.copies_in(connection, place, limit, offset)
+    return {"items": items, "total": total}
+
+
 # Locations
 
 
@@ -565,6 +624,12 @@ def _check_location_name(connection: sqlite3.Connection, location: Record) -> No
 def list_locations(user: CurrentUser, database: DatabaseDep) -> list[Record]:
     with database.read() as connection:
         return store.list_locations(connection)
+
+
+@router.get("/locations/counts")
+def location_counts(user: CurrentUser, database: DatabaseDep) -> dict[str, int]:
+    with database.read() as connection:
+        return store.location_counts(connection)
 
 
 @router.post("/locations", status_code=201)

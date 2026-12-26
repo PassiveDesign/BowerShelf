@@ -533,3 +533,44 @@ def test_home_and_settings(
     settings = client.get("/api/v1/settings").json()
     assert settings["currency"] == "AUD"
     assert settings["photo_max_bytes"] == 25 * 1024 * 1024
+
+
+def move(client: TestClient, copies: list[tuple[str, int]], location_id: str | None) -> Any:
+    body = {
+        "copies": [{"id": copy_id, "version": version} for copy_id, version in copies],
+        "location_id": location_id,
+    }
+    return client.post("/api/v1/copies/move", json=body)
+
+
+def in_location(client: TestClient, location_id: str) -> dict[str, Any]:
+    response = client.get(f"/api/v1/copies?location_id={location_id}")
+    assert response.status_code == 200, response.text
+    found: dict[str, Any] = response.json()
+    return found
+
+
+def test_moving_copies_all_or_nothing(client: TestClient, account: Account) -> None:
+    shelf = place(client, "Shelf")
+    album = add(client, record_body(copies=[copy(), copy()]))
+    stack = add(client, card_body())
+    ids = [item["id"] for item in album["copies"] + stack["copies"]]
+    stale = move(client, [(ids[0], 1), (ids[1], 9), (ids[2], 1)], shelf)
+    assert code(stale, 409) == "stale_copies"
+    assert stale.json()["detail"]["ids"] == [ids[1]]
+    assert client.get("/api/v1/locations/counts").json() == {"none": 6}
+    moved = move(client, [(copy_id, 1) for copy_id in ids], shelf)
+    assert moved.status_code == 200, moved.text
+    assert [item["version"] for item in moved.json()["copies"]] == [2, 2, 2]
+    assert client.get("/api/v1/locations/counts").json() == {"none": 0, shelf: 6}
+    listing = in_location(client, shelf)
+    assert listing["total"] == 3
+    names_listed = [item["title"]["name"] for item in listing["items"]]
+    assert names_listed == ["Album One", "Album One", "Card One"]
+    assert in_location(client, "none") == {"items": [], "total": 0}
+    assert move(client, [(ids[0], 2)], None).status_code == 200
+    assert in_location(client, "none")["total"] == 1
+    assert code(move(client, [(ids[0], 3)], str(uuid4())), 422) == "unknown_location"
+    assert code(move(client, [(str(uuid4()), 1)], None), 404) == "not_found"
+    assert code(move(client, [(ids[0], 3), (ids[0], 3)], None), 422) == "repeated_copy"
+    assert move(client, [], None).status_code == 422

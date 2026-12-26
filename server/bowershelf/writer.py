@@ -147,10 +147,11 @@ class Writer:
         )
         self._index(kind, before)
 
-    def restore(self, kind: Kind, before: Record) -> Record:
+    def restore(self, kind: Kind, before: Record, changes: Record) -> Record:
         """Bring a deleted record back as a new version."""
         after = {
             **before,
+            **changes,
             "version": before["version"] + 1,
             "updated_at": format_time(self.now),
             "deleted_at": None,

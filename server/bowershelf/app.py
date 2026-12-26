@@ -1,5 +1,9 @@
 """Build the application."""
 
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import argon2
@@ -7,7 +11,9 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from bowershelf import __version__, search
+from bowershelf import bin as deleted_things
 from bowershelf.api import accounts, catalogue, categories, health, overview, photos, sync, wishlist
+from bowershelf.api import bin as bin_api
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings
@@ -23,6 +29,34 @@ from bowershelf.security.setup_code import SetupCode
 WEB_INDEX = Path(__file__).parents[2] / "web" / "index.html"
 
 
+logger = logging.getLogger("bowershelf")
+PURGE_EVERY_SECONDS = 6 * 60 * 60
+
+
+async def _purge_forever(app: FastAPI) -> None:
+    """Empty old things from the bin, at start and then every six hours."""
+    state = app.state
+    while True:
+        try:
+            await asyncio.to_thread(
+                deleted_things.purge, state.database, state.photos, state.clock.now()
+            )
+        except Exception:
+            logger.exception("The bin could not be purged")
+        await asyncio.sleep(PURGE_EVERY_SECONDS)
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(_purge_forever(app))
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 def create_app(
     settings: Settings,
     *,
@@ -36,6 +70,7 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=_lifespan,
     )
     # The last one added is outermost: the cross-site check refuses first.
     app.add_middleware(BodyGuard)
@@ -61,6 +96,7 @@ def create_app(
     app.include_router(overview.router)
     app.include_router(wishlist.router)
     app.include_router(photos.router)
+    app.include_router(bin_api.router)
 
     if WEB_INDEX.is_file():
 

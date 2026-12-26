@@ -235,6 +235,8 @@ def test_the_mark_never_reaches_the_lists_owner(
             "/api/v1/titles?wishlist=any&q=wanted"
         ).text
         body = {"version": 9, "changes": {"priority": 1}}
+        for url in ("/api/v1/copies?location_id=none", "/api/v1/bin"):
+            replies[url] = client.get(url).text
         replies["stale"] = client.patch(f"/api/v1/wishlist/{entry['id']}", json=body).text
         return replies
 
