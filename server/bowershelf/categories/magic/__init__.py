@@ -10,12 +10,13 @@ from bowershelf.categories.contract import (
     Category,
     Details,
     FilterSpec,
+    ImportSpec,
     LookupSpec,
     SortSpec,
     Text,
     ViewSpec,
 )
-from bowershelf.categories.magic import lookup
+from bowershelf.categories.magic import lookup, moxfield
 from bowershelf.lookups.contract import CoverRef
 from bowershelf.lookups.scryfall import SCRYFALL, CardCover, Scryfall
 
@@ -110,6 +111,16 @@ CATEGORY = Category(
     ),
     vendors=(SCRYFALL,),
     cover=_cover,
+    imports=(
+        ImportSpec(
+            "moxfield",
+            "Moxfield CSV",
+            "In Moxfield, open your collection and export it as CSV",
+            moxfield.read,
+            moxfield.match,
+            moxfield.identities,
+        ),
+    ),
     filters=(
         FilterSpec("set", "Set", "title", "set_code"),
         FilterSpec("rarity", "Rarity", "title", "rarity"),

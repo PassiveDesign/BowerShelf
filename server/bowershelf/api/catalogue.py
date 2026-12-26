@@ -334,6 +334,31 @@ def live_title(connection: sqlite3.Connection, title_id: str) -> Record:
 # Titles
 
 
+def add_title(
+    writer: Writer,
+    category: Category,
+    title_id: str,
+    name: str,
+    year: int | None,
+    barcodes: list[str],
+    details: dict[str, Any],
+) -> Record:
+    """Write a new title, and ask for its cover. The caller adds what keeps it."""
+    title = {
+        **writer.fresh(title_id),
+        "category": category.key,
+        "name": name,
+        "year": year,
+        "barcodes": _barcodes(category, barcodes),
+        "details": _details(category.title_details, details),
+        "details_version": category.details_version,
+        "cover_photo_id": None,
+    }
+    writer.create("title", title)
+    covers.request(writer, category, None, title)
+    return title
+
+
 @router.post("/titles", status_code=201)
 def create_title(
     body: NewTitle,
@@ -346,26 +371,22 @@ def create_title(
     category = _category(registry, body.category)
     if not body.copies and body.wishlist is None:
         raise api_error(422, "copy_or_wishlist_required", "Add a copy, or put it on your list")
-    now = clock.now()
-    title = {
-        **fresh(canonical_id(body.id), now),
-        "category": category.key,
-        "name": body.name,
-        "year": body.year,
-        "barcodes": _barcodes(category, body.barcodes),
-        "details": _details(category.title_details, body.details),
-        "details_version": category.details_version,
-        "cover_photo_id": None,
-    }
     currency = request.app.state.settings.currency
     with database.write() as connection:
-        writer = Writer(connection, user, now, registry)
-        writer.create("title", title)
+        writer = Writer(connection, user, clock.now(), registry)
+        title = add_title(
+            writer,
+            category,
+            canonical_id(body.id),
+            body.name,
+            body.year,
+            body.barcodes,
+            body.details,
+        )
         for copy in body.copies:
             create_copy_of(writer, category, title["id"], copy, currency)
         if body.wishlist is not None:
             create_entry(writer, title["id"], body.wishlist, currency)
-        covers.request(writer, category, None, title)
         return title_view(connection, title, user)
 
 

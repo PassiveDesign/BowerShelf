@@ -1,13 +1,13 @@
 """What a category module provides. Core code knows categories only through this."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from bowershelf.lookups.contract import CoverRef, Provider, Vendor
+from bowershelf.lookups.contract import Access, CoverRef, Found, Provider, Vendor
 
 # Any text a person can type into a detail. Every string in a category needs a limit.
 Text = Annotated[str, StringConstraints(max_length=500)]
@@ -59,6 +59,37 @@ class ViewSpec:
 
 
 @dataclass(frozen=True)
+class ImportRow:
+    """One row of an imported file. With a ``problem``, the rest is empty."""
+
+    line: int  # 1 is the first row under the header
+    cells: dict[str, str]  # as in the file
+    problem: str = ""  # why it cannot be used
+    name: str = ""  # for showing
+    detail: str = ""  # for showing
+    row_key: str = ""  # the same row in a later file; includes the price
+    like_key: str = ""  # the same without the price
+    quantity: int = 0
+    price_cents: int | None = None
+    copy_details: dict[str, Any] = field(default_factory=dict)
+    notes: str | None = None
+    wants: tuple[str, ...] = ()  # what ``match`` needs
+
+
+@dataclass(frozen=True)
+class ImportSpec:
+    """A file from elsewhere that can be brought in."""
+
+    key: str
+    label: str
+    hint: str
+    read: Callable[[str], list[ImportRow]]  # BadQuery: not such a file
+    # By line: what was found, or in words why not.
+    match: Callable[[Access, list[ImportRow]], dict[int, Found | str]]
+    identities: Callable[[dict[str, Any]], tuple[str, ...]]  # what makes two titles the same
+
+
+@dataclass(frozen=True)
 class Category:
     key: str
     label: str
@@ -75,3 +106,4 @@ class Category:
     vendors: tuple[Vendor, ...] = ()  # the outside services it uses
     # Where a title's cover can be fetched from, going by its details.
     cover: Callable[[dict[str, Any]], CoverRef | None] | None = None
+    imports: tuple[ImportSpec, ...] = ()

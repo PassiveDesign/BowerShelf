@@ -15,6 +15,13 @@
         ]
       }
     ],
+    "imports": [
+      {
+        "key": "moxfield",
+        "label": "Moxfield CSV",
+        "hint": "In Moxfield, open your collection and export it as CSV"
+      }
+    ],
     "filters": [
       {
         "key": "set",
@@ -362,6 +369,7 @@
         ]
       }
     ],
+    "imports": [],
     "filters": [
       {
         "key": "genre",

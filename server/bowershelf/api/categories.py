@@ -27,6 +27,9 @@ def describe(category: Category) -> dict[str, Any]:
             {"key": spec.key, "label": spec.label, "inputs": spec.inputs}
             for spec in category.lookups
         ],
+        "imports": [
+            {"key": spec.key, "label": spec.label, "hint": spec.hint} for spec in category.imports
+        ],
         "filters": [asdict(spec) for spec in category.filters],
         "sorts": [asdict(spec) for spec in category.sorts],
         "views": asdict(category.views),

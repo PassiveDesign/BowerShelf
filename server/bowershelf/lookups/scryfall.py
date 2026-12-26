@@ -237,6 +237,19 @@ def _candidate(item: Card) -> Candidate:
     )
 
 
+def found(item: Card, details: dict[str, Any]) -> Found:
+    year = item.released_at[:4]
+    return Found(
+        ref=item.id,
+        link=_link(item),
+        name=item.name[:500],
+        year=int(year) if re.fullmatch(r"[0-9]{4}", year) else None,
+        barcodes=[],
+        details=details,
+        image=item.image,
+    )
+
+
 class Scryfall:
     """The provider for any category whose things are Scryfall printings."""
 
@@ -278,16 +291,7 @@ class Scryfall:
 
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found:
         item = card(access, ref, fresh)
-        year = item.released_at[:4]
-        return Found(
-            ref=item.id,
-            link=_link(item),
-            name=item.name[:500],
-            year=int(year) if re.fullmatch(r"[0-9]{4}", year) else None,
-            barcodes=[],
-            details=self._to_details(item),
-            image=item.image,
-        )
+        return found(item, self._to_details(item))
 
 
 class CardCover:
