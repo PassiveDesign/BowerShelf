@@ -211,6 +211,46 @@ export interface BinItem {
   expires_at: string;
 }
 
+/** One item of the sync feed. */
+export interface Change {
+  seq: number;
+  type: string;
+  id: string;
+  op: "upsert" | "delete";
+  version: number;
+  data: Record<string, unknown> | null;
+}
+
+export interface SyncPage {
+  changes: Change[];
+  next: string;
+  has_more: boolean;
+  remaining: number;
+}
+
+export type AdditionType = "title" | "copy" | "wishlist" | "scan";
+
+export interface Addition {
+  type: AdditionType;
+  id: string;
+  data: Record<string, unknown>;
+}
+
+export interface FieldProblem {
+  field: string;
+  message: string;
+}
+
+export interface AdditionResult {
+  id: string;
+  status: "added" | "already" | "refused" | "failed";
+  code: string | null;
+  message: string | null;
+  errors: FieldProblem[];
+  notes: string[];
+  possible_duplicates: string[];
+}
+
 export interface LocatedCopy extends Copy {
   title: { id: string; name: string; category: string };
 }
