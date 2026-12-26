@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { api, ApiError, messageOf, onWrite, setCsrf } from "../api/client";
 import type { AdditionResult, CategoryInfo, Settings, User } from "../api/types";
-import { current, database, heldAccount, holding, saveAccount } from "./copy";
+import { askToKeep, current, database, heldAccount, holding, saveAccount } from "./copy";
 import { meta } from "./db";
 import { download } from "./feed";
 import { link } from "./link";
@@ -100,6 +100,7 @@ async function once(): Promise<void> {
   if (status.waiting < before) link.bump();
 
   const sent = (await queued(db)).filter((entry) => entry.state === "sent").map((e) => e.id);
+  const first = !(await meta(db, "current"));
   const complete = await download(
     db,
     (since) => api.fetch(`/sync?since=${encodeURIComponent(since)}&limit=500`, undefined, 30_000),
@@ -108,6 +109,7 @@ async function once(): Promise<void> {
   );
   report({ progress: null });
   if (!complete) return;
+  if (first) askToKeep();
   const [categories, settings] = await Promise.all([
     api.fetch<CategoryInfo[]>("/categories"),
     api.fetch<Settings>("/settings"),

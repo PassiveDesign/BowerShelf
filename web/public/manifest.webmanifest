@@ -1,6 +1,8 @@
 {
   "name": "BowerShelf",
   "short_name": "BowerShelf",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#111113",

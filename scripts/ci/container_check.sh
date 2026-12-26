@@ -128,6 +128,14 @@ printf '%s\n' "$live" | grep -qx 'SKIP Discogs: BOWERSHELF_DISCOGS_TOKEN is not 
     fail "11 the live check did not run: $live"
 pass "11 outgoing calls can be verified and the live check ships"
 
+worker="$(curl --silent --fail --max-time 10 --dump-header "/tmp/$name.head" "$base/sw.js")" || fail "12 no /sw.js"
+grep -qi '^cache-control: no-cache' "/tmp/$name.head" || fail "12 /sw.js may be cached"
+grep -qi '^content-type: text/javascript' "/tmp/$name.head" || fail "12 /sw.js is not JavaScript"
+rm -f "/tmp/$name.head"
+case "$worker" in *__VERSION__*|*__FILES__*) fail "12 /sw.js was not filled in" ;; esac
+case "$worker" in *"$script"*) ;; *) fail "12 /sw.js does not list $script" ;; esac
+pass "12 the service worker lists the built app"
+
 docker stop "$name" >/dev/null
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 [ "$exit_code" = 0 ] || [ "$exit_code" = 143 ] || fail "7 stop ended with $exit_code"

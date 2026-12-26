@@ -31,6 +31,11 @@ export async function saveAccount(account: Account): Promise<void> {
   await heldAccount();
 }
 
+/** Ask the browser not to clear what is kept. It may say no. */
+export function askToKeep(): void {
+  if (typeof navigator !== "undefined") void navigator.storage?.persist?.().catch(() => {});
+}
+
 /** Delete the copy and its pictures, on signing out. The queue stays. */
 export async function forget(): Promise<void> {
   const db = await database();
