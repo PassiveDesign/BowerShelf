@@ -8,9 +8,8 @@ import { moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { RawDetails, unknownModule } from "../categories/unknown";
 import { PRIORITIES } from "../forms/labels";
-import { newId } from "../forms/drafts";
 import { formatMoney } from "../forms/money";
-import { add, SAVED_HERE } from "../local/add";
+import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
@@ -30,7 +29,7 @@ import { useSession } from "../session";
 
 type Open =
   | { what: "edit" }
-  | { what: "add-copy"; id: string } // the new copy's, made once
+  | { what: "add-copy" }
   | { what: "edit-copy"; copy: Copy }
   | { what: "delete-copy"; copy: Copy }
   | { what: "delete" }
@@ -221,7 +220,6 @@ function Sources({
 
 function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const { user, categories } = useSession();
-  const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
   const undo = useUndo(reload);
   // Reloading a title that was just deleted would only fail.
@@ -261,7 +259,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
               Edit title
             </ServerButton>
             {known ? (
-              <button type="button" onClick={() => setOpen({ what: "add-copy", id: newId() })}>
+              <button type="button" onClick={() => setOpen({ what: "add-copy" })}>
                 Add a copy
               </button>
             ) : null}
@@ -319,24 +317,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
         <TitleSheet title={title} module={module} onDone={done} onClose={close} />
       ) : null}
       {open?.what === "add-copy" ? (
-        <CopySheet
-          heading="Add a copy"
-          module={module}
-          stacks={title.copies}
-          create={async (values) => {
-            const data = {
-              title_id: title.id,
-              ...values,
-              // What the phone knew of, to tell what someone else added meanwhile.
-              seen: title.copies.map((copy) => copy.id).slice(0, 1000),
-            };
-            const label = title.name;
-            const how = await add({ type: "copy", id: open.id, data, user_id: user.id, label });
-            if (how === "waiting") toast({ text: SAVED_HERE });
-          }}
-          onDone={done}
-          onClose={close}
-        />
+        <AddCopy title={title} module={module} onDone={done} onClose={close} />
       ) : null}
       {open?.what === "edit-copy" ? (
         <CopySheet

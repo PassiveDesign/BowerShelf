@@ -7,6 +7,7 @@ export function More() {
       <h1>More</h1>
       <ul className="list">
         {[
+          ["/scan", "Scan", "Do we own this?"],
           ["/import", "Import", "Bring in a collection from a file"],
           ["/locations", "Locations", "Where things are kept"],
           ["/bin", "Bin", "Deleted in the last 30 days"],

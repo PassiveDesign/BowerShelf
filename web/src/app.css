@@ -117,6 +117,7 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 
 .fact-pair { display: contents; }
 
+.camera { width: 100%; max-height: 50dvh; background: var(--hi); border-radius: var(--r); }
 .banner { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0; padding: 6px var(--pad); border-bottom: 1px solid var(--line); background: var(--pane); font-size: var(--fs-s); }
 
 form.block { gap: 14px; }

@@ -65,6 +65,11 @@ export function Home() {
         />
         <button type="submit">Search</button>
       </form>
+      <div>
+        <Link className="button-link" to="/scan">
+          Scan a barcode
+        </Link>
+      </div>
       <ErrorNote message={error?.message} />
       <Synced />
       {data && data.recent.length === 0 && data.wanted === 0 ? (
