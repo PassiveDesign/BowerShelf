@@ -11,7 +11,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Literal
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageMath, ImageOps, UnidentifiedImageError
 
 from bowershelf.errors import api_error
 
@@ -37,12 +37,27 @@ def _jpeg(image: Image.Image, quality: int) -> bytes:
     return out.getvalue()
 
 
+def _eight_bit(wide: Image.Image) -> Image.Image:
+    """16-bit greyscale in 8 bits. Converting it as it is clips nearly every pixel to white."""
+    whole = wide.convert("I")
+    grey = whole.point(lambda value: value * (1 / 256)).convert("L")
+    # The one grey that is see-through is a 16-bit value too.
+    see_through = wide.info.get("transparency")
+    grey.info.pop("transparency", None)  # converting may carry over or change the 16-bit value
+    if see_through is not None:
+        alpha = ImageMath.lambda_eval(lambda a: (a["whole"] != see_through) * 255, whole=whole)
+        grey.putalpha(alpha.convert("L"))
+    return grey
+
+
 def _convert(data: bytes) -> Processed:
     # Not image.format: many phone JPEGs carry a second picture and report MPO.
     with Image.open(BytesIO(data), formats=("JPEG", "PNG")) as opened:
         if opened.width * opened.height > MAX_PIXELS:
             raise Image.DecompressionBombError("too many pixels")
         image: Image.Image = opened
+        if image.mode.startswith("I;16"):
+            image = _eight_bit(image)
         # Palette images resize badly.
         if image.mode in ("1", "P", "PA", "LA"):
             image = image.convert("RGBA")

@@ -13,6 +13,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
 from bowershelf.config import PHOTO_MAX_BYTES, Settings
+from bowershelf.photos import process
 from bowershelf.writer import Writer
 from tests.conftest import Account
 from tests.records import add, copy, record_body
@@ -43,8 +44,31 @@ def files(settings: Settings) -> list[Path]:
     return [path for path in (settings.config_dir / "photos").rglob("*") if path.is_file()]
 
 
-def near(pixel: Any, colour: tuple[int, int, int]) -> bool:
-    return all(abs(int(a) - b) < 40 for a, b in zip(pixel, colour, strict=True))
+def near(pixel: Any, colour: tuple[int, int, int], within: int = 40) -> bool:
+    return all(abs(int(a) - b) < within for a, b in zip(pixel, colour, strict=True))
+
+
+@pytest.mark.parametrize("size", [(100, 100), (3000, 100)])
+def test_sixteen_bit_grey_keeps_its_shade(size: tuple[int, int]) -> None:
+    made = process(picture(size, "PNG", "I;16", 30000))
+    for data in (made.large, made.small):
+        assert near(Image.open(BytesIO(data)).getpixel((20, 5)), (117, 117, 117), within=3)
+
+
+def test_sixteen_bit_grey_keeps_its_see_through_shade_and_turn() -> None:
+    image = Image.new("I;16", (60, 40), 30000)
+    # An image, not a number: pasting a number into this mode writes a different value.
+    image.paste(Image.new("I;16", (30, 40), 10000), (0, 0))
+    assert (image.getpixel((5, 5)), image.getpixel((45, 5))) == (10000, 30000)
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = BytesIO()
+    image.save(out, "PNG", transparency=10000, exif=exif.tobytes())
+    made = process(out.getvalue())
+    large = Image.open(BytesIO(made.large))
+    assert (made.width, made.height) == (40, 60)
+    assert near(large.getpixel((20, 10)), (255, 255, 255), within=3)
+    assert near(large.getpixel((20, 50)), (117, 117, 117), within=3)
 
 
 @pytest.fixture
