@@ -14,6 +14,7 @@ from bowershelf.db import Database
 from bowershelf.migrate import migrate
 from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.passwords import Passwords
+from bowershelf.security.ratelimit import SlidingWindowLimiter
 from bowershelf.security.setup_code import SetupCode
 
 WEB_INDEX = Path(__file__).parents[2] / "web" / "index.html"
@@ -41,6 +42,7 @@ def create_app(
     app.state.database = database
     app.state.clock = clock or SystemClock()
     app.state.passwords = Passwords(hasher)
+    app.state.limiter = SlidingWindowLimiter(app.state.clock)
     app.state.setup_code = SetupCode(database)
     app.include_router(health.router)
     app.include_router(accounts.router)

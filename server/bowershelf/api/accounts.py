@@ -13,6 +13,7 @@ from bowershelf.errors import api_error
 from bowershelf.ids import canonical_id
 from bowershelf.recorder import record
 from bowershelf.security.passwords import MAX_LENGTH, MIN_LENGTH, Passwords, PasswordsDep
+from bowershelf.security.ratelimit import Key, LimiterDep, SlidingWindowLimiter
 from bowershelf.security.sessions import (
     CurrentUser,
     clear_cookie,
@@ -24,6 +25,11 @@ from bowershelf.security.sessions import (
 from bowershelf.security.setup_code import SetupCodeDep
 
 router = APIRouter(prefix="/api/v1")
+
+# Attempts allowed in one window.
+USERNAME_LIMIT = 10
+ADDRESS_LIMIT = 30
+SETUP_LIMIT = 10
 
 Username = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,32}$")]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
@@ -101,6 +107,18 @@ def _has_users(connection: sqlite3.Connection) -> bool:
     return connection.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
 
 
+def _count_attempt(limiter: SlidingWindowLimiter, limits: list[tuple[Key, int]]) -> None:
+    """Count before any hashing, so parallel guesses cannot slip through."""
+    wait = limiter.attempt(limits)
+    if wait is not None:
+        raise api_error(
+            429,
+            "too_many_attempts",
+            "Too many attempts. Try again later",
+            headers={"Retry-After": str(wait)},
+        )
+
+
 @router.get("/setup")
 def setup_state(database: DatabaseDep) -> dict[str, bool]:
     with database.read() as connection:
@@ -116,11 +134,13 @@ def setup(
     clock: ClockDep,
     passwords: PasswordsDep,
     setup_code: SetupCodeDep,
+    limiter: LimiterDep,
 ) -> dict[str, Any]:
     done = api_error(409, "setup_done", "The first account already exists")
     with database.read() as connection:
         if _has_users(connection):
             raise done
+    _count_attempt(limiter, [(("setup", ""), SETUP_LIMIT)])
     if not setup_code.matches(body.code):
         raise api_error(403, "bad_setup_code", "The setup code is not right")
     password_hash = passwords.hash(body.password)
@@ -152,8 +172,14 @@ def sign_in(
     database: DatabaseDep,
     clock: ClockDep,
     passwords: PasswordsDep,
+    limiter: LimiterDep,
 ) -> dict[str, Any]:
+    name: Key = ("username", body.username.casefold())
+    address: Key = ("address", request.client.host if request.client else "unknown")
+    _count_attempt(limiter, [(name, USERNAME_LIMIT), (address, ADDRESS_LIMIT)])
     row = _verify(database, passwords, body)
+    limiter.clear(name)
+    limiter.refund(address)
     stored = row["password_hash"]
     new_hash = passwords.hash(body.password) if passwords.needs_rehash(stored) else None
     with database.write() as connection:
