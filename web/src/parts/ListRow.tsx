@@ -22,6 +22,7 @@ export function ListRow({
   const { summary } = item;
   const second = module ? module.summary(item) : [label, item.year].filter(Boolean).join(" · ");
   const third = [
+    item.waiting ? "Waiting to upload" : "",
     summary.owners.map((id) => personName(users, id)).join(", "),
     summary.quantity > 1 ? `×${summary.quantity}` : "",
     summary.wanted_by.length

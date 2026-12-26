@@ -1,5 +1,5 @@
 // Ask a vendor, look at what it offers and choose. Nothing is filled in by itself.
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, ApiError, messageOf } from "../api/client";
 import type { Candidate, FetchReply, SearchReply } from "../api/types";
@@ -9,6 +9,7 @@ import { titleValues, type TitleDraft } from "../forms/drafts";
 import { Field } from "../forms/Field";
 import { Differences } from "./Differences";
 import { ErrorNote } from "./ErrorNote";
+import { NeedsConnection, ServerButton } from "./ServerButton";
 
 const NOT_FOUND = "Not found. Try another search or add it by hand";
 
@@ -71,11 +72,13 @@ export function Lookup({
   lookup,
   draft,
   onFill,
+  chosen,
 }: {
   module: CategoryModule;
   lookup: LookupModule;
   draft: TitleDraft;
   onFill: (draft: TitleDraft) => void;
+  chosen?: string; // a candidate already picked elsewhere
 }) {
   const [by, setBy] = useState(lookup.inputs[0]!.by);
   const [text, setText] = useState("");
@@ -110,9 +113,13 @@ export function Lookup({
     });
   }
 
-  function use(candidate: Candidate) {
+  useEffect(() => {
+    if (chosen) use(chosen);
+  }, [chosen]);
+
+  function use(ref: string) {
     void run(async () => {
-      const body = { ...asked, ref: candidate.ref };
+      const body = { ...asked, ref };
       const fetched = await api.post<FetchReply>("/lookups/fetch", body);
       const found = differences(module, titleValues(module, latest.current), fetched.draft);
       // Anything typed that would change is shown first.
@@ -156,14 +163,20 @@ export function Lookup({
           )}
         </Field>
         <div>
-          <button type="submit" disabled={busy}>
+          <ServerButton type="submit" disabled={busy}>
             Search
-          </button>
+          </ServerButton>
         </div>
       </form>
+      <NeedsConnection />
       <ErrorNote message={problem} />
       {reply ? (
-        <Candidates reply={reply} credit={lookup.credit} busy={busy} onUse={use} />
+        <Candidates
+          reply={reply}
+          credit={lookup.credit}
+          busy={busy}
+          onUse={(candidate) => use(candidate.ref)}
+        />
       ) : null}
       {offered ? (
         <Differences

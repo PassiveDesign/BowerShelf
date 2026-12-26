@@ -7,6 +7,7 @@ import { formatMoney } from "../forms/money";
 import { Field } from "../forms/Field";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { personName } from "../people";
 import { Link } from "../router";
 import { useSession } from "../session";
@@ -372,11 +373,12 @@ export function Import({ query }: { query: URLSearchParams }) {
           </Field>
         </div>
         <div>
-          <button type="submit" disabled={busy}>
+          <ServerButton type="submit" disabled={busy}>
             Preview
-          </button>
+          </ServerButton>
         </div>
       </form>
+      <NeedsConnection />
       <ErrorNote message={problem} />
       {busy ? <p role="status">Working. A large file can take a little while.</p> : null}
       {seen ? (
@@ -389,14 +391,13 @@ export function Import({ query }: { query: URLSearchParams }) {
             users={users}
           />
           <div>
-            <button
-              type="button"
+            <ServerButton
               className="primary"
               disabled={busy || count === 0}
               onClick={bringIn}
             >
               Import {count} {count === 1 ? "row" : "rows"}
-            </button>
+            </ServerButton>
           </div>
         </>
       ) : null}

@@ -9,6 +9,7 @@ import { Dialog } from "../parts/Dialog";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Pager } from "../parts/Pager";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useToast } from "../parts/Toast";
 import { personName } from "../people";
 import { Link } from "../router";
@@ -77,8 +78,7 @@ export function LocationPage({ id }: { id: string }) {
           >
             {picked.length === items.length ? "Select none" : "Select all"}
           </button>
-          <button
-            type="button"
+          <ServerButton
             className="primary"
             disabled={picked.length === 0}
             onClick={() => {
@@ -87,10 +87,11 @@ export function LocationPage({ id }: { id: string }) {
             }}
           >
             Move to…
-          </button>
+          </ServerButton>
           <span className="muted">{picked.length} selected</span>
         </div>
       ) : null}
+      <NeedsConnection />
       <ul className="list">
         {items.map((item) => (
           <li key={item.id} className="check-row">
@@ -143,9 +144,9 @@ export function LocationPage({ id }: { id: string }) {
             <button type="button" onClick={() => setMoving(false)}>
               Cancel
             </button>
-            <button type="button" className="primary" onClick={() => void move()}>
+            <ServerButton className="primary" onClick={() => void move()}>
               Move
-            </button>
+            </ServerButton>
           </div>
         </Dialog>
       ) : null}

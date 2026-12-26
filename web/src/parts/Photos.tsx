@@ -3,10 +3,12 @@ import { useId, useState } from "react";
 
 import { api, messageOf } from "../api/client";
 import type { Photo, Title } from "../api/types";
+import { useLink } from "../local/link";
 import { useSession } from "../session";
 import { Confirm } from "./Confirm";
 import { Dialog } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
+import { NEEDS, NeedsConnection, ServerButton } from "./ServerButton";
 import { useUndo } from "./useUndo";
 
 interface Failure {
@@ -31,6 +33,7 @@ export function Photos({
   const [deleting, setDeleting] = useState<Photo | null>(null);
   const [problem, setProblem] = useState("");
   const input = useId();
+  const offline = useLink().state !== "online";
   const photos = title.photos.filter((photo) => photo.copy_id === copyId);
 
   async function send(files: File[]) {
@@ -83,7 +86,8 @@ export function Photos({
         type="file"
         accept="image/jpeg,image/png"
         multiple
-        disabled={sending !== null}
+        disabled={offline || sending !== null || title.copies.some((c) => c.id === copyId && c.waiting)}
+        title={offline ? NEEDS : undefined}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
@@ -114,19 +118,17 @@ export function Photos({
             alt={`Photo of ${title.name}`}
           />
           <ErrorNote message={problem} />
+          <NeedsConnection />
           <div className="dialog-actions">
-            <button
-              type="button"
+            <ServerButton
               onClick={() => {
                 setDeleting(viewing);
                 setViewing(null);
               }}
             >
               Delete
-            </button>
-            <button type="button" onClick={() => void useAsCover(viewing)}>
-              Use as cover
-            </button>
+            </ServerButton>
+            <ServerButton onClick={() => void useAsCover(viewing)}>Use as cover</ServerButton>
             <button type="button" className="primary" onClick={() => setViewing(null)}>
               Close
             </button>

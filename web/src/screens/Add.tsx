@@ -1,8 +1,7 @@
 // Add something by hand: the title, then either a copy or a wishlist entry.
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-import { api, ApiError } from "../api/client";
-import type { Title } from "../api/types";
+import type { Copy, Entry, TitleRecord } from "../api/types";
 import { modules, moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { CopyFields, copyFieldNames } from "../forms/CopyFields";
@@ -21,21 +20,57 @@ import {
 import { TitleForm, titleFieldNames } from "../forms/TitleForm";
 import { useSave } from "../forms/useSave";
 import { WishFields, WISH_FIELDS } from "../forms/WishFields";
+import { add, offlineErrors, SAVED_HERE } from "../local/add";
+import { database } from "../local/copy";
+import type { Queued } from "../local/db";
+import { useLink } from "../local/link";
+import { queued } from "../local/queue";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Lookup } from "../parts/Lookup";
 import { useToast } from "../parts/Toast";
 import { Link, navigate } from "../router";
 import { useSession } from "../session";
 
-function NewTitle({ module }: { module: CategoryModule }) {
+/** What the form starts with: from a scan, a chosen candidate or a refused addition. */
+export interface Start {
+  barcode?: string;
+  owner?: string;
+  note?: string;
+  scan?: string; // the saved barcode this completes
+  lookup?: string;
+  ref?: string;
+  entry?: Queued; // being corrected
+}
+
+type Data = Record<string, unknown>;
+
+function NewTitle({ module, start }: { module: CategoryModule; start: Start }) {
   const { user, settings } = useSession();
   const toast = useToast();
-  // One id for this form, so a double tap adds one thing.
-  const [id] = useState(newId);
-  const [title, setTitle] = useState(() => titleDraft(module));
-  const [own, setOwn] = useState(true);
-  const [copy, setCopy] = useState(() => copyDraft(module, user.id, settings.currency));
-  const [wish, setWish] = useState(() => wishDraft(settings.currency));
+  const online = useLink().state === "online";
+  const before = start.entry?.data;
+  const beforeCopy = (before?.copies as Data[] | undefined)?.[0];
+  const beforeWish = before?.wishlist as Data | undefined;
+  // One id for each thing this form makes, so a double tap adds one of each.
+  const [ids] = useState(() => ({
+    title: start.entry?.id ?? newId(),
+    copy: (beforeCopy?.id as string | undefined) ?? newId(),
+    wish: (beforeWish?.id as string | undefined) ?? newId(),
+  }));
+  const [title, setTitle] = useState(() =>
+    before
+      ? titleDraft(module, before as unknown as TitleRecord)
+      : { ...titleDraft(module), barcodes: start.barcode ?? "" },
+  );
+  const [own, setOwn] = useState(!beforeWish);
+  const [copy, setCopy] = useState(() => {
+    const held = beforeCopy as unknown as Copy | undefined;
+    const draft = copyDraft(module, start.owner ?? user.id, settings.currency, held);
+    return start.note && !held ? { ...draft, notes: start.note } : draft;
+  });
+  const [wish, setWish] = useState(() =>
+    wishDraft(settings.currency, beforeWish as unknown as Entry | undefined),
+  );
   const form = useSave([
     ...titleFieldNames(module),
     ...(own ? copyFieldNames(module) : WISH_FIELDS),
@@ -48,23 +83,28 @@ function NewTitle({ module }: { module: CategoryModule }) {
     if (own && !copyNow) return form.setErrors([BAD_MONEY]);
     if (!own && !wishNow) return form.setErrors([BAD_TARGET]);
     const values = titleValues(module, title);
-    const body = {
-      id,
-      category: module.key,
+    const sent = {
       ...values,
       details: filled(values.details),
-      copies: copyNow ? [{ ...copyNow, details: filled(copyNow.details) }] : [],
-      ...(wishNow ? { wishlist: wishNow } : {}),
+    };
+    const newCopy = copyNow && { ...copyNow, details: filled(copyNow.details) };
+    if (!online) {
+      const errors = offlineErrors(module, sent, newCopy, wishNow);
+      if (errors.length) return form.setErrors(errors);
+    }
+    const scan = start.scan ?? before?.scan_id;
+    const data = {
+      category: module.key,
+      ...sent,
+      copies: newCopy ? [{ id: ids.copy, ...newCopy }] : [],
+      ...(wishNow ? { wishlist: { id: ids.wish, ...wishNow } } : {}),
+      ...(scan ? { scan_id: scan } : {}),
     };
     await form.save(1, async () => {
-      try {
-        await api.post<Title>("/titles", body);
-      } catch (error) {
-        // The first try arrived after all.
-        if (!(error instanceof ApiError && error.code === "id_exists")) throw error;
-      }
-      toast({ text: `Added ${values.name}` });
-      navigate(`/title/${id}`);
+      const entry = { type: "title" as const, id: ids.title, data, label: values.name };
+      const how = await add({ ...entry, user_id: user.id });
+      toast({ text: how === "added" ? `Added ${values.name}` : SAVED_HERE });
+      navigate(`/title/${ids.title}`);
     });
   }
 
@@ -77,6 +117,7 @@ function NewTitle({ module }: { module: CategoryModule }) {
           lookup={lookup}
           draft={title}
           onFill={setTitle}
+          chosen={start.lookup === lookup.key ? start.ref : undefined}
         />
       ))}
       <form className="block" onSubmit={submit} noValidate>
@@ -105,14 +146,43 @@ function NewTitle({ module }: { module: CategoryModule }) {
   );
 }
 
-export function Add() {
+function startFrom(query: URLSearchParams, entry: Queued | undefined): Start {
+  const given = (name: string) => query.get(name) ?? undefined;
+  return {
+    barcode: given("barcode"),
+    owner: given("owner"),
+    note: given("note"),
+    scan: given("scan"),
+    lookup: given("lookup"),
+    ref: given("ref"),
+    entry,
+  };
+}
+
+export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams }) {
   const { categories } = useSession();
   const offered = categories.filter((category) => moduleFor(category.key));
-  const [chosen, setChosen] = useState(offered[0]?.key ?? modules[0]!.key);
+  const [chosen, setChosen] = useState(
+    query.get("category") ?? offered[0]?.key ?? modules[0]!.key,
+  );
   const module = moduleFor(chosen);
+  // A refused addition being corrected is read before the form is made.
+  const waiting = query.get("waiting");
+  const [entry, setEntry] = useState<Queued | null | undefined>(waiting ? null : undefined);
+  useEffect(() => {
+    if (!waiting) return;
+    void (async () => {
+      const db = await database();
+      setEntry(db ? (await queued(db)).find((held) => held.id === waiting) : undefined);
+    })();
+  }, [waiting]);
+
   return (
     <div className="page">
       <h1>Add</h1>
+      <p>
+        <Link to="/scan">Scan a barcode instead</Link>
+      </p>
       <div className="field">
         <label htmlFor="category">Category</label>
         <select id="category" value={chosen} onChange={(event) => setChosen(event.target.value)}>
@@ -128,7 +198,9 @@ export function Add() {
           <Link to={`/import?category=${chosen}`}>Import a file instead</Link>
         </p>
       ) : null}
-      {module ? <NewTitle key={chosen} module={module} /> : null}
+      {module && entry !== null ? (
+        <NewTitle key={chosen} module={module} start={startFrom(query, entry)} />
+      ) : null}
     </div>
   );
 }

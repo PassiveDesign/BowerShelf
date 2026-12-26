@@ -8,6 +8,7 @@ import { errorFor } from "../forms/errors";
 import { useSave } from "../forms/useSave";
 import { Confirm } from "../parts/Confirm";
 import { ErrorNote } from "../parts/ErrorNote";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { Sheet } from "../parts/Sheet";
 import { StaleDialog } from "../parts/StaleDialog";
 import { useUndo } from "../parts/useUndo";
@@ -92,8 +93,9 @@ export function Locations() {
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <button type="submit">Add location</button>
+        <ServerButton type="submit">Add location</ServerButton>
       </form>
+      <NeedsConnection />
       <ErrorNote message={problem || counts.error?.message} />
       <ul className="list">
         {locations.map((location) => (
@@ -105,21 +107,19 @@ export function Locations() {
               <small>{held(location.id)}</small>
             </span>
             <span className="actions">
-              <button
-                type="button"
+              <ServerButton
                 aria-label={`Rename ${location.name}`}
                 onClick={() => setRenaming(location)}
               >
                 Rename
-              </button>
-              <button
-                type="button"
+              </ServerButton>
+              <ServerButton
                 className="danger-quiet"
                 aria-label={`Delete ${location.name}`}
                 onClick={() => setDeleting(location)}
               >
                 Delete
-              </button>
+              </ServerButton>
             </span>
           </li>
         ))}

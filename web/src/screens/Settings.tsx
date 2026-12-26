@@ -1,11 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { api, ApiError, messageOf, type FieldError } from "../api/client";
 import { useLoad } from "../api/load";
 import type { Service } from "../api/types";
 import { errorFor, unplaced } from "../forms/errors";
 import { Field } from "../forms/Field";
+import { current, database } from "../local/copy";
+import { useSync } from "../local/sync";
+import { queued } from "../local/queue";
+import { Confirm } from "../parts/Confirm";
 import { ErrorNote } from "../parts/ErrorNote";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
+import { when } from "../parts/SyncBanner";
 import { useToast } from "../parts/Toast";
 import { useSession } from "../session";
 import { getChoice, setChoice, type Choice } from "../theme";
@@ -61,7 +67,7 @@ function AddPerson() {
       </div>
       <ErrorNote message={problem} />
       <div>
-        <button type="submit">Add person</button>
+        <ServerButton type="submit">Add person</ServerButton>
       </div>
     </form>
   );
@@ -112,17 +118,43 @@ function Lookups() {
               </small>
               {service.notice ? <small>{service.notice}</small> : null}
             </span>
-            <button
-              type="button"
+            <ServerButton
               aria-label={`Check ${service.label}`}
               disabled={checking !== ""}
               onClick={() => void check(service.key)}
             >
               Check
-            </button>
+            </ServerButton>
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** The copy on this phone. */
+function ThisPhone() {
+  const { syncedAt, busy, picturesFull } = useSync();
+  const [titles, setTitles] = useState<number | null>(null);
+  const [kept, setKept] = useState<boolean | null>(null);
+  useEffect(() => {
+    void current().then((copy) => setTitles(copy?.titles.size ?? null));
+    void navigator.storage?.persisted?.().then(setKept, () => setKept(null));
+  }, [busy]);
+  return (
+    <section className="block">
+      <h2>This phone</h2>
+      <dl className="facts-list">
+        <dt>Last synced</dt>
+        <dd>{syncedAt ? when(syncedAt) : "Not yet"}</dd>
+        <dt>Titles held</dt>
+        <dd>{titles ?? "None"}</dd>
+        <dt>Kept by the browser</dt>
+        <dd>
+          {kept ? "Promised" : "Not promised: it may clear them when short of room"}
+        </dd>
+      </dl>
+      {picturesFull ? <p>There was no room for every cover picture.</p> : null}
     </section>
   );
 }
@@ -131,6 +163,15 @@ export function Settings() {
   const { user, users, settings, signOut } = useSession();
   const [theme, setTheme] = useState<Choice>(getChoice);
   const [problem, setProblem] = useState("");
+  const [leaving, setLeaving] = useState(0); // additions that would stay behind
+  const leave = () => signOut().catch((error: unknown) => setProblem(messageOf(error)));
+
+  async function ask() {
+    const db = await database();
+    const left = db ? (await queued(db)).filter((entry) => entry.state !== "sent").length : 0;
+    if (left) setLeaving(left);
+    else await leave();
+  }
 
   return (
     <div className="page">
@@ -167,7 +208,9 @@ export function Settings() {
         </ul>
         {user.is_admin ? <AddPerson /> : null}
       </section>
+      <NeedsConnection />
       <Lookups />
+      <ThisPhone />
       <section className="block">
         <h2>About</h2>
         <dl className="facts-list">
@@ -184,15 +227,18 @@ export function Settings() {
       </section>
       <ErrorNote message={problem} />
       <div>
-        <button
-          type="button"
-          onClick={() => {
-            signOut().catch((error: unknown) => setProblem(messageOf(error)));
-          }}
-        >
-          Sign out
-        </button>
+        <ServerButton onClick={() => void ask()}>Sign out</ServerButton>
       </div>
+      <NeedsConnection />
+      {leaving ? (
+        <Confirm
+          title="Sign out?"
+          message={`${leaving} ${leaving === 1 ? "addition has" : "additions have"} not been uploaded. ${leaving === 1 ? "It stays" : "They stay"} on this phone until ${user.display_name} signs in here again.`}
+          action="Sign out"
+          onClose={() => setLeaving(0)}
+          onConfirm={signOut}
+        />
+      ) : null}
     </div>
   );
 }

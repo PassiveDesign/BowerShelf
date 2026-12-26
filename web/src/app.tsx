@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Empty } from "./parts/Empty";
+import { SyncBanner } from "./parts/SyncBanner";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
 import { Add } from "./screens/Add";
@@ -15,6 +16,7 @@ import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
 import { SignIn } from "./screens/SignIn";
 import { TitlePage } from "./screens/TitlePage";
+import { Waiting } from "./screens/Waiting";
 import { Wishlists } from "./screens/Wishlists";
 import { SessionGate, type Gate } from "./session";
 
@@ -35,7 +37,15 @@ function Links({ path }: { path: string }) {
 }
 
 /** The four rows of the page: top bar, banners, the view and the bottom tabs. */
-export function Frame({ path, children }: { path?: string; children: ReactNode }) {
+export function Frame({
+  path,
+  banners,
+  children,
+}: {
+  path?: string;
+  banners?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <>
       <header className="top">
@@ -48,7 +58,7 @@ export function Frame({ path, children }: { path?: string; children: ReactNode }
           </nav>
         )}
       </header>
-      <div className="banners" />
+      <div className="banners">{banners}</div>
       <main>{children}</main>
       {path === undefined ? null : (
         <nav className="bottom-tabs" aria-label="Pages">
@@ -62,7 +72,7 @@ export function Frame({ path, children }: { path?: string; children: ReactNode }
 function screen(route: Route): ReactNode {
   if (match("/", route.path)) return <Home />;
   if (match("/collection", route.path)) return <Collection query={route.query} />;
-  if (match("/add", route.path)) return <Add />;
+  if (match("/add", route.path)) return <Add key={route.query.toString()} query={route.query} />;
   if (match("/import", route.path)) return <Import query={route.query} />;
   const title = match("/title/:id", route.path);
   if (title) return <TitlePage key={title.id} id={title.id!} />;
@@ -70,6 +80,7 @@ function screen(route: Route): ReactNode {
   if (match("/locations", route.path)) return <Locations />;
   const location = match("/locations/:id", route.path);
   if (location) return <LocationPage key={location.id} id={location.id!} />;
+  if (match("/waiting", route.path)) return <Waiting />;
   if (match("/bin", route.path)) return <Bin />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
@@ -101,7 +112,11 @@ function SignedOut({ gate }: { gate: Gate }) {
 
 function Pages() {
   const route = useRoute();
-  return <Frame path={route.path}>{screen(route)}</Frame>;
+  return (
+    <Frame path={route.path} banners={<SyncBanner />}>
+      {screen(route)}
+    </Frame>
+  );
 }
 
 export function App() {

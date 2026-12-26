@@ -36,5 +36,6 @@ export const link = {
 };
 
 export function useLink(): Link {
-  return useSyncExternalStore(link.subscribe, link.get, () => FIRST);
+  // The same for rendering to a string, which the unit tests do.
+  return useSyncExternalStore(link.subscribe, link.get, link.get);
 }

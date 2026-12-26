@@ -11,6 +11,7 @@ import { useSave } from "../forms/useSave";
 import { useSession } from "../session";
 import { Differences } from "./Differences";
 import { ErrorNote } from "./ErrorNote";
+import { ServerButton } from "./ServerButton";
 import { StaleDialog } from "./StaleDialog";
 import { useToast } from "./Toast";
 
@@ -67,9 +68,9 @@ export function Refresh({
 
   return (
     <>
-      <button type="button" disabled={busy} onClick={() => void refresh()}>
+      <ServerButton disabled={busy || title.waiting} onClick={() => void refresh()}>
         Refresh from {lookup.label}
-      </button>
+      </ServerButton>
       <ErrorNote message={problem} />
       {offered ? (
         <Differences

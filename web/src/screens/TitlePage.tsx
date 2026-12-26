@@ -8,7 +8,9 @@ import { moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { RawDetails, unknownModule } from "../categories/unknown";
 import { PRIORITIES } from "../forms/labels";
+import { newId } from "../forms/drafts";
 import { formatMoney } from "../forms/money";
+import { add, SAVED_HERE } from "../local/add";
 import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
@@ -16,6 +18,7 @@ import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Photos } from "../parts/Photos";
 import { Refresh } from "../parts/Refresh";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { TitleFacts } from "../parts/TitleFacts";
 import { TitleSheet } from "../parts/TitleSheet";
 import { useToast } from "../parts/Toast";
@@ -27,7 +30,7 @@ import { useSession } from "../session";
 
 type Open =
   | { what: "edit" }
-  | { what: "add-copy" }
+  | { what: "add-copy"; id: string } // the new copy's, made once
   | { what: "edit-copy"; copy: Copy }
   | { what: "delete-copy"; copy: Copy }
   | { what: "delete" }
@@ -88,23 +91,25 @@ function CopyBlock({
       <div className="page-head">
         <h3>{owner}</h3>
         <div className="actions">
-          <button
-            type="button"
+          <ServerButton
+            disabled={copy.waiting}
             aria-label={`Edit ${owner}’s copy`}
             onClick={() => onOpen({ what: "edit-copy", copy })}
           >
             Edit
-          </button>
-          <button
-            type="button"
+          </ServerButton>
+          <ServerButton
+            disabled={copy.waiting}
             className="danger-quiet"
             aria-label={`Delete ${owner}’s copy`}
             onClick={() => onOpen({ what: "delete-copy", copy })}
           >
             Delete
-          </button>
+          </ServerButton>
         </div>
       </div>
+      <NeedsConnection />
+      {copy.waiting ? <p className="muted">Waiting to upload</p> : null}
       <dl className="facts-list">
         {facts
           .filter(([, value]) => value)
@@ -129,6 +134,7 @@ function Wanted({ entry }: { entry: Entry }) {
     <li className="wish">
       <span className="row-text">
         <b>{personName(users, entry.user_id)}</b>
+        {entry.waiting ? <small>Waiting to upload</small> : null}
         <small>
           {PRIORITIES[String(entry.priority)]} priority
           {entry.target_price_cents === null
@@ -201,9 +207,9 @@ function Sources({
               onChanged={onChanged}
             />
             {title.cover?.type === "cover" ? null : (
-              <button type="button" onClick={() => void lookForCover()}>
+              <ServerButton disabled={title.waiting} onClick={() => void lookForCover()}>
                 Look for a cover
-              </button>
+              </ServerButton>
             )}
           </div>
         </div>
@@ -215,6 +221,7 @@ function Sources({
 
 function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const { user, categories } = useSession();
+  const toast = useToast();
   const [open, setOpen] = useState<Open>(null);
   const undo = useUndo(reload);
   // Reloading a title that was just deleted would only fail.
@@ -248,12 +255,13 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           {module.creators(title.details) ? (
             <p className="muted">{module.creators(title.details)}</p>
           ) : null}
+          {title.waiting ? <p className="muted">Waiting to upload</p> : null}
           <div className="actions">
-            <button type="button" onClick={() => setOpen({ what: "edit" })}>
+            <ServerButton disabled={title.waiting} onClick={() => setOpen({ what: "edit" })}>
               Edit title
-            </button>
+            </ServerButton>
             {known ? (
-              <button type="button" onClick={() => setOpen({ what: "add-copy" })}>
+              <button type="button" onClick={() => setOpen({ what: "add-copy", id: newId() })}>
                 Add a copy
               </button>
             ) : null}
@@ -262,14 +270,15 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
                 Add to my wishlist
               </button>
             )}
-            <button
-              type="button"
+            <ServerButton
+              disabled={title.waiting}
               className="danger-quiet"
               onClick={() => setOpen({ what: "delete" })}
             >
               Delete title
-            </button>
+            </ServerButton>
           </div>
+          <NeedsConnection />
           {known ? null : <p className="muted">Update BowerShelf to add more of these.</p>}
           <Sources title={title} module={module} onChanged={reload} />
         </div>
@@ -314,7 +323,17 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           heading="Add a copy"
           module={module}
           stacks={title.copies}
-          create={(values) => api.post("/copies", { title_id: title.id, ...values })}
+          create={async (values) => {
+            const data = {
+              title_id: title.id,
+              ...values,
+              // What the phone knew of, to tell what someone else added meanwhile.
+              seen: title.copies.map((copy) => copy.id).slice(0, 1000),
+            };
+            const label = title.name;
+            const how = await add({ type: "copy", id: open.id, data, user_id: user.id, label });
+            if (how === "waiting") toast({ text: SAVED_HERE });
+          }}
           onDone={done}
           onClose={close}
         />
@@ -329,7 +348,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
         />
       ) : null}
       {open?.what === "wish" ? (
-        <WishSheet titleId={title.id} onDone={done} onClose={close} />
+        <WishSheet titleId={title.id} name={title.name} onDone={done} onClose={close} />
       ) : null}
       {open?.what === "delete-copy" ? (
         <Confirm

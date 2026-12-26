@@ -3,13 +3,43 @@ import { useState, type FormEvent } from "react";
 import { useLoad } from "../api/load";
 import type { Home as HomeData } from "../api/types";
 import { moduleFor } from "../categories";
+import { useLink } from "../local/link";
+import { run, useSync } from "../local/sync";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { ListRow } from "../parts/ListRow";
+import { when } from "../parts/SyncBanner";
 import { Link, navigate } from "../router";
 import { useSession } from "../session";
 
 const number = new Intl.NumberFormat("en-AU");
+
+/** When the phone's copy was last brought up to date, and what is going on. */
+function Synced() {
+  const { state } = useLink();
+  const { busy, upToDate, error, syncedAt, waiting } = useSync();
+  const now = busy
+    ? "Syncing…"
+    : error
+      ? error
+      : state === "offline"
+        ? "Offline"
+        : state === "expired"
+          ? "Sign in to sync"
+          : upToDate
+            ? "Up to date"
+            : "";
+  return (
+    <div className="actions">
+      <span role="status">{now}</span>
+      {syncedAt ? <span className="muted">Last synced {when(syncedAt)}</span> : null}
+      <button type="button" disabled={busy} onClick={() => void run()}>
+        {error ? "Try again" : "Sync now"}
+      </button>
+      {waiting ? <Link to="/waiting">{number.format(waiting)} waiting to upload</Link> : null}
+    </div>
+  );
+}
 
 export function Home() {
   const { users, categories } = useSession();
@@ -36,6 +66,7 @@ export function Home() {
         <button type="submit">Search</button>
       </form>
       <ErrorNote message={error?.message} />
+      <Synced />
       {data && data.recent.length === 0 && data.wanted === 0 ? (
         <Empty title="Nothing on the shelves yet">
           <p>Add the first thing by hand. It can be something you own or something you want.</p>

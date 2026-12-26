@@ -7,6 +7,7 @@ import type { BinItem, Page } from "../api/types";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Pager } from "../parts/Pager";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useToast } from "../parts/Toast";
 import { useSession } from "../session";
 
@@ -51,6 +52,7 @@ export function Bin() {
       <h1>Bin</h1>
       <ErrorNote message={problem || error?.message} />
       {data && data.total === 0 ? <Empty title="The bin is empty" /> : null}
+      <NeedsConnection />
       <ul className="list">
         {data?.items.map((item) => (
           <li key={item.deletion_id} className="wish">
@@ -62,13 +64,9 @@ export function Bin() {
                 {daysLeft(item.expires_at, Date.now())}
               </small>
             </span>
-            <button
-              type="button"
-              aria-label={`Restore ${item.name}`}
-              onClick={() => void restore(item)}
-            >
+            <ServerButton aria-label={`Restore ${item.name}`} onClick={() => void restore(item)}>
               Restore
-            </button>
+            </ServerButton>
           </li>
         ))}
       </ul>

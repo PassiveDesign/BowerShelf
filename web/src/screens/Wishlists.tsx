@@ -11,6 +11,7 @@ import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
 import { Empty } from "../parts/Empty";
+import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { ErrorNote } from "../parts/ErrorNote";
 import { useToast } from "../parts/Toast";
 import { useUndo } from "../parts/useUndo";
@@ -64,6 +65,7 @@ function Item({
             ? ""
             : ` · up to ${formatMoney(item.target_price_cents, item.currency)}`}
           {item.title.copies.length ? " · Already owned" : ""}
+          {item.waiting ? " · Waiting to upload" : ""}
         </small>
         {item.notes ? <small>{item.notes}</small> : null}
         {!own && item.marked_by ? (
@@ -82,43 +84,41 @@ function Item({
         {own ? (
           <>
             {module ? (
-              <button
-                type="button"
+              <ServerButton
+                disabled={item.waiting}
                 className="primary"
                 aria-label={`Got it: ${name}`}
                 onClick={() => onOpen({ what: "got", item })}
               >
                 Got it
-              </button>
+              </ServerButton>
             ) : (
               <span className="muted">Update BowerShelf to add this.</span>
             )}
-            <button
-              type="button"
+            <ServerButton
+              disabled={item.waiting}
               aria-label={`Edit ${name}`}
               onClick={() => onOpen({ what: "edit", item })}
             >
               Edit
-            </button>
-            <button
-              type="button"
+            </ServerButton>
+            <ServerButton
+              disabled={item.waiting}
               className="danger-quiet"
               aria-label={`Delete ${name}`}
               onClick={() => onOpen({ what: "delete", item })}
             >
               Delete
-            </button>
+            </ServerButton>
           </>
         ) : null}
         {!own && !item.marked_by ? (
-          <button type="button" aria-label={`I’m on it: ${name}`} onClick={() => void mark(true)}>
+          <ServerButton aria-label={`I’m on it: ${name}`} onClick={() => void mark(true)}>
             I’m on it
-          </button>
+          </ServerButton>
         ) : null}
         {!own && item.marked_by === user.id ? (
-          <button type="button" onClick={() => void mark(false)}>
-            I’m not on it after all
-          </button>
+          <ServerButton onClick={() => void mark(false)}>I’m not on it after all</ServerButton>
         ) : null}
       </span>
     </li>
@@ -167,6 +167,7 @@ export function Wishlists({ query }: { query: URLSearchParams }) {
           </p>
         </Empty>
       ) : null}
+      <NeedsConnection />
       <ul className="list">
         {data?.items.map((item) => (
           <Item

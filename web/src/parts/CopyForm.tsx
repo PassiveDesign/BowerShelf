@@ -11,6 +11,7 @@ import { useSave } from "../forms/useSave";
 import { useSession } from "../session";
 import { Dialog } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
+import { ServerButton } from "./ServerButton";
 import { Sheet } from "./Sheet";
 import { StaleDialog } from "./StaleDialog";
 
@@ -118,13 +119,13 @@ export function CopySheet({
             <button type="button" onClick={() => void add(ask.values)}>
               Keep separate
             </button>
-            <button
-              type="button"
+            <ServerButton
+              disabled={ask.stack.waiting}
               className="primary"
               onClick={() => void join(ask.stack, ask.values.quantity)}
             >
               Add to that stack
-            </button>
+            </ServerButton>
           </div>
         </Dialog>
       ) : null}

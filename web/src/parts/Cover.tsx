@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { CoverRef } from "../api/types";
+import { useLink } from "../local/link";
 
 const FOLDERS = { photo: "photos", cover: "covers" } as const;
 
@@ -21,12 +22,19 @@ export function Cover({
   creators?: string;
   large?: boolean;
 }) {
-  const [failed, setFailed] = useState("");
+  const { version } = useLink();
+  // What did not load is tried again once the connection changes.
+  const [failed, setFailed] = useState<{ version: number; urls: string[] }>({ version, urls: [] });
+  const broken = failed.version === version ? failed.urls : [];
   const className = large ? "cover large" : "cover";
-  const stored = cover
-    ? `/api/v1/${FOLDERS[cover.type]}/${cover.id}?size=${large ? "large" : "small"}`
-    : null;
-  const src = stored ?? (live && live !== failed ? live : null);
+  const path = cover ? `/api/v1/${FOLDERS[cover.type]}/${cover.id}?size=` : null;
+  // Offline only the small picture is held, so it stands in for the large one.
+  const sources = path
+    ? [...(large ? [`${path}large`] : []), `${path}small`]
+    : live
+      ? [live]
+      : [];
+  const src = sources.find((url) => !broken.includes(url));
   if (src) {
     const whole = cover?.type !== "photo";
     return (
@@ -35,7 +43,7 @@ export function Cover({
         src={src}
         alt={`Cover of ${name}`}
         loading="lazy"
-        onError={stored ? undefined : () => setFailed(src)}
+        onError={() => setFailed({ version, urls: [...broken, src] })}
       />
     );
   }
