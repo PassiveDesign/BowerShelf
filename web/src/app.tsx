@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Empty } from "./parts/Empty";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
+import { Collection } from "./screens/Collection";
 import { Home } from "./screens/Home";
 import { More } from "./screens/More";
 import { Settings } from "./screens/Settings";
@@ -53,6 +54,7 @@ export function Frame({ path, children }: { path?: string; children: ReactNode }
 
 function screen(route: Route): ReactNode {
   if (match("/", route.path)) return <Home />;
+  if (match("/collection", route.path)) return <Collection query={route.query} />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
   return (
