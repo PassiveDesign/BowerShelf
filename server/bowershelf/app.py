@@ -8,7 +8,6 @@ from pathlib import Path
 
 import argon2
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
 
 from bowershelf import __version__, search
 from bowershelf import bin as deleted_things
@@ -22,11 +21,12 @@ from bowershelf.migrate import migrate
 from bowershelf.photos import PhotoStore
 from bowershelf.security.body import BodyGuard
 from bowershelf.security.csrf import CsrfMiddleware
+from bowershelf.security.headers import SecurityHeaders
 from bowershelf.security.passwords import Passwords
 from bowershelf.security.ratelimit import SlidingWindowLimiter
 from bowershelf.security.setup_code import SetupCode
 
-WEB_INDEX = Path(__file__).parents[2] / "web" / "index.html"
+WEB_DIR = Path(__file__).parents[2] / "web" / "dist"
 
 
 logger = logging.getLogger("bowershelf")
@@ -63,6 +63,7 @@ def create_app(
     registry: Registry | None = None,
     clock: Clock | None = None,
     hasher: argon2.PasswordHasher | None = None,
+    web_dir: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="BowerShelf",
@@ -75,6 +76,7 @@ def create_app(
     # The last one added is outermost: the cross-site check refuses first.
     app.add_middleware(BodyGuard)
     app.add_middleware(CsrfMiddleware)
+    app.add_middleware(SecurityHeaders)
     app.state.settings = settings
     app.state.registry = registry or load_registry(MODULES)
     settings.config_dir.mkdir(parents=True, exist_ok=True)
@@ -98,10 +100,9 @@ def create_app(
     app.include_router(photos.router)
     app.include_router(bin_api.router)
 
-    if WEB_INDEX.is_file():
-
-        @app.get("/", include_in_schema=False)
-        def index() -> FileResponse:
-            return FileResponse(WEB_INDEX)
+    # After the routers, so that the API wins. Unknown pages get the app itself.
+    built = web_dir or WEB_DIR
+    if (built / "index.html").is_file():
+        app.frontend("/", directory=built, fallback="index.html")
 
     return app

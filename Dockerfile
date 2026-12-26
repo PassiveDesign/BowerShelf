@@ -1,5 +1,14 @@
 # Alpine is used for its SQLite, which has the fix for the WAL-reset bug.
 ARG BASE=python:3.12.16-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+# Builds the web app. Only its static files are copied out.
+ARG NODE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+
+FROM ${NODE} AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web ./
+RUN npx vite build
 
 FROM ${BASE} AS builder
 WORKDIR /app
@@ -23,7 +32,7 @@ WORKDIR /app
 RUN apk add --no-cache su-exec=0.3-r0
 COPY --from=builder /opt/venv /opt/venv
 COPY server /app/server
-COPY web/index.html /app/web/index.html
+COPY --from=web /web/dist /app/web/dist
 COPY docker/entrypoint.sh /app/entrypoint.sh
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONPATH=/app/server \

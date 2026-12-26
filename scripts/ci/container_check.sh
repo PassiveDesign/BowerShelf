@@ -88,6 +88,32 @@ lines="$(docker logs "$name" 2>&1 | grep -c 'BowerShelf setup code' || true)"
 [ "$lines" = 1 ] || fail "6 setup code logged $lines times"
 pass "6 account survives a restart and the setup code was logged once"
 
+page="$(curl --silent --fail --max-time 10 -H 'Accept: text/html' "$base/")" || fail "9 no page at /"
+script="$(printf '%s' "$page" | grep -o '/assets/[^"]*\.js' | head -n 1)"
+[ -n "$script" ] || fail "9 the page names no script"
+headers="$(curl --silent --fail --max-time 10 --output /dev/null --dump-header - "$base$script")" ||
+    fail "9 the script $script is not served"
+case "$headers" in *immutable*) ;; *) fail "9 the script is not marked immutable" ;; esac
+docker exec -u 12345:23456 "$name" sh -c 'touch /config/photos/.check && rm /config/photos/.check' ||
+    fail "9 /config/photos cannot be written by the server's user"
+pass "9 the web app is served and photos can be stored"
+
+site=/opt/venv/lib/python3.12/site-packages
+libs="$(docker exec "$name" ls "$site/pillow.libs")" || fail "10 no pillow.libs in the image"
+[ -n "$libs" ] || fail "10 pillow.libs is empty"
+known='libXau|libXdmcp|libavif|libbrotlicommon|libbrotlidec|libbsd|libfreetype|libharfbuzz|libjpeg'
+known="$known|liblcms2|liblzma|libmd|libopenjp2|libpng16|libsharpyuv|libtiff|libwebp|libwebpdemux"
+known="$known|libwebpmux|libxcb|libzstd"
+extra="$(printf '%s\n' "$libs" | sed 's/-.*//' | grep -vxE "$known" || true)"
+[ -z "$extra" ] || fail "10 unreviewed library in Pillow: $extra"
+docker exec "$name" test -s "$site/pillow-13.0.0.dist-info/licenses/LICENSE" ||
+    fail "10 Pillow's licence file is missing"
+notices="$(curl --silent --fail --max-time 10 "$base/third-party.txt")" || fail "10 no third-party.txt"
+for text in 'Independent JPEG Group' 'FreeType Team' 'libbsd 0.12.2' 'libmd 1.1.0'; do
+    case "$notices" in *"$text"*) ;; *) fail "10 notice missing: $text" ;; esac
+done
+pass "10 Pillow's bundled libraries are known and their notices ship"
+
 docker stop "$name" >/dev/null
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 [ "$exit_code" = 0 ] || [ "$exit_code" = 143 ] || fail "7 stop ended with $exit_code"
