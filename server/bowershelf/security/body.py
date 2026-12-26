@@ -48,7 +48,7 @@ def _too_deep(text: str) -> bool:
     return False
 
 
-def _parse(body: bytes) -> object:
+def parse_json(body: bytes) -> object:
     """Read JSON as the application will, or raise ``ValueError``."""
     # Decoded first, so that the depth is counted in any encoding the parser accepts.
     text = body.decode(json.detect_encoding(body), "surrogatepass")
@@ -57,7 +57,7 @@ def _parse(body: bytes) -> object:
     return json.loads(text, parse_constant=_not_a_number)
 
 
-def _usable(value: object) -> bool:
+def usable(value: object) -> bool:
     """No lone surrogate in any key or value, and no infinite or missing number."""
     pending = [value]
     while pending:
@@ -117,11 +117,11 @@ class BodyGuard:
 
         if body and _is_json(headers.get("content-type", "")):
             try:
-                value = _parse(bytes(body))
+                value = parse_json(bytes(body))
             except (ValueError, RecursionError):
                 await _refuse(422, "bad_json", "That is not valid JSON", scope, receive, send)
                 return
-            if not _usable(value):
+            if not usable(value):
                 await _refuse(
                     422,
                     "bad_text",

@@ -1,0 +1,267 @@
+"""The only way out to the vendors: fixed hosts, paced, backing off, and bounded.
+
+Nothing here logs an address, a header or a reply, so a key cannot reach the log.
+"""
+
+import logging
+import math
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Literal
+
+import httpx2
+
+from bowershelf import __version__
+from bowershelf.clock import Clock
+from bowershelf.lookups.contract import (
+    Busy,
+    Failed,
+    LookupProblem,
+    NotConfigured,
+    NotFound,
+    Refused,
+    Vendor,
+)
+from bowershelf.security.body import parse_json, usable
+
+logger = logging.getLogger("bowershelf")
+
+HOMEPAGE = "https://github.com/PassiveDesign/BowerShelf"
+MAX_JSON = 8 * 1024 * 1024
+MAX_IMAGE = 10 * 1024 * 1024
+TOTAL_SECONDS = 20
+MAX_REDIRECTS = 4
+FIRST_WAIT = 30
+LONGEST_WAIT = 900
+LONGEST_ASKED_WAIT = 3600
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+
+State = Literal["no_key", "unused", "ok", "busy", "refused", "failed"]
+
+
+@dataclass
+class _Host:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    next_at: float = 0.0
+    blocked_until: float = 0.0
+    strikes: int = 0
+
+
+def _gap(vendor: Vendor, host: str) -> float | None:
+    """The pause this vendor wants for a host, or ``None`` when it is not theirs."""
+    for pattern, seconds in vendor.hosts.items():
+        if host == pattern or (pattern.startswith(".") and host.endswith(pattern)):
+            return seconds
+    return None
+
+
+class Web:
+    def __init__(
+        self,
+        keys: Mapping[str, str],
+        contact: str,
+        clock: Clock,
+        sleep: Callable[[float], None] = time.sleep,
+        transport: httpx2.BaseTransport | None = None,
+    ) -> None:
+        self._keys = keys
+        self._contact = contact
+        self._clock = clock
+        self._sleep = sleep
+        self._transport = transport
+        self._client: httpx2.Client | None = None
+        self._closed = False
+        self._lock = threading.Lock()
+        self._hosts: dict[str, _Host] = {}
+        self._states: dict[str, State] = {}
+
+    def key(self, name: str) -> str:
+        value = self._keys.get(name)
+        if not value:
+            raise NotConfigured(f"{name} is not set")
+        return value
+
+    def state(self, vendor: Vendor) -> State:
+        if any(not self._keys.get(name) for name in vendor.needs):
+            return "no_key"
+        return self._states.get(vendor.key, "unused")
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            client, self._client = self._client, None
+        if client is not None:
+            client.close()
+
+    def get_json(
+        self,
+        vendor: Vendor,
+        url: str,
+        params: Mapping[str, str | int] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> object:
+        address = httpx2.URL(url)
+        if params:
+            address = address.copy_merge_params(params)
+        sent = {"Accept": "application/json", **(headers or {})}
+        return self._json(vendor, self._call(vendor, "GET", address, sent, None, MAX_JSON))
+
+    def post_json(self, vendor: Vendor, url: str, body: object) -> object:
+        sent = {"Accept": "application/json"}
+        reply = self._call(vendor, "POST", httpx2.URL(url), sent, body, MAX_JSON)
+        return self._json(vendor, reply)
+
+    def get_image(self, vendor: Vendor, url: str) -> bytes:
+        try:
+            address = httpx2.URL(url)
+        except (httpx2.InvalidURL, ValueError):
+            raise self._failed(vendor, "an unusable address") from None
+        headers = {"Accept": "image/*"}
+        return self._call(vendor, "GET", address, headers, None, MAX_IMAGE, redirects=True)
+
+    def _agent(self, vendor: Vendor) -> str:
+        if vendor.contact_in_agent:
+            return f"BowerShelf/{__version__} ( {self._contact or HOMEPAGE} )"
+        return f"BowerShelf/{__version__} +{HOMEPAGE}"
+
+    def _open(self) -> httpx2.Client:
+        with self._lock:
+            if self._closed:
+                raise Failed("The server is stopping")
+            if self._client is None:
+                self._client = httpx2.Client(
+                    transport=self._transport,
+                    timeout=httpx2.Timeout(8.0, connect=5.0),
+                    follow_redirects=False,
+                    trust_env=False,
+                )
+            return self._client
+
+    def _host(self, name: str) -> _Host:
+        with self._lock:
+            return self._hosts.setdefault(name, _Host())
+
+    def _busy(self, vendor: Vendor, seconds: float) -> Busy:
+        whole = max(1, math.ceil(seconds))
+        self._states[vendor.key] = "busy"
+        return Busy(f"{vendor.label} is busy. Try again in {whole} seconds", whole)
+
+    def _failed(self, vendor: Vendor, what: str) -> Failed:
+        self._states[vendor.key] = "failed"
+        logger.warning("Lookup with %s failed: %s", vendor.label, what)
+        return Failed(f"{vendor.label} could not be reached")
+
+    def _turn(self, vendor: Vendor, host: _Host, gap: float) -> None:
+        """Wait for this host's turn, or refuse at once while it wants to be left alone."""
+        with host.lock:
+            now = self._clock.now().timestamp()
+            if host.blocked_until > now:
+                raise self._busy(vendor, host.blocked_until - now)
+            if host.next_at > now:
+                self._sleep(host.next_at - now)
+            host.next_at = self._clock.now().timestamp() + gap
+
+    def _call(
+        self,
+        vendor: Vendor,
+        method: str,
+        address: httpx2.URL,
+        headers: Mapping[str, str],
+        body: object,
+        limit: int,
+        *,
+        redirects: bool = False,
+    ) -> bytes:
+        headers = {**headers, "User-Agent": self._agent(vendor)}
+        deadline: float | None = None
+        for _ in range(MAX_REDIRECTS + 1):
+            client = self._open()
+            gap = _gap(vendor, address.host)
+            if (
+                address.scheme != "https"
+                or gap is None
+                or address.userinfo
+                or address.port is not None
+            ):
+                raise self._failed(vendor, "an address that is not theirs")
+            host = self._host(address.host)
+            self._turn(vendor, host, gap)
+            if deadline is None:
+                deadline = self._clock.now().timestamp() + TOTAL_SECONDS
+            request = client.build_request(method, address, headers=headers, json=body)
+            try:
+                reply = client.send(request, stream=True)
+                try:
+                    status = reply.status_code
+                    if status == 200:
+                        content = self._read(vendor, reply, limit, deadline)
+                        host.strikes = 0
+                        self._states[vendor.key] = "ok"
+                        return content
+                    if redirects and status in _REDIRECTS:
+                        address = self._next(vendor, address, reply.headers.get("location"))
+                        host.strikes = 0
+                        continue
+                    raise self._refusal(vendor, host, status, reply.headers.get("retry-after"))
+                finally:
+                    reply.close()
+            except LookupProblem:
+                raise
+            except (httpx2.HTTPError, httpx2.StreamError, OSError) as error:
+                raise self._failed(vendor, type(error).__name__) from None
+        raise self._failed(vendor, "too many redirects")
+
+    def _read(self, vendor: Vendor, reply: httpx2.Response, limit: int, deadline: float) -> bytes:
+        content = bytearray()
+        for chunk in reply.iter_bytes(64 * 1024):
+            content += chunk
+            if self._closed:
+                raise Failed("The server is stopping")
+            if len(content) > limit:
+                raise self._failed(vendor, "a reply that is too large")
+            if self._clock.now().timestamp() > deadline:
+                raise self._failed(vendor, "a reply that took too long")
+        return bytes(content)
+
+    def _next(self, vendor: Vendor, address: httpx2.URL, location: str | None) -> httpx2.URL:
+        if not location:
+            raise self._failed(vendor, "a redirect to nowhere")
+        try:
+            following = address.join(location)
+        except (httpx2.InvalidURL, ValueError):
+            raise self._failed(vendor, "a redirect to an unusable address") from None
+        # The archive documents plain http addresses. They are only ever asked for over https.
+        return following.copy_with(scheme="https") if following.scheme == "http" else following
+
+    def _refusal(
+        self, vendor: Vendor, host: _Host, status: int, retry_after: str | None
+    ) -> LookupProblem:
+        if status == 404:
+            self._states[vendor.key] = "ok"
+            return NotFound(f"{vendor.label} has nothing like that")
+        if status in (401, 403):
+            self._states[vendor.key] = "refused"
+            logger.warning("Lookup with %s was refused: %d", vendor.label, status)
+            return Refused(f"{vendor.label} did not accept the key")
+        if status in (429, 503):
+            with host.lock:
+                host.strikes += 1
+                wait = min(LONGEST_WAIT, FIRST_WAIT * 2 ** min(host.strikes - 1, 10))
+                asked = (retry_after or "").strip()
+                if asked.isascii() and asked.isdecimal() and len(asked) <= 9:
+                    wait = max(wait, min(int(asked), LONGEST_ASKED_WAIT))
+                host.blocked_until = self._clock.now().timestamp() + wait
+            logger.warning("Lookup with %s must wait: %d", vendor.label, status)
+            return self._busy(vendor, wait)
+        return self._failed(vendor, f"status {status}")
+
+    def _json(self, vendor: Vendor, content: bytes) -> object:
+        try:
+            value = parse_json(content)
+        except (ValueError, RecursionError):
+            raise self._failed(vendor, "a reply that cannot be read") from None
+        if not usable(value):
+            raise self._failed(vendor, "a reply that cannot be stored")
+        return value

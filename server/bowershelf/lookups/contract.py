@@ -1,0 +1,79 @@
+"""What a lookup service is, as the core sees it. Services belong to category modules."""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from bowershelf.lookups.http import Web
+
+
+class LookupProblem(Exception):
+    """A lookup did not work. The message is safe to show."""
+
+
+class NotConfigured(LookupProblem):
+    """A key is missing. The message names the variable."""
+
+
+class BadQuery(LookupProblem):
+    """What was asked for cannot be looked up."""
+
+
+class NotFound(LookupProblem):
+    """The service has nothing like that."""
+
+
+class Refused(LookupProblem):
+    """The service said 401 or 403."""
+
+
+class Busy(LookupProblem):
+    """The service said 429 or 503, or is still being left alone after saying so."""
+
+    def __init__(self, message: str, seconds: int) -> None:
+        super().__init__(message)
+        self.seconds = seconds
+
+
+class Failed(LookupProblem):
+    """Anything else."""
+
+
+@dataclass(frozen=True)
+class Vendor:
+    key: str
+    label: str
+    hosts: Mapping[str, float]  # host, or ".suffix" -> seconds between calls
+    probe: Callable[["Web"], None]  # one call, for "does it work"
+    needs: tuple[str, ...] = ()  # environment variables
+    image_hosts: tuple[str, ...] = ()  # hosts a browser may load images from
+    cache_seconds: int = 86_400
+    notice: str = ""  # words the vendor requires
+    contact_in_agent: bool = False
+
+
+@dataclass(frozen=True)
+class Candidate:
+    ref: str
+    name: str
+    detail: str
+    link: str
+    image: str | None = None
+
+
+@dataclass(frozen=True)
+class Results:
+    candidates: list[Candidate]
+    more: bool = False
+
+
+@dataclass(frozen=True)
+class Found:
+    ref: str
+    link: str
+    name: str
+    year: int | None
+    barcodes: list[str]
+    details: dict[str, Any]
+    image: str | None = None
