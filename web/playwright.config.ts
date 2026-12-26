@@ -1,0 +1,22 @@
+import { defineConfig } from "@playwright/test";
+
+// Run by scripts/ci/e2e.sh, which starts the servers and sets the addresses.
+export default defineConfig({
+  testDir: "./e2e",
+  workers: 1,
+  retries: 0,
+  forbidOnly: true,
+  globalTimeout: 20 * 60 * 1000,
+  globalSetup: "./e2e/global-setup.ts",
+  reporter: [["list"]],
+  use: { baseURL: process.env.E2E_MAIN_URL, trace: "retain-on-failure" },
+  projects: [
+    {
+      name: "phone",
+      testIgnore: /shots/,
+      use: { viewport: { width: 390, height: 844 }, hasTouch: true },
+    },
+    { name: "desktop", testIgnore: /shots/, use: { viewport: { width: 1280, height: 800 } } },
+    { name: "shots", testMatch: /shots\.spec\.ts/ },
+  ],
+});

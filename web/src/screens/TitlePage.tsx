@@ -142,6 +142,8 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   const { user, categories } = useSession();
   const [open, setOpen] = useState<Open>(null);
   const undo = useUndo(reload);
+  // Reloading a title that was just deleted would only fail.
+  const undoTitle = useUndo(() => {});
   const known = moduleFor(title.category);
   const label = categories.find((item) => item.key === title.category)?.label ?? title.category;
   const module = known ?? unknownModule(title.category, label);
@@ -270,11 +272,16 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           action="Delete"
           onClose={close}
           onConfirm={async () => {
-            await undo.remove(
-              `/titles/${title.id}?version=${title.version}`,
-              `Deleted ${title.name}`,
-              () => navigate(`/title/${title.id}`),
-            );
+            try {
+              await undoTitle.remove(
+                `/titles/${title.id}?version=${title.version}`,
+                `Deleted ${title.name}`,
+                () => navigate(`/title/${title.id}`),
+              );
+            } catch (failure) {
+              reload(); // what is on screen is out of date
+              throw failure;
+            }
             navigate("/collection");
           }}
         />
