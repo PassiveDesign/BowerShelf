@@ -7,17 +7,18 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     SortSpec,
+    Text,
     ViewSpec,
 )
 
 
 class TitleDetails(Details):
-    country: str
-    face_value: str | None = None
+    country: Text
+    face_value: Text | None = None
 
 
 class CopyDetails(Details):
-    mint: str | None = None
+    mint: Text | None = None
 
 
 _TITLE = ("name", "country", "face_value", "year", "barcodes")

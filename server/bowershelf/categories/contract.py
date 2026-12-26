@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+# Any text a person can type into a detail. Every string in a category needs a limit.
+Text = Annotated[str, StringConstraints(max_length=500)]
 
 
 class Details(BaseModel):
@@ -63,3 +66,4 @@ class Category:
     filters: tuple[FilterSpec, ...]
     sorts: tuple[SortSpec, ...]
     views: ViewSpec
+    people: tuple[str, ...] = ()  # title details that name creators, for search

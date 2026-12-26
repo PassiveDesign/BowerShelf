@@ -12,6 +12,7 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     SortSpec,
+    Text,
     ViewSpec,
 )
 
@@ -26,26 +27,29 @@ PartialDate = Annotated[
 ]
 
 
+Texts = Annotated[list[Text], Field(max_length=100)]
+
+
 class Track(Details):
-    position: str | None = None
-    title: str | None = None
-    duration: str | None = None
+    position: Text | None = None
+    title: Text | None = None
+    duration: Text | None = None
 
 
 class TitleDetails(Details):
-    artists: list[str] | None = None
-    label: str | None = None
-    catalogue_number: str | None = None
-    country: str | None = None
+    artists: Texts | None = None
+    label: Text | None = None
+    catalogue_number: Text | None = None
+    country: Text | None = None
     release_date: PartialDate | None = None
-    format_text: str | None = None
+    format_text: Text | None = None
     discs: int | None = Field(None, ge=1)
-    size: str | None = None
-    speed: str | None = None
-    colour: str | None = None
-    genres: list[str] | None = None
-    styles: list[str] | None = None
-    track_list: list[Track] | None = None
+    size: Text | None = None
+    speed: Text | None = None
+    colour: Text | None = None
+    genres: Texts | None = None
+    styles: Texts | None = None
+    track_list: Annotated[list[Track], Field(max_length=500)] | None = None
     discogs_id: int | None = Field(None, gt=0)
 
     @field_validator("release_date")
@@ -110,6 +114,7 @@ CATEGORY = Category(
         FilterSpec("sleeve_condition", "Sleeve condition", "copy", "sleeve_condition"),
     ),
     sorts=(SortSpec("artist", "Artist", "artists[0]"), SortSpec("label", "Label", "label")),
+    people=("artists",),
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from bowershelf.categories.contract import (
     BarcodePolicy,
@@ -12,31 +12,35 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     SortSpec,
+    Text,
     ViewSpec,
 )
 
 Colour = Literal["W", "U", "B", "R", "G"]
 Finish = Literal["nonfoil", "foil", "etched"]
 Condition = Literal["M", "NM", "LP", "MP", "HP", "DMG"]
-Required = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Required = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 class Face(Details):
-    name: str | None = None
-    mana_cost: str | None = None
-    type_line: str | None = None
+    name: Text | None = None
+    mana_cost: Text | None = None
+    type_line: Text | None = None
 
 
 class TitleDetails(Details):
-    set_code: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1)]
-    set_name: str | None = None
+    set_code: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, to_lower=True, min_length=1, max_length=500),
+    ]
+    set_name: Text | None = None
     # Text: collector numbers can hold letters and symbols.
     collector_number: Required
-    rarity: str | None = None
-    mana_cost: str | None = None
-    type_line: str | None = None
-    colours: list[Colour] | None = None
-    faces: list[Face] | None = None
+    rarity: Text | None = None
+    mana_cost: Text | None = None
+    type_line: Text | None = None
+    colours: Annotated[list[Colour], Field(max_length=100)] | None = None
+    faces: Annotated[list[Face], Field(max_length=10)] | None = None
     scryfall_id: UUID | None = None
 
 

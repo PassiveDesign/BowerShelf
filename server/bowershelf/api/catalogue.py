@@ -32,6 +32,12 @@ Quantity = Annotated[int, Field(ge=1, le=1_000_000)]
 Cents = Annotated[int, Field(ge=0, le=10**12)]
 Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 Owner = Literal["shared"] | UUID
+BoughtFrom = Annotated[str, StringConstraints(max_length=500)]
+Notes = Annotated[str, StringConstraints(max_length=10_000)]
+CategoryKey = Annotated[str, StringConstraints(max_length=64)]
+# Checked for length before the digits are looked at.
+Barcode = Annotated[str, StringConstraints(max_length=64)]
+FilterText = Annotated[str, StringConstraints(max_length=600)]
 
 
 class Body(BaseModel):
@@ -46,8 +52,8 @@ class NewCopy(Body):
     price_cents: Cents | None = None
     currency: Currency | None = None
     purchase_date: date | None = None
-    bought_from: str | None = None
-    notes: str | None = None
+    bought_from: BoughtFrom | None = None
+    notes: Notes | None = None
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -57,10 +63,10 @@ class NewCopyOfTitle(NewCopy):
 
 class NewTitle(Body):
     id: UUID | None = None
-    category: str
+    category: CategoryKey
     name: Name
     year: Year | None = None
-    barcodes: list[str] = Field(default_factory=list, max_length=100)
+    barcodes: list[Barcode] = Field(default_factory=list, max_length=100)
     details: dict[str, Any]
     copies: list[NewCopy] = Field(min_length=1, max_length=100)
 
@@ -79,7 +85,7 @@ class Save(Body):
 class TitleChanges(Body):
     name: Name = ""
     year: Year | None = None
-    barcodes: list[str] = Field(default_factory=list, max_length=100)
+    barcodes: list[Barcode] = Field(default_factory=list, max_length=100)
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -90,8 +96,8 @@ class CopyChanges(Body):
     price_cents: Cents | None = None
     currency: Currency | None = None
     purchase_date: date | None = None
-    bought_from: str | None = None
-    notes: str | None = None
+    bought_from: BoughtFrom | None = None
+    notes: Notes | None = None
     details: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -260,7 +266,7 @@ def list_titles(
     barcode: str | None = None,
     owner: Owner | None = None,
     location_id: UUID | None = None,
-    filters: Annotated[list[str] | None, Query(alias="filter")] = None,
+    filters: Annotated[list[FilterText] | None, Query(alias="filter", max_length=20)] = None,
     sort: str = "name",
     order: Literal["asc", "desc"] = "asc",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,

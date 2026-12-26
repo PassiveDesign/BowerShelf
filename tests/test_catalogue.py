@@ -341,3 +341,75 @@ def test_price_sort(client: TestClient, account: Account) -> None:
     ]
     # Filters on copies do not change which price is used.
     assert names(client, "sort=price&owner=shared") == names(client, "sort=price")
+
+
+LONG = "x" * 501
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (record_body(category="x" * 65), None),
+        (record_body(barcodes=["1" * 65]), None),
+        (record_body(copies=[copy(bought_from=LONG)]), None),
+        (record_body(copies=[copy(notes="x" * 10_001)]), None),
+        (record_body(details={"label": LONG}), "invalid_details"),
+        (record_body(details={"artists": [LONG]}), "invalid_details"),
+        (record_body(details={"genres": ["x"] * 101}), "invalid_details"),
+        (record_body(details={"track_list": [{}] * 501}), "invalid_details"),
+        (card_body(details={"set_code": LONG, "collector_number": "1"}), "invalid_details"),
+        (card_body(details={"set_code": "a", "collector_number": LONG}), "invalid_details"),
+        (
+            card_body(details={"set_code": "a", "collector_number": "1", "faces": [{}] * 11}),
+            "invalid_details",
+        ),
+    ],
+)
+def test_over_long_values_are_refused(
+    client: TestClient, account: Account, body: dict[str, Any], expected: str | None
+) -> None:
+    response = client.post("/api/v1/titles", json=body)
+    assert response.status_code == 422, response.text
+    if expected:
+        assert code(response, 422) == expected
+    assert names(client) == []
+
+
+def test_over_long_changes_and_filters_are_refused(client: TestClient, account: Account) -> None:
+    created = add(client, record_body())
+    title = f"titles/{created['id']}"
+    item = f"copies/{created['copies'][0]['id']}"
+    for path, changes in (
+        (title, {"barcodes": ["1" * 65]}),
+        (item, {"bought_from": LONG}),
+        (item, {"notes": "x" * 10_001}),
+    ):
+        assert code(change(client, path, 1, **changes), 422) == "invalid_changes"
+    assert change(client, item, 1, notes="x" * 10_000).status_code == 200
+    for params in (
+        {"category": "vinyl", "filter": ["genre:a"] * 21},
+        {"category": "vinyl", "filter": "genre:" + "x" * 600},
+    ):
+        assert client.get("/api/v1/titles", params=params).status_code == 422
+    assert client.get(
+        "/api/v1/titles", params={"category": "vinyl", "filter": ["genre:a"] * 20}
+    ).is_success
+
+
+def test_a_record_longer_than_a_limit_is_still_read(
+    client: TestClient, app: FastAPI, account: Account
+) -> None:
+    created = add(client, record_body())
+    with app.state.database.write() as connection:
+        connection.execute(
+            "UPDATE titles SET details = json_set(details, '$.label', ?)", ("x" * 2000,)
+        )
+        connection.execute("UPDATE copies SET notes = ?", ("x" * 20_000,))
+    stored = client.get(f"/api/v1/titles/{created['id']}").json()
+    assert len(stored["details"]["label"]) == 2000
+    assert len(stored["copies"][0]["notes"]) == 20_000
+
+
+def test_spaces_are_still_trimmed_from_details(client: TestClient, account: Account) -> None:
+    created = add(client, record_body(details={"label": "  Label One  "}))
+    assert created["details"] == {"label": "Label One"}

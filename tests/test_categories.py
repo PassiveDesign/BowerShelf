@@ -1,18 +1,34 @@
 from dataclasses import replace
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from bowershelf.categories import magic, vinyl
-from bowershelf.categories.contract import Category, FilterSpec, SortSpec
+from bowershelf.categories.contract import Category, Details, FilterSpec, SortSpec, Text
 from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
 from tests.conftest import Account
 
 
 def test_registry_loads_the_listed_modules() -> None:
     assert [category.key for category in load_registry(MODULES)] == ["magic", "vinyl"]
+
+
+class _LongText(Details):
+    note: str | None = None
+
+
+class _LongList(Details):
+    notes: list[Text] | None = None
+
+
+class _Inner(Details):
+    note: str | None = None
+
+
+class _LongInDefinitions(Details):
+    rows: Annotated[list[_Inner], Field(max_length=2)] | None = None
 
 
 @pytest.mark.parametrize(
@@ -26,6 +42,10 @@ def test_registry_loads_the_listed_modules() -> None:
         replace(vinyl.CATEGORY, sorts=(SortSpec("price", "X", "label"),)),
         replace(vinyl.CATEGORY, views=replace(vinyl.CATEGORY.views, list_fields=("nothing",))),
         replace(vinyl.CATEGORY, views=replace(vinyl.CATEGORY.views, copy_fields=("artists",))),
+        replace(vinyl.CATEGORY, people=("media_condition",)),
+        replace(vinyl.CATEGORY, copy_details=_LongText),
+        replace(vinyl.CATEGORY, copy_details=_LongList),
+        replace(magic.CATEGORY, copy_details=_LongInDefinitions, filters=()),
     ],
 )
 def test_registry_refuses_a_broken_category(broken: Category) -> None:

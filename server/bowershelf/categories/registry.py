@@ -3,7 +3,7 @@
 import importlib
 import re
 from collections.abc import Iterable, Iterator
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 from fastapi import Depends, Request
 
@@ -35,6 +35,24 @@ class RegistryError(ValueError):
     """A category module breaks the contract."""
 
 
+# A string with any of these cannot be arbitrarily long.
+_BOUNDS = frozenset({"maxLength", "enum", "const", "format", "pattern"})
+
+
+def _unbounded(node: Any) -> bool:
+    """Whether a JSON schema, its definitions included, accepts text or a list of any length."""
+    if isinstance(node, list):
+        return any(_unbounded(item) for item in node)
+    if not isinstance(node, dict):
+        return False
+    kind = node.get("type")
+    if kind == "string" and not _BOUNDS & set(node):
+        return True
+    if kind == "array" and "maxItems" not in node:
+        return True
+    return any(_unbounded(item) for item in node.values())
+
+
 def _check(category: Category) -> None:
     if not _KEY.fullmatch(category.key):
         raise RegistryError(f"Bad category key: {category.key!r}")
@@ -60,6 +78,11 @@ def _check(category: Category) -> None:
             raise RegistryError(f"{category.key}: sort {sort.key} names an unknown field")
         if sort.key in CORE_SORTS:
             raise RegistryError(f"{category.key}: sort {sort.key} hides a core sort")
+    if set(category.people) - title:
+        raise RegistryError(f"{category.key}: people names unknown fields")
+    for model in (category.title_details, category.copy_details):
+        if _unbounded(model.model_json_schema()):
+            raise RegistryError(f"{category.key}: a text or list has no length limit")
     for specs in (category.filters, category.sorts):
         keys = [spec.key for spec in specs]
         if len(keys) != len(set(keys)):
