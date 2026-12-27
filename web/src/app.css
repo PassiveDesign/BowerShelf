@@ -88,6 +88,9 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 .photo-full { max-width: 100%; max-height: 65dvh; object-fit: contain; margin: 0 auto; }
 .tabs-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs-row button[aria-selected="true"] { background: var(--hi); border-color: var(--accent); }
+.tabs-row.scrolls { position: relative; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; margin: -4px; padding: 4px; }
+.tabs-row.scrolls button { flex: none; min-width: 44px; min-height: 44px; white-space: nowrap; }
+.tab-panel { display: grid; gap: 16px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 .wish, .candidate { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; }
 .wish > .row-text, .candidate > .row-text { min-width: 180px; }
 .wish > .row-text > *, .candidate > .row-text > * { white-space: normal; overflow-wrap: anywhere; }

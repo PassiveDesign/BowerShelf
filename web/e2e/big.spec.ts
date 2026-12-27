@@ -42,7 +42,7 @@ test("scrolls and filters 5,000 titles", async ({ page }) => {
 
   await page.getByLabel("Search your collection").fill("");
   await expect(page.getByText("5,000 titles")).toBeVisible();
-  await choose(page, "Category", "vinyl");
+  await page.getByRole("tab", { name: "Vinyl", exact: true }).click();
   await choose(page, "Genre", "Rock");
   await expect(page.getByText("1,250 titles")).toBeVisible();
   expect(await rows.count()).toBeLessThanOrEqual(60);
