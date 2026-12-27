@@ -83,6 +83,20 @@ test("a tab change keeps the general choices and clears the category's own", asy
   await expect.poll(() => asked(page)).toEqual({ ...general, category: "magic" });
 });
 
+test("choosing the selected tab changes nothing", async ({ page }) => {
+  const from = "?category=vinyl&f.genre=Jazz&sort=artist";
+  // Read in the page, so that a change made by the press cannot be missed.
+  const search = () => page.evaluate(() => window.location.search);
+  await page.goto(`/collection${from}`);
+  await selected(page, "Vinyl");
+  await tab(page, "Vinyl").click();
+  expect(await search()).toBe(from);
+  // Vinyl is the last tab, so End stays on it.
+  await expect(page.getByRole("tab").last()).toHaveText("Vinyl");
+  await page.keyboard.press("End");
+  expect(await search()).toBe(from);
+});
+
 test("the tab is not a filter", async ({ page }) => {
   await page.goto("/collection?category=vinyl");
   await selected(page, "Vinyl");

@@ -261,7 +261,10 @@ export function Collection({ query }: { query: URLSearchParams }) {
         label="Categories"
         tabs={tabs}
         chosen={chosen}
-        onChoose={(key) => set(tabChange(query, key))}
+        // Choosing the tab already chosen is not a change, so it clears nothing.
+        onChoose={(key) => {
+          if (key !== chosen) set(tabChange(query, key));
+        }}
       />
       <div
         role="tabpanel"
