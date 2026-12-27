@@ -17,7 +17,7 @@ const number = new Intl.NumberFormat("en-AU");
 /** When the phone's copy was last brought up to date, and what is going on. */
 function Synced() {
   const { state } = useLink();
-  const { busy, upToDate, error, syncedAt, waiting } = useSync();
+  const { busy, upToDate, readerMissing, error, syncedAt, waiting } = useSync();
   const now = busy
     ? "Syncing…"
     : error
@@ -26,7 +26,9 @@ function Synced() {
         ? "Offline"
         : state === "expired"
           ? "Sign in to sync"
-          : upToDate
+          : readerMissing
+            ? "The barcode reader could not be stored. It is tried again at the next sync"
+            : upToDate
             ? "Up to date"
             : "";
   return (
@@ -34,7 +36,7 @@ function Synced() {
       <span role="status">{now}</span>
       {syncedAt ? <span className="muted">Last synced {when(syncedAt)}</span> : null}
       <button type="button" disabled={busy} onClick={() => void run()}>
-        {error ? "Try again" : "Sync now"}
+        {error || readerMissing ? "Try again" : "Sync now"}
       </button>
       {waiting ? <Link to="/waiting">{number.format(waiting)} waiting to upload</Link> : null}
     </div>

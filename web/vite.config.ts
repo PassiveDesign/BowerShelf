@@ -25,11 +25,19 @@ function serviceWorker(): Plugin {
         .sort();
       const hash = createHash("sha256");
       for (const name of files) hash.update(`${name}\n`).update(readFileSync(join(out, name)));
-      const addresses = files.map((name) => (name === "index.html" ? "/" : `/${name}`));
+      const isReader = (name: string) =>
+        /^assets\/(reader\.worker-.+\.js|zxing_reader-.+\.wasm)$/.test(name);
+      const reader = files.filter(isReader).map((name) => `/${name}`);
+      if (reader.length !== 2) this.error(`Expected two reader files, found ${reader.join(", ")}`);
+      // Only some browsers need the reader, so it is not part of the app's own list.
+      const addresses = files
+        .filter((name) => !isReader(name))
+        .map((name) => (name === "index.html" ? "/" : `/${name}`));
       let worker = readFileSync(join(root, "worker/sw.js"), "utf8");
       for (const [mark, value] of [
         ['"__VERSION__"', JSON.stringify(hash.digest("hex").slice(0, 16))],
         ["__FILES__;", `${JSON.stringify(addresses)};`],
+        ["__READER__;", `${JSON.stringify(reader)};`],
       ] as const) {
         if (!worker.includes(mark)) this.error(`worker/sw.js has no ${mark}`);
         worker = worker.replace(mark, () => value);

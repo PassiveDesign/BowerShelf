@@ -133,9 +133,25 @@ worker="$(curl --silent --fail --max-time 10 --dump-header "/tmp/$name.head" "$b
 grep -qi '^cache-control: no-cache' "/tmp/$name.head" || fail "12 /sw.js may be cached"
 grep -qi '^content-type: text/javascript' "/tmp/$name.head" || fail "12 /sw.js is not JavaScript"
 rm -f "/tmp/$name.head"
-case "$worker" in *__VERSION__*|*__FILES__*) fail "12 /sw.js was not filled in" ;; esac
+case "$worker" in *__VERSION__*|*__FILES__*|*__READER__*) fail "12 /sw.js was not filled in" ;; esac
 case "$worker" in *"$script"*) ;; *) fail "12 /sw.js does not list $script" ;; esac
 pass "12 the service worker lists the built app"
+
+reader="$(printf '%s\n' "$worker" | sed -n 's/^const READER = \[\(.*\)\];$/\1/p' | tr -d '"' | tr ',' ' ')"
+files="$(printf '%s\n' "$worker" | grep '^const FILES = ')"
+[ "$(printf '%s' "$reader" | wc -w)" = 2 ] || fail "13 /sw.js names these reader files: $reader"
+for file in $reader; do
+    case "$files" in *"$file"*) fail "13 every browser would download $file" ;; esac
+    type="$(curl --silent --fail --max-time 10 --output "/tmp/$name.reader" --write-out '%{content_type}' "$base$file")" ||
+        fail "13 $file is not served"
+    case "$file $type" in
+        *.js\ text/javascript*|*.wasm\ application/wasm*) ;;
+        *) fail "13 $file is sent as $type" ;;
+    esac
+    echo "SIZE $file $(wc -c <"/tmp/$name.reader") bytes, $(gzip -9 -c "/tmp/$name.reader" | wc -c) gzip"
+    rm -f "/tmp/$name.reader"
+done
+pass "13 the barcode reader is served from here and is not in the app's own list"
 
 docker stop "$name" >/dev/null
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"

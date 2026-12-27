@@ -10,6 +10,7 @@ import { download } from "./feed";
 import { link } from "./link";
 import { keepPictures } from "./pictures";
 import { forgetSent, queued, send } from "./queue";
+import { keepReader } from "./reader";
 
 export interface Status {
   busy: boolean;
@@ -20,6 +21,7 @@ export interface Status {
   waiting: number; // queued and not yet confirmed
   refused: number;
   picturesFull: boolean;
+  readerMissing: boolean; // needed for scanning offline, and not stored yet
 }
 
 const IDLE: Status = {
@@ -31,6 +33,7 @@ const IDLE: Status = {
   waiting: 0,
   refused: 0,
   picturesFull: false,
+  readerMissing: false,
 };
 let status = IDLE;
 const listeners = new Set<() => void>();
@@ -117,12 +120,14 @@ async function once(): Promise<void> {
   await saveAccount({ user, categories, settings });
   await forgetSent(db, sent);
   await countQueue();
+  const reader = await keepReader();
   const held = await current();
-  report({ upToDate: true, picturesFull: held ? !(await keepPictures(held)) : false });
+  const pictures = held ? await keepPictures(held) : true;
+  report({ upToDate: reader, readerMissing: !reader, picturesFull: !pictures });
 }
 
 async function guarded(): Promise<void> {
-  report({ busy: true, upToDate: false, error: "" });
+  report({ busy: true, upToDate: false, readerMissing: false, error: "" });
   try {
     await once();
   } catch (error) {

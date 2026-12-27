@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { closeCopy, database, holding } from "../src/local/copy";
 import { link } from "../src/local/link";
 import { enqueue, queued } from "../src/local/queue";
+import { keepReader } from "../src/local/reader";
 import { run, syncStatus } from "../src/local/sync";
+
+vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
 const user = { id: "u1", username: "first", display_name: "First", is_admin: true, version: 1 };
 
@@ -82,6 +85,15 @@ describe("sync", () => {
     expect(await states()).toEqual(["a:waiting"]);
     expect(link.get().state).toBe("expired");
     expect(syncStatus.get().upToDate).toBe(false);
+  });
+
+  it("is not up to date until the reader is stored", async () => {
+    vi.mocked(keepReader).mockResolvedValueOnce(false);
+    server();
+    await run();
+    expect(syncStatus.get()).toMatchObject({ upToDate: false, readerMissing: true, error: "" });
+    await run();
+    expect(syncStatus.get()).toMatchObject({ upToDate: true, readerMissing: false });
   });
 
   it("runs once more for a write during a run", async () => {
