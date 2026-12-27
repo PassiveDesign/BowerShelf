@@ -14,6 +14,7 @@ MODULES = [
     "bowershelf.categories.vinyl",
     "bowershelf.categories.cd",
     "bowershelf.categories.book",
+    "bowershelf.categories.video_game",
     "bowershelf.categories.magic",
 ]
 

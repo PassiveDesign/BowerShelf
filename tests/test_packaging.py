@@ -4,6 +4,8 @@ import re
 from pathlib import Path
 from xml.etree import ElementTree
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "unraid" / "bowershelf.xml"
 
@@ -36,7 +38,15 @@ def test_every_variable_is_one_the_container_reads() -> None:
     assert "BOWERSHELF_PORT" not in names
 
 
-def test_the_lookup_key_is_masked_and_empty() -> None:
-    [key] = [c for c in configs("Variable") if c.attrib["Target"] == "BOWERSHELF_DISCOGS_TOKEN"]
+@pytest.mark.parametrize(
+    "name",
+    [
+        "BOWERSHELF_DISCOGS_TOKEN",
+        "BOWERSHELF_IGDB_CLIENT_ID",
+        "BOWERSHELF_IGDB_CLIENT_SECRET",
+    ],
+)
+def test_the_lookup_keys_are_masked_and_empty(name: str) -> None:
+    [key] = [c for c in configs("Variable") if c.attrib["Target"] == name]
     assert (key.attrib["Mask"], key.attrib["Required"]) == ("true", "false")
     assert not key.attrib["Default"] and not key.text

@@ -1197,6 +1197,278 @@
     }
   },
   {
+    "key": "video_game",
+    "label": "Video games",
+    "details_version": 1,
+    "allows_stacks": false,
+    "barcodes": "product",
+    "stores_covers": false,
+    "lookups": [
+      {
+        "key": "igdb",
+        "label": "IGDB",
+        "inputs": [
+          "text"
+        ],
+        "compare": false,
+        "scans": null,
+        "by_title": true
+      }
+    ],
+    "imports": [],
+    "filters": [
+      {
+        "key": "platform",
+        "label": "Platform",
+        "scope": "title",
+        "path": "platform"
+      },
+      {
+        "key": "region",
+        "label": "Region",
+        "scope": "title",
+        "path": "region"
+      },
+      {
+        "key": "genre",
+        "label": "Genre",
+        "scope": "title",
+        "path": "genres"
+      },
+      {
+        "key": "developer",
+        "label": "Developer",
+        "scope": "title",
+        "path": "developer"
+      },
+      {
+        "key": "completeness",
+        "label": "Completeness",
+        "scope": "copy",
+        "path": "completeness"
+      },
+      {
+        "key": "condition",
+        "label": "Condition",
+        "scope": "copy",
+        "path": "condition"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "platform",
+        "label": "Platform",
+        "path": "platform"
+      },
+      {
+        "key": "developer",
+        "label": "Developer",
+        "path": "developer"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "platform",
+        "year",
+        "region"
+      ],
+      "detail_fields": [
+        "name",
+        "platform",
+        "year",
+        "region",
+        "developer",
+        "publisher",
+        "release_date",
+        "genres",
+        "igdb_id",
+        "barcodes"
+      ],
+      "copy_fields": [
+        "owner",
+        "completeness",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "platform",
+        "year",
+        "region",
+        "developer",
+        "publisher",
+        "release_date",
+        "genres",
+        "igdb_id",
+        "barcodes",
+        "owner",
+        "completeness",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "people": [
+      "developer"
+    ],
+    "title_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        },
+        "developer": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Developer"
+        },
+        "publisher": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publisher"
+        },
+        "release_date": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Date"
+        },
+        "genres": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Genres"
+        },
+        "igdb_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Igdb Id"
+        }
+      },
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "completeness": {
+          "anyOf": [
+            {
+              "enum": [
+                "loose",
+                "boxed",
+                "complete",
+                "sealed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completeness"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "very_good",
+                "good",
+                "acceptable",
+                "poor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        }
+      },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
     "key": "magic",
     "label": "MTG",
     "details_version": 1,

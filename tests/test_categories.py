@@ -14,7 +14,13 @@ from tests.conftest import Account
 
 
 def test_registry_loads_the_listed_modules() -> None:
-    assert [category.key for category in load_registry(MODULES)] == ["vinyl", "cd", "book", "magic"]
+    assert [category.key for category in load_registry(MODULES)] == [
+        "vinyl",
+        "cd",
+        "book",
+        "video_game",
+        "magic",
+    ]
     assert load_registry(MODULES).get("magic").label == "MTG"  # type: ignore[union-attr]
 
 
@@ -120,7 +126,7 @@ def test_vinyl_counts_and_unknown_keys() -> None:
 
 def test_endpoint_lists_both(client: TestClient, account: Account) -> None:
     listed = {item["key"]: item for item in client.get("/api/v1/categories").json()}
-    assert set(listed) == {"magic", "vinyl", "cd", "book"}
+    assert set(listed) == {"magic", "vinyl", "cd", "book", "video_game"}
     assert listed["magic"]["allows_stacks"] is True
     assert listed["vinyl"]["barcodes"] == "product"
     assert listed["magic"]["barcodes"] == "none"

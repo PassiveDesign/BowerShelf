@@ -138,6 +138,17 @@ _OTHERS: tuple[tuple[str, str, dict[str, Any], dict[str, Any]], ...] = (
         },
         {"condition": "good", "signed": "yes"},
     ),
+    (
+        "video_game",
+        "Quest One",
+        {
+            "platform": "Console One",
+            "region": "PAL",
+            "developer": "Studio One",
+            "genres": ["Puzzle"],
+        },
+        {"completeness": "complete", "condition": "good"},
+    ),
 )
 
 

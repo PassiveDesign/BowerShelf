@@ -1,0 +1,84 @@
+import {
+  joined,
+  optionLabel,
+  options,
+  text,
+  type CategoryModule,
+} from "../contract";
+
+const COMPLETENESS = options(["loose", "boxed", "complete", "sealed"], {
+  loose: "Loose",
+  boxed: "Boxed",
+  complete: "Complete",
+  sealed: "Sealed",
+});
+const CONDITIONS = options(["new", "very_good", "good", "acceptable", "poor"], {
+  new: "New",
+  very_good: "Very good",
+  good: "Good",
+  acceptable: "Acceptable",
+  poor: "Poor",
+});
+
+const release = (details: Record<string, unknown>) =>
+  typeof details.igdb_id === "number" ? String(details.igdb_id) : null;
+
+const videoGame: CategoryModule = {
+  key: "video_game",
+  label: "Video games",
+  one: "game",
+  nameLabel: "Title",
+  stacks: false,
+  barcodes: true,
+  titleFields: [
+    { key: "platform", label: "Platform", kind: "text" },
+    { key: "region", label: "Region", kind: "text" },
+    { key: "developer", label: "Developer", kind: "text" },
+    { key: "publisher", label: "Publisher", kind: "text" },
+    {
+      key: "release_date",
+      label: "Release date",
+      kind: "text",
+      hint: "YYYY, YYYY-MM or YYYY-MM-DD",
+    },
+    { key: "genres", label: "Genres", kind: "list", hint: "One per line" },
+    { key: "igdb_id", label: "IGDB ID", kind: "int" },
+  ],
+  copyFields: [
+    { key: "completeness", label: "Completeness", kind: "choice", options: COMPLETENESS },
+    { key: "condition", label: "Condition", kind: "choice", options: CONDITIONS },
+  ],
+  creators: (details) => text(details.developer),
+  summary: (title) => joined(title.details.platform, title.year, title.details.region),
+  condition: ({ details }) =>
+    joined(
+      details.completeness ? optionLabel(COMPLETENESS, details.completeness) : "",
+      details.condition ? optionLabel(CONDITIONS, details.condition) : "",
+    ),
+  copyDefaults: {},
+  filters: [
+    { key: "platform", label: "Platform" },
+    { key: "region", label: "Region" },
+    { key: "genre", label: "Genre" },
+    { key: "developer", label: "Developer" },
+    { key: "completeness", label: "Completeness", options: COMPLETENESS },
+    { key: "condition", label: "Condition", options: CONDITIONS },
+  ],
+  sorts: [
+    { key: "platform", label: "Platform" },
+    { key: "developer", label: "Developer" },
+  ],
+  lookups: [
+    {
+      key: "igdb",
+      label: "IGDB",
+      credit: "Game data from IGDB.com.",
+      inputs: [{ by: "text", label: "Game name" }],
+      ref: release,
+      // The address of one game needs a name that is not stored.
+      page: (details) => (release(details) ? "https://www.igdb.com/" : null),
+    },
+  ],
+};
+
+export default videoGame;

@@ -7,19 +7,37 @@ from scripts.live_check import main
 from tests.conftest import FakeVendors
 
 KEY = "BOWERSHELF_DISCOGS_TOKEN"
-ENV = {KEY: "invented-key", "BOWERSHELF_CONTACT_EMAIL": "owner@example.test"}
+ENV = {
+    KEY: "invented-key",
+    "BOWERSHELF_IGDB_CLIENT_ID": "invented-id",
+    "BOWERSHELF_IGDB_CLIENT_SECRET": "invented-key",
+    "BOWERSHELF_CONTACT_EMAIL": "owner@example.test",
+}
 PROBES = {
     "api.discogs.com": "/database/search",
     "musicbrainz.org": "/ws/2/url",
     "coverartarchive.org": "/release/76df3287-6cda-33eb-8e9a-044b5e15ffdd/front-250",
     "api.scryfall.com": "/cards/isd/51",
     "openlibrary.org": "/query.json",
+    "api.upcitemdb.com": "/prod/trial/lookup",
+    "id.twitch.tv": "/oauth2/token",
+    "api.igdb.com": "/v4/games",
 }
 
 
 def answer_all(vendors: FakeVendors, answer: httpx2.Response | None = None) -> None:
     for host, path in PROBES.items():
-        vendors.register("GET", host, path, answer or httpx2.Response(200, json={}))
+        method = "POST" if host in _POSTED else "GET"
+        vendors.register(method, host, path, answer or httpx2.Response(200, json=_reply(host)))
+
+
+_POSTED = ("id.twitch.tv", "api.igdb.com")
+
+
+def _reply(host: str) -> object:
+    if host == "id.twitch.tv":
+        return {"access_token": "invented-token", "expires_in": 3600}
+    return [] if host == "api.igdb.com" else {}
 
 
 def run(vendors: FakeVendors, env: dict[str, str]) -> int:
@@ -34,17 +52,20 @@ def test_each_configured_provider_is_called_once(
     assert sorted(capsys.readouterr().out.splitlines()) == [
         "PASS Cover Art Archive",
         "PASS Discogs",
+        "PASS IGDB",
         "PASS MusicBrainz",
         "PASS Open Library",
         "PASS Scryfall",
+        "PASS UPCitemdb",
     ]
     assert sorted(call.url.host for call in vendors.calls) == sorted(PROBES)
 
     vendors.calls.clear()
     assert run(vendors, {}) == 0
     assert f"SKIP Discogs: {KEY} is not set" in capsys.readouterr().out.splitlines()
-    assert "api.discogs.com" not in [call.url.host for call in vendors.calls]
-    assert len(vendors.calls) == 4
+    asked = [call.url.host for call in vendors.calls]
+    assert "api.discogs.com" not in asked and "id.twitch.tv" not in asked
+    assert len(vendors.calls) == 5
 
 
 def timeout(request: httpx2.Request) -> httpx2.Response:

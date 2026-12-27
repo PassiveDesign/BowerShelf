@@ -223,3 +223,27 @@ def ol_details(number: int = 1, **changed: Any) -> dict[str, Any]:
         **changed,
     }
     return {f"OLID:OL{number}M": {"bib_key": f"OLID:OL{number}M", "details": details}}
+
+
+TOKEN = {"access_token": "invented-token", "expires_in": 3600, "token_type": "bearer"}
+
+
+def igdb_game(number: int = 1, **changed: Any) -> dict[str, Any]:
+    reply: dict[str, Any] = {
+        "id": number,
+        "name": "Quest One",
+        "first_release_date": 946_684_800,
+        "platforms": [{"id": 1, "name": "Console One"}, {"id": 2, "name": "Console Two"}],
+        "genres": [{"name": "Puzzle"}],
+        "cover": {"image_id": "co1abc"},
+        "involved_companies": [
+            {"company": {"name": "Publisher One"}, "publisher": True, "developer": False},
+            {"company": {"name": "Studio One"}, "developer": True},
+        ],
+        "release_dates": [
+            {"platform": {"name": "Console One"}, "y": 2001, "m": 3, "d": 4},
+            {"platform": {"name": "Console One"}, "y": 2000, "m": 2},
+            {"platform": {"name": "Console Two"}, "y": 2002},
+        ],
+    }
+    return {**reply, **changed}
