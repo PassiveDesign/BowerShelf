@@ -3,7 +3,7 @@
 A self-hosted catalogue for a household's collections: vinyl, CDs, video games, books, board games and Magic cards.
 One container, with a web app that installs on a phone and works offline.
 
-**Status:** 0.4.0. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
+**Status:** 0.4.1. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
 and a bin; records looked up on Discogs, cards on Scryfall, covers, and a Moxfield import; an app that
 installs on a phone, works offline for browsing and adding, and scans barcodes.
 See [BRIEF.md](BRIEF.md) for the plan.
@@ -75,6 +75,10 @@ endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data 
 
 **Install.** Over HTTPS, open BowerShelf, then choose **Add to Home screen** in the browser's menu. The
 first time, wait for **Up to date**: that is when the phone holds its copy of the collection.
+
+**Scan.** Scanning works in any current browser over HTTPS. Where the browser has no barcode reader of its
+own, as in Firefox, the first sync also downloads one from BowerShelf (about 1 MB, about 430 KB
+compressed), and **Up to date** waits for it.
 
 **Offline you can** browse and search with cover pictures, scan or type a barcode to see whether you own
 it, add records, copies and wishlist entries, and save a barcode for later.

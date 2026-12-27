@@ -1,7 +1,7 @@
 services:
   bowershelf:
     container_name: bowershelf
-    image: ghcr.io/passivedesign/bowershelf:0.4.0
+    image: ghcr.io/passivedesign/bowershelf:0.4.1
     env_file:
       - path: .env
         required: false

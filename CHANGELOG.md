@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.1
+
+Scanning in every browser, and categories as tabs.
+
+- Scanning works in browsers without a barcode reader of their own, such as Firefox. BowerShelf supplies
+  the reader itself: nothing is fetched from anywhere else.
+- That reader is stored for offline use during the first sync, and **Up to date** waits for it. It is about
+  1 MB (about 430 KB compressed; BowerShelf does not compress it, a proxy may). Browsers with their own
+  reader do not download it.
+- Each scanning problem is named: no HTTPS, camera refused or missing, reader not loaded or stopped. Typing
+  always works.
+- Categories are tabs on Collection, in place of the Category filter.
+- The content policy gains `script-src 'self' 'wasm-unsafe-eval'`, which lets the reader's WebAssembly run.
+- Nothing changes in the database or the API.
+
 ## 0.4.0
 
 Offline use and scanning.

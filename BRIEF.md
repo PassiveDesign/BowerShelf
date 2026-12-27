@@ -272,7 +272,7 @@ Deploy v0.4.0 and later v1.0.0, set up HTTPS, run `live_check.py`, import the re
    owner can change it.
 2. Discogs text: stored, because the terms mark it CC0. The six-hour rule reads wider than that, so keep a "refresh from Discogs"
    action and link every record to its page.
-3. Desktop scanning: typed entry only. A bundled decoder is allowed later if its licence is MIT, BSD or Apache.
+3. Decoder: the browser's own reader where it has one, else the bundled `barcode-detector` (MIT, on ZXing-C++, Apache-2.0), since v0.4.1. Typing always works.
 4. Currency: AUD through the environment variable.
 5. Accounts: two, but nothing in the code limits it to two.
 

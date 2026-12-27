@@ -73,9 +73,12 @@ Set it to the proxy only. Anyone at a trusted address can claim to be anywhere e
 
 ## The camera
 
-Scanning uses the barcode reader built into the browser. The first time, the browser asks to use the
-camera; if you refuse, or the browser has no reader, type the number under the bars. The permission can be
-changed in the browser's site settings.
+Scanning uses the browser's own barcode reader where there is one, as in Chrome on Android, and otherwise a
+reader that BowerShelf supplies, as in Firefox. Nothing is fetched from anywhere else. The first time, the
+browser asks to use the camera. If you refuse, or there is no camera, type the number under the bars. The
+permission can be changed in the browser's site settings.
+
+If your proxy sets its own `Content-Security-Policy`, it must allow `script-src 'self' 'wasm-unsafe-eval'`.
 
 ## Check it
 
