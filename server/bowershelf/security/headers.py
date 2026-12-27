@@ -16,7 +16,8 @@ def _policy(image_hosts: Sequence[str]) -> str:
     """Scripts and styles come only from here. Some pictures are shown from a vendor."""
     images = " ".join(["'self'", "blob:", *(f"https://{host}" for host in image_hosts)])
     return (
-        f"default-src 'self'; img-src {images}; style-src 'self'; object-src 'none';"
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';"
+        f" img-src {images}; style-src 'self'; object-src 'none';"
         " base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     )
 

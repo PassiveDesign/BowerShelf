@@ -256,7 +256,8 @@ def test_the_live_image_of_a_card(
 def test_the_content_policy(client: TestClient) -> None:
     policy = client.get("/api/health").headers["content-security-policy"]
     assert policy == (
-        "default-src 'self'; img-src 'self' blob: https://cards.scryfall.io https://i.discogs.com;"
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';"
+        " img-src 'self' blob: https://cards.scryfall.io https://i.discogs.com;"
         " style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';"
         " frame-ancestors 'none'"
     )
