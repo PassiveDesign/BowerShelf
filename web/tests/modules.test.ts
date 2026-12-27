@@ -83,4 +83,19 @@ describe("category modules", () => {
       expect(offered, filter.key).toEqual(field.options);
     }
   });
+
+  it("shows BoardGameGeek's logo as its terms ask", () => {
+    const bgg = modules.flatMap((module) => module.lookups ?? []).find((l) => l.key === "bgg")!;
+    expect(bgg.badge).toEqual({
+      src: "https://cf.geekdo-images.com/HZy35cmzmmyV9BarSuk6ug__small/img/gbE7sulIurZE_Tx8EQJXnZSKI6w=/fit-in/200x150/filters:strip_icc()/pic7779581.png",
+      alt: "Powered by BGG",
+      link: "https://boardgamegeek.com/",
+    });
+  });
+
+  it("credits a source on every lookup", () => {
+    for (const lookup of modules.flatMap((module) => module.lookups ?? [])) {
+      expect(lookup.credit, lookup.key).toContain(lookup.label);
+    }
+  });
 });

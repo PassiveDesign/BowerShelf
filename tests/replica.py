@@ -149,6 +149,18 @@ _OTHERS: tuple[tuple[str, str, dict[str, Any], dict[str, Any]], ...] = (
         },
         {"completeness": "complete", "condition": "good"},
     ),
+    (
+        "board_game",
+        "Tableau One",
+        {
+            "designers": ["Designer One"],
+            "publishers": ["Publisher One"],
+            "min_players": 2,
+            "max_players": 4,
+            "play_time": 45,
+        },
+        {"condition": "new", "complete": "yes", "sleeved": "no"},
+    ),
 )
 
 

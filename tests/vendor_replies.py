@@ -247,3 +247,28 @@ def igdb_game(number: int = 1, **changed: Any) -> dict[str, Any]:
         ],
     }
     return {**reply, **changed}
+
+
+def bgg_search(*numbers: int) -> str:
+    items = "".join(
+        f'<item type="boardgame" id="{number}"><name type="primary" value="Tableau {number}"/>'
+        '<yearpublished value="1995"/></item>'
+        for number in numbers
+    )
+    return f'<?xml version="1.0" encoding="utf-8"?><items total="{len(numbers)}">{items}</items>'
+
+
+def bgg_thing(number: int = 13) -> str:
+    return (
+        f'<?xml version="1.0" encoding="utf-8"?><items><item type="boardgame" id="{number}">'
+        "<thumbnail>https://cf.geekdo-images.com/thumb.jpg</thumbnail>"
+        f'<name type="primary" sortindex="1" value="Tableau {number}"/>'
+        '<name type="alternate" value="Other"/><yearpublished value="1995"/>'
+        '<minplayers value="3"/><maxplayers value="4"/><playingtime value="120"/>'
+        '<minage value="10"/>'
+        '<link type="boardgamedesigner" id="1" value="Designer One"/>'
+        '<link type="boardgamepublisher" id="2" value="Publisher One"/>'
+        '<link type="boardgameexpansion" id="3" value="Base One" inbound="true"/>'
+        '<link type="boardgameexpansion" id="4" value="Its Expansion"/>'
+        "</item></items>"
+    )

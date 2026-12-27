@@ -44,6 +44,7 @@ def test_every_variable_is_one_the_container_reads() -> None:
         "BOWERSHELF_DISCOGS_TOKEN",
         "BOWERSHELF_IGDB_CLIENT_ID",
         "BOWERSHELF_IGDB_CLIENT_SECRET",
+        "BOWERSHELF_BGG_TOKEN",
     ],
 )
 def test_the_lookup_keys_are_masked_and_empty(name: str) -> None:

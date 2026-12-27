@@ -255,7 +255,8 @@ def test_the_content_policy(client: TestClient) -> None:
     assert policy == (
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';"
         " img-src 'self' blob: https://*.archive.org https://archive.org"
-        " https://cards.scryfall.io https://covers.openlibrary.org https://i.discogs.com"
+        " https://cards.scryfall.io https://cf.geekdo-images.com"
+        " https://covers.openlibrary.org https://i.discogs.com"
         " https://images.igdb.com;"
         " style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';"
         " frame-ancestors 'none'"

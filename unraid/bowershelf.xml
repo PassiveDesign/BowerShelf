@@ -21,5 +21,6 @@
   <Config Name="Discogs token" Target="BOWERSHELF_DISCOGS_TOKEN" Default="" Mode="" Description="Optional. A Discogs personal access token, for looking up records." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="IGDB client ID" Target="BOWERSHELF_IGDB_CLIENT_ID" Default="" Mode="" Description="Optional. The client ID of a Twitch application, for looking up video games." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="IGDB client secret" Target="BOWERSHELF_IGDB_CLIENT_SECRET" Default="" Mode="" Description="Optional. The secret of the same Twitch application." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="BoardGameGeek token" Target="BOWERSHELF_BGG_TOKEN" Default="" Mode="" Description="Optional. A BoardGameGeek API token, for looking up board games." Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Contact email" Target="BOWERSHELF_CONTACT_EMAIL" Default="" Mode="" Description="Optional. Told to MusicBrainz and the Cover Art Archive, as they ask, so they can reach you." Type="Variable" Display="always" Required="false" Mask="false"></Config>
 </Container>

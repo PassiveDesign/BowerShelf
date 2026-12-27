@@ -1469,6 +1469,331 @@
     }
   },
   {
+    "key": "board_game",
+    "label": "Board games",
+    "details_version": 1,
+    "allows_stacks": false,
+    "barcodes": "product",
+    "stores_covers": false,
+    "lookups": [
+      {
+        "key": "bgg",
+        "label": "BoardGameGeek",
+        "inputs": [
+          "text"
+        ],
+        "compare": false,
+        "scans": null,
+        "by_title": true
+      }
+    ],
+    "imports": [],
+    "filters": [
+      {
+        "key": "designer",
+        "label": "Designer",
+        "scope": "title",
+        "path": "designers"
+      },
+      {
+        "key": "publisher",
+        "label": "Publisher",
+        "scope": "title",
+        "path": "publishers"
+      },
+      {
+        "key": "condition",
+        "label": "Condition",
+        "scope": "copy",
+        "path": "condition"
+      },
+      {
+        "key": "complete",
+        "label": "Complete",
+        "scope": "copy",
+        "path": "complete"
+      },
+      {
+        "key": "sleeved",
+        "label": "Sleeved",
+        "scope": "copy",
+        "path": "sleeved"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "designer",
+        "label": "Designer",
+        "path": "designers[0]"
+      },
+      {
+        "key": "play_time",
+        "label": "Play time",
+        "path": "play_time"
+      },
+      {
+        "key": "players",
+        "label": "Most players",
+        "path": "max_players"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "designers",
+        "year",
+        "edition"
+      ],
+      "detail_fields": [
+        "name",
+        "designers",
+        "year",
+        "publishers",
+        "min_players",
+        "max_players",
+        "play_time",
+        "min_age",
+        "edition",
+        "expansion_of",
+        "bgg_id",
+        "barcodes"
+      ],
+      "copy_fields": [
+        "owner",
+        "condition",
+        "complete",
+        "sleeved",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "designers",
+        "year",
+        "publishers",
+        "min_players",
+        "max_players",
+        "play_time",
+        "min_age",
+        "edition",
+        "expansion_of",
+        "bgg_id",
+        "barcodes",
+        "owner",
+        "condition",
+        "complete",
+        "sleeved",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "people": [
+      "designers"
+    ],
+    "title_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "designers": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Designers"
+        },
+        "publishers": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publishers"
+        },
+        "min_players": {
+          "anyOf": [
+            {
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Players"
+        },
+        "max_players": {
+          "anyOf": [
+            {
+              "maximum": 999,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Players"
+        },
+        "play_time": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Play Time"
+        },
+        "min_age": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Age"
+        },
+        "edition": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Edition"
+        },
+        "expansion_of": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expansion Of"
+        },
+        "bgg_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bgg Id"
+        }
+      },
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "very_good",
+                "good",
+                "acceptable",
+                "poor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "complete": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Complete"
+        },
+        "sleeved": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sleeved"
+        }
+      },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
     "key": "magic",
     "label": "MTG",
     "details_version": 1,

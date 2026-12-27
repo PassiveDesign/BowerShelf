@@ -11,6 +11,7 @@ ENV = {
     KEY: "invented-key",
     "BOWERSHELF_IGDB_CLIENT_ID": "invented-id",
     "BOWERSHELF_IGDB_CLIENT_SECRET": "invented-key",
+    "BOWERSHELF_BGG_TOKEN": "invented-key",
     "BOWERSHELF_CONTACT_EMAIL": "owner@example.test",
 }
 PROBES = {
@@ -22,13 +23,19 @@ PROBES = {
     "api.upcitemdb.com": "/prod/trial/lookup",
     "id.twitch.tv": "/oauth2/token",
     "api.igdb.com": "/v4/games",
+    "boardgamegeek.com": "/xmlapi2/thing",
 }
 
 
 def answer_all(vendors: FakeVendors, answer: httpx2.Response | None = None) -> None:
     for host, path in PROBES.items():
         method = "POST" if host in _POSTED else "GET"
-        vendors.register(method, host, path, answer or httpx2.Response(200, json=_reply(host)))
+        ok = (
+            httpx2.Response(200, content=b"<items/>")
+            if host == "boardgamegeek.com"
+            else httpx2.Response(200, json=_reply(host))
+        )
+        vendors.register(method, host, path, answer or ok)
 
 
 _POSTED = ("id.twitch.tv", "api.igdb.com")
@@ -50,6 +57,7 @@ def test_each_configured_provider_is_called_once(
     answer_all(vendors)
     assert run(vendors, ENV) == 0
     assert sorted(capsys.readouterr().out.splitlines()) == [
+        "PASS BoardGameGeek",
         "PASS Cover Art Archive",
         "PASS Discogs",
         "PASS IGDB",
@@ -65,6 +73,7 @@ def test_each_configured_provider_is_called_once(
     assert f"SKIP Discogs: {KEY} is not set" in capsys.readouterr().out.splitlines()
     asked = [call.url.host for call in vendors.calls]
     assert "api.discogs.com" not in asked and "id.twitch.tv" not in asked
+    assert "boardgamegeek.com" not in asked
     assert len(vendors.calls) == 5
 
 

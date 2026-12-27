@@ -1,0 +1,186 @@
+"""Board games: BoardGameGeek, five seconds apart, and hand entry with no key."""
+
+import logging
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+from fastapi.testclient import TestClient
+
+from bowershelf.config import Settings
+from tests.conftest import Account, FakeClock, FakeVendors
+from tests.records import add, copy
+from tests.vendor_replies import bgg_search, bgg_thing
+
+API = "boardgamegeek.com"
+KEY = "BOWERSHELF_BGG_TOKEN"
+GAME = {"category": "board_game", "lookup": "bgg"}
+SEARCH = "/api/v1/lookups/search"
+FETCH = "/api/v1/lookups/fetch"
+
+
+def body(name: str = "Tableau One", **fields: Any) -> dict[str, Any]:
+    details = {"designers": ["Designer One"]}
+    return {"category": "board_game", "name": name, "details": details,
+            "copies": [copy()], **fields}  # fmt: skip
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(config_dir=tmp_path, lookup_keys={KEY: "invented-7"})
+
+
+def xml(vendors: FakeVendors, path: str, content: str) -> None:
+    reply = httpx2.Response(200, content=content.encode())
+    vendors.register("GET", API, f"/xmlapi2/{path}", reply)
+
+
+def search(client: TestClient, text: str = "tableau") -> httpx2.Response:
+    return client.post(SEARCH, json={**GAME, "by": "text", "text": text})
+
+
+def test_a_search_and_a_fetch_at_least_5_seconds_apart(
+    client: TestClient,
+    account: Account,
+    vendors: FakeVendors,
+    clock: FakeClock,
+    settings: Settings,
+) -> None:
+    times: list[float] = []
+
+    def answer(content: str) -> Any:
+        def reply(request: httpx2.Request) -> httpx2.Response:
+            times.append(clock.now().timestamp())
+            return httpx2.Response(200, content=content.encode())
+
+        return reply
+
+    vendors.register("GET", API, "/xmlapi2/search", answer(bgg_search(13, 13, 14)))
+    vendors.register("GET", API, "/xmlapi2/thing", answer(bgg_thing(13)))
+    found = search(client).json()["candidates"]
+    assert [(item["ref"], item["name"], item["detail"]) for item in found] == [
+        ("13", "Tableau 13", "1995"),
+        ("14", "Tableau 14", "1995"),
+    ]
+    draft = client.post(FETCH, json={**GAME, "ref": "13"}).json()
+    assert times[1] - times[0] >= 5
+    assert draft["draft"] == {
+        "name": "Tableau 13",
+        "year": 1995,
+        "barcodes": [],
+        "details": {
+            "designers": ["Designer One"],
+            "publishers": ["Publisher One"],
+            "min_players": 3,
+            "max_players": 4,
+            "play_time": 120,
+            "min_age": 10,
+            "expansion_of": "Base One",
+            "bgg_id": 13,
+        },
+    }
+    assert draft["image"] == "https://cf.geekdo-images.com/thumb.jpg"
+    assert vendors.calls[0].headers["authorization"] == "Bearer invented-7"
+    assert vendors.calls[0].url.params["type"] == "boardgame,boardgameexpansion"
+    client.post(FETCH, json={**GAME, "ref": "13"})
+    assert len(vendors.calls) == 2
+    assert list((settings.config_dir / "covers").iterdir()) == []
+
+
+def test_zero_and_missing_mean_not_given(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    bare = (
+        '<items><item id="5"><name type="primary" value="Bare"/><minplayers value="0"/>'
+        '<maxplayers value="x"/><thumbnail>https://example.test/a.jpg</thumbnail></item></items>'
+    )
+    xml(vendors, "thing", bare)
+    reply = client.post(FETCH, json={**GAME, "ref": "5"}).json()
+    assert reply["draft"]["details"] == {"bgg_id": 5}
+    assert (reply["draft"]["year"], reply["image"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("content", "status", "code"),
+    [
+        ('<!DOCTYPE items [<!ENTITY a "b">]><items/>', 200, "lookup_failed"),
+        ("<items/>", 500, "lookup_busy"),
+        ("", 401, "lookup_refused"),
+    ],
+)
+def test_a_bad_reply(
+    client: TestClient,
+    account: Account,
+    vendors: FakeVendors,
+    content: str,
+    status: int,
+    code: str,
+) -> None:
+    vendors.register("GET", API, "/xmlapi2/search", httpx2.Response(status, content=content))
+    assert search(client).json()["detail"]["code"] == code
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_searched_words_are_not_kept(
+    matches: bool,
+    client: TestClient,
+    account: Account,
+    vendors: FakeVendors,
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    xml(vendors, "search", bgg_search(13) if matches else "<items/>")
+    with caplog.at_level(logging.DEBUG, logger="bowershelf"):
+        assert search(client, "zyzzyva marmalade").status_code == 200
+        assert search(client, "zyzzyva  marmalade").status_code == 200
+    assert len(vendors.calls) == 1
+    files = [path for path in settings.config_dir.rglob("*") if path.is_file()]
+    assert "bowershelf.db" in {path.name for path in files}
+    for path in files:
+        data = path.read_bytes().lower()
+        assert b"zyzzyva" not in data and b"marmalade" not in data, path.name
+    # The words are in the address BoardGameGeek is asked at. No line of ours holds them.
+    ours = [record for record in caplog.records if record.name.startswith("bowershelf")]
+    assert all("zyzzyva" not in record.getMessage() for record in ours)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"details": {"artists": ["x"]}},
+        {"details": {"min_players": 4, "max_players": 2}},
+        {"details": {"min_players": 0}},
+        {"details": {"min_age": 100}},
+        {"copies": [copy(details={"sleeved": "some"})]},
+        {"copies": [copy(details={"completeness": "boxed"})]},
+    ],
+)
+def test_an_unknown_key_or_value_is_refused(
+    client: TestClient, account: Account, fields: dict[str, Any]
+) -> None:
+    assert client.post("/api/v1/titles", json=body(**fields)).status_code == 422
+
+
+def test_by_hand_with_filters_sorts_and_duplicates(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    held = copy(details={"complete": "no", "condition": "good"})
+    add(client, body("Big", details={"max_players": 8, "bgg_id": 3}, copies=[held]))
+    add(client, body("Small", details={"max_players": 2}))
+    params = {"category": "board_game", "sort": "players"}
+    listed = client.get("/api/v1/titles", params=params).json()
+    assert [item["name"] for item in listed["items"]] == ["Small", "Big"]
+    params = {"category": "board_game", "filter": "complete:no"}
+    filtered = client.get("/api/v1/titles", params=params).json()
+    assert [item["name"] for item in filtered["items"]] == ["Big"]
+    data = {
+        **body("Again", details={"bgg_id": 3}),
+        "copies": [{"id": "33333333-3333-4333-8333-333333333333", **copy()}],
+    }
+    entry = {"type": "title", "id": "22222222-2222-4222-8222-222222222222", "data": data}
+    reply = client.post(
+        "/api/v1/sync/additions", json={"user_id": account.user_id, "entries": [entry]}
+    ).json()
+    assert reply["results"][0]["possible_duplicates"] != [], reply
+    assert vendors.calls == []
