@@ -1,8 +1,8 @@
 // What one barcode is. The copy on this phone is asked first, connection or not.
 import { useCallback, useEffect, useState } from "react";
 
-import { api, ApiError, messageOf } from "../api/client";
-import type { Candidate, CategoryInfo, ListItem, Page, SearchReply } from "../api/types";
+import { api, messageOf } from "../api/client";
+import type { CategoryInfo, ListItem, Page, ScanReply } from "../api/types";
 import { moduleFor } from "../categories";
 import { newId } from "../forms/drafts";
 import { add, SAVED_HERE } from "../local/add";
@@ -12,11 +12,12 @@ import type { Snapshot } from "../local/snapshot";
 import { useSync } from "../local/sync";
 import { AddCopy } from "../parts/AddCopy";
 import { ErrorNote } from "../parts/ErrorNote";
-import { Matches } from "../parts/Matches";
 import { useToast } from "../parts/Toast";
 import { personName } from "../people";
 import { Link, navigate } from "../router";
 import { useSession } from "../session";
+import { askScan, byHand } from "./ask";
+import { Result } from "./Result";
 
 export interface Held {
   id: string;
@@ -51,73 +52,42 @@ export function knownAbout(code: string, copy: Snapshot | undefined): Known {
   return { titles, savedForLater: copy.scans.some((scan) => scan.code === code) };
 }
 
-/** Where a barcode can be looked up, category by category. */
-export const barcodeLookups = (categories: readonly CategoryInfo[]) =>
-  categories.flatMap((category) =>
-    category.lookups
-      .filter((lookup) => lookup.inputs.includes("barcode") && moduleFor(category.key))
-      .map((lookup) => ({ category: category.key, key: lookup.key, label: lookup.label })),
-  );
+function addByHand(
+  code: string,
+  categories: readonly CategoryInfo[],
+  fields: Record<string, string>,
+): string {
+  const category = byHand(code, categories);
+  return `/add?${new URLSearchParams({ ...(category ? { category } : {}), ...fields })}`;
+}
 
-function Offered({ code, category, lookup, label }: Record<string, string>) {
-  const [reply, setReply] = useState<SearchReply | null>(null);
+/** The server's one answer about a code this phone does not know. */
+function Scanned({ code }: { code: string }) {
+  const [answer, setAnswer] = useState<{ reply: ScanReply; again: boolean }>();
   const [problem, setProblem] = useState("");
-  const known = moduleFor(category!)?.lookups?.find((item) => item.key === lookup);
+  const [again, setAgain] = useState(false);
   useEffect(() => {
     let left = false;
-    api
-      .post<SearchReply>(
-        "/lookups/search",
-        { category, lookup, by: "barcode", text: code },
-        { quiet: true },
-      )
-      .then(
-        (found) => !left && setReply(found),
-        (error: unknown) => {
-          if (left) return;
-          const unset = error instanceof ApiError && error.code === "lookup_not_configured";
-          setProblem(unset ? `${label} needs a key` : messageOf(error));
-        },
-      );
+    setProblem("");
+    askScan(code, { again }).then(
+      (reply) => !left && setAnswer({ reply, again }),
+      (error: unknown) => !left && setProblem(messageOf(error)),
+    );
     return () => {
       left = true;
     };
-  }, [code, category, lookup, label]);
+  }, [code, again]);
 
-  // One or many, none is taken for the person.
-  const use = (candidate: Candidate, typed: string) =>
-    navigate(
-      `/add?${new URLSearchParams({
-        category: category!,
-        lookup: lookup!,
-        ref: candidate.ref,
-        barcode: code!,
-        ...(typed.trim() ? { etched: typed.trim() } : {}),
-      })}`,
-    );
+  if (problem) return <ErrorNote message={problem} />;
+  if (!answer || answer.again !== again) return <p role="status">Looking it up…</p>;
   return (
-    <section className="block" aria-label={`Found on ${label}`}>
-      <h3>{label}</h3>
-      <ErrorNote message={problem} />
-      {reply ? (
-        <Matches
-          category={category!}
-          lookup={lookup!}
-          reply={reply}
-          credit={known?.credit ?? ""}
-          badge={known?.badge}
-          onUse={use}
-        />
-      ) : problem ? null : (
-        <p role="status">Looking it up…</p>
-      )}
-    </section>
+    <Result
+      reply={answer.reply}
+      // One or many, none is taken for the person.
+      go={(fields) => navigate(`/add?${new URLSearchParams({ ...fields, barcode: code })}`)}
+      onAgain={() => setAgain(true)}
+    />
   );
-}
-
-function addByHand(categories: readonly CategoryInfo[], fields: Record<string, string>): string {
-  const category = categories.find((item) => moduleFor(item.key)?.barcodes)?.key;
-  return `/add?${new URLSearchParams({ ...(category ? { category } : {}), ...fields })}`;
 }
 
 function SaveForLater({ code }: { code: string }) {
@@ -169,7 +139,7 @@ function SaveForLater({ code }: { code: string }) {
         </button>
         <Link
           className="button-link"
-          to={addByHand(categories, {
+          to={addByHand(code, categories, {
             barcode: code,
             owner,
             ...(note.trim() ? { note: note.trim() } : {}),
@@ -236,17 +206,7 @@ export function FoundView({
       ))}
       {!owned.length && !wanted.length ? (
         <>
-          {online && titles !== null
-            ? barcodeLookups(categories).map((found) => (
-                <Offered
-                  key={`${found.category}-${found.key}`}
-                  code={code}
-                  category={found.category}
-                  lookup={found.key}
-                  label={found.label}
-                />
-              ))
-            : null}
+          {online && titles !== null ? <Scanned key={code} code={code} /> : null}
           <SaveForLater key={code} code={code} />
         </>
       ) : null}

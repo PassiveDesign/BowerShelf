@@ -6,7 +6,7 @@ import { api } from "../api/client";
 import type { Candidate, Code, Comparison, SearchReply } from "../api/types";
 import type { Badge } from "../categories/contract";
 import { useSession } from "../session";
-import { CandidateRow, Candidates } from "./Candidates";
+import { CandidateRow, Candidates, type Choosing, type Use } from "./Candidates";
 import { isComparison, matching, narrows, sorted, type Loaded } from "./codes";
 import { Field } from "../forms/Field";
 import { AT_ONCE, inTurn, pause } from "./inTurn";
@@ -75,8 +75,10 @@ export function MatchList({
   onType,
   onShow,
   onRest,
+  tag,
+  choices,
   onUse,
-}: {
+}: Choosing & {
   reply: SearchReply;
   credit: string;
   badge?: Badge;
@@ -89,7 +91,7 @@ export function MatchList({
   onType: (typed: string) => void;
   onShow: (ref: string) => void;
   onRest: () => void;
-  onUse: (candidate: Candidate) => void;
+  onUse: Use;
 }) {
   const { candidates } = reply;
   const automatic = candidates.length <= AT_ONCE;
@@ -100,7 +102,14 @@ export function MatchList({
     const held = loaded[candidate.ref];
     const asked = running.includes(candidate.ref);
     return (
-      <CandidateRow key={candidate.ref} candidate={candidate} busy={busy} onUse={onUse}>
+      <CandidateRow
+        key={candidate.ref}
+        candidate={candidate}
+        busy={busy}
+        tag={tag}
+        choices={choices}
+        onUse={onUse}
+      >
         {isComparison(held) ? (
           <About held={held} typed={typed} />
         ) : held ? (
@@ -213,8 +222,10 @@ function Comparing({
   credit,
   badge,
   busy,
+  tag,
+  choices,
   onUse,
-}: Omit<Props, "onUse"> & { onUse: (candidate: Candidate, typed: string) => void }) {
+}: Props) {
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
   const [typed, setTyped] = useState("");
   const [running, setRunning] = useState<string[]>([]);
@@ -275,26 +286,28 @@ function Comparing({
       onRest={() =>
         start(reply.candidates.map((item) => item.ref).filter((ref) => !loaded[ref]))
       }
-      onUse={(candidate) => {
+      tag={tag}
+      choices={choices}
+      onUse={(candidate, choice) => {
         // Choosing stops the rest.
         stop.current.abort();
         setRunning([]);
         setWaiting(0);
         setGaveUp(true);
-        onUse(candidate, typed);
+        onUse(candidate, typed, choice);
       }}
     />
   );
 }
 
-interface Props {
+interface Props extends Choosing {
   category: string;
   lookup: string;
   reply: SearchReply;
   credit: string;
   badge?: Badge;
   busy?: boolean;
-  onUse: (candidate: Candidate, typed: string) => void;
+  onUse: (candidate: Candidate, typed: string, choice?: string) => void;
 }
 
 /** The candidates of a lookup, with their differences when the server can tell them. */
@@ -304,7 +317,9 @@ export function Matches(props: Props) {
     .find((item) => item.key === props.category)
     ?.lookups.find((item) => item.key === props.lookup)?.compare;
   if (!compares || props.reply.candidates.length === 0) {
-    return <Candidates {...props} onUse={(candidate) => props.onUse(candidate, "")} />;
+    return (
+      <Candidates {...props} onUse={(candidate, choice) => props.onUse(candidate, "", choice)} />
+    );
   }
   return <Comparing {...props} />;
 }

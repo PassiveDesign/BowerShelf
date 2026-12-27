@@ -1,0 +1,44 @@
+// What this is, and whose data it shows.
+import { useLoad } from "../api/load";
+import type { Service } from "../api/types";
+import { modules } from "../categories";
+import { ErrorNote } from "../parts/ErrorNote";
+import { VendorBadge } from "../parts/VendorBadge";
+import { useSession } from "../session";
+
+const badgeOf = (service: string) =>
+  modules.flatMap((module) => module.lookups ?? []).find((lookup) => lookup.key === service)?.badge;
+
+export function About() {
+  const { settings } = useSession();
+  const { data, error } = useLoad<Service[]>("/lookups");
+  return (
+    <div className="page">
+      <h1>About</h1>
+      <p>BowerShelf {settings.version}, under the MIT licence.</p>
+      <p>
+        <a href="/third-party.txt" target="_blank" rel="noopener">
+          Licences of what it is built from
+        </a>
+      </p>
+      <h2>Where details come from</h2>
+      <ErrorNote message={error?.message} />
+      <ul className="list">
+        {data?.map((service) => (
+          <li key={service.key} className="block">
+            <h3>{service.label}</h3>
+            {service.notice ? <p>{service.notice}</p> : null}
+            {service.page ? (
+              <p>
+                <a href={service.page} target="_blank" rel="noopener">
+                  {service.label} web site
+                </a>
+              </p>
+            ) : null}
+            <VendorBadge badge={badgeOf(service.key)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

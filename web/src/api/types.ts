@@ -143,7 +143,14 @@ export interface CategoryInfo {
   sorts: { key: string; label: string; path: string }[];
   /** Title details that name creators, for search. */
   people: string[];
-  lookups: { key: string; label: string; inputs: string[]; compare?: boolean }[];
+  lookups: {
+    key: string;
+    label: string;
+    inputs: string[];
+    compare?: boolean;
+    scans?: string[] | null;
+    by_title?: boolean;
+  }[];
   /** Missing in an account kept by an older version. */
   stores_covers?: boolean;
   imports: { key: string; label: string; hint: string }[];
@@ -157,6 +164,57 @@ export interface Candidate {
   image: string | null;
   /** The vendor's names for what it is, such as a format. */
   formats?: string[];
+  /** In a scan's answer: the categories that take it for their own. */
+  categories?: string[];
+}
+
+export interface LookupTrouble {
+  code: string;
+  message: string;
+  seconds: number | null;
+}
+
+/** What one service said about a scanned code. */
+export interface ScanFound {
+  lookup: string;
+  label: string;
+  categories: string[];
+  candidates: Candidate[];
+  more: boolean;
+  problem: LookupTrouble | null;
+}
+
+export interface Remembered {
+  category: string;
+  name: string;
+  lookup: string | null;
+  ref: string | null;
+  title_id: string | null;
+}
+
+export interface ShopAnswer {
+  asked: boolean;
+  label: string;
+  title: string;
+  problem: LookupTrouble | null;
+}
+
+/** A category that is searched by name when a code means nothing to it. */
+export interface ByTitle {
+  category: string;
+  lookup: string;
+  label: string;
+}
+
+export interface ShopReply {
+  shop: ShopAnswer | null;
+  by_title: ByTitle[];
+}
+
+export interface ScanReply extends ShopReply {
+  code: string;
+  remembered: Remembered[];
+  found: ScanFound[];
 }
 
 export interface Code {
@@ -203,6 +261,7 @@ export interface Service {
   configured: boolean;
   state: "no_key" | "unused" | "ok" | "busy" | "refused" | "failed";
   notice: string;
+  page?: string;
 }
 
 export interface ImportRow {

@@ -66,8 +66,8 @@ describe("what a scan says", () => {
 
   it("looks an unknown code up when online, and chooses nothing", () => {
     const page = show(knownAbout(CODE, snapshot([])), true);
-    expect(page).toContain("Discogs");
     expect(page).toContain("Looking it up");
+    expect(page).not.toContain("Use this");
     expect(page).toContain("Save for later");
   });
 
@@ -76,7 +76,7 @@ describe("what a scan says", () => {
     for (const words of ["Save for later", "Add by hand", "Owner", "Note"]) {
       expect(page).toContain(words);
     }
-    expect(page).not.toContain("Discogs");
+    expect(page).not.toContain("Looking it up");
   });
 
   it("never says you do not own it when there is no copy", () => {

@@ -4,6 +4,7 @@ import { Empty } from "./parts/Empty";
 import { SyncBanner } from "./parts/SyncBanner";
 import { ToastProvider } from "./parts/Toast";
 import { Link, match, useRoute, type Route } from "./router";
+import { About } from "./screens/About";
 import { Add } from "./screens/Add";
 import { Bin } from "./screens/Bin";
 import { Collection } from "./screens/Collection";
@@ -88,6 +89,7 @@ function screen(route: Route): ReactNode {
   if (match("/bin", route.path)) return <Bin />;
   if (match("/more", route.path)) return <More />;
   if (match("/settings", route.path)) return <Settings />;
+  if (match("/about", route.path)) return <About />;
   return (
     <Empty title="There is nothing here">
       <Link to="/">Go to the home page</Link>

@@ -38,6 +38,8 @@ MUSICBRAINZ = Vendor(
     hosts={"musicbrainz.org": 1.1},
     probe=_probe_musicbrainz,
     contact_in_agent=True,
+    notice="Release matches from MusicBrainz.",
+    page="https://musicbrainz.org/",
 )
 COVER_ART = Vendor(
     key="coverartarchive",
@@ -46,6 +48,8 @@ COVER_ART = Vendor(
     hosts={"coverartarchive.org": 1.0, "archive.org": 1.0, ".archive.org": 1.0},
     probe=_probe_archive,
     contact_in_agent=True,
+    notice="Covers from the Cover Art Archive.",
+    page="https://coverartarchive.org/",
 )
 
 

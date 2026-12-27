@@ -177,6 +177,7 @@ def _service(access: Access, vendor: Vendor) -> Record:
         "configured": state != "no_key",
         "state": state,
         "notice": vendor.notice,
+        "page": vendor.page,
     }
 
 

@@ -349,6 +349,7 @@ DISCOGS = Vendor(
     image_hosts=("i.discogs.com",),
     cache_seconds=5 * 60 * 60,  # the terms allow six hours
     notice=NOTICE,
+    page="https://www.discogs.com/",
 )
 
 

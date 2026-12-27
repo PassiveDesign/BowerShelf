@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
-import type { Candidate, Duplicate, Scan, SearchReply, Side } from "../api/types";
+import type { Duplicate, Scan, ScanReply, Side } from "../api/types";
 import { moduleFor } from "../categories";
 import { current } from "../local/copy";
 import { useLink } from "../local/link";
@@ -12,61 +12,56 @@ import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
-import { Matches } from "../parts/Matches";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useUndo } from "../parts/useUndo";
 import { personName } from "../people";
 import { Link, navigate } from "../router";
-import { barcodeLookups } from "../scan/Found";
+import { askScan, byHand } from "../scan/ask";
+import { Result } from "../scan/Result";
 import { useSession } from "../session";
 
 /** How many are looked up without being asked. */
 const AT_FIRST = 5;
 
-type Lookup = ReturnType<typeof barcodeLookups>[number];
+/** What the server said about a saved barcode, or why it could not. */
+export type Asked = { reply: ScanReply } | { problem: string };
 
-export interface Result {
-  lookup: Lookup;
-  reply?: SearchReply;
-  problem?: string;
+export type Results = Record<string, Asked>; // by scan
+
+// Going on would only meet the same again.
+const STOPS = ["lookup_busy", "lookup_not_configured", "lookup_used_up"];
+
+function stopping(reply: ScanReply): string {
+  const said = [...reply.found, ...(reply.shop ? [reply.shop] : [])];
+  const one = said.find(({ problem }) => problem && STOPS.includes(problem.code));
+  return one ? `${one.label}: ${one.problem!.message}` : "";
 }
 
-export type Results = Record<string, Result[]>; // by scan
-
 /**
- * Look barcodes up one after another. A service that is busy or has no key stops the run,
- * and its sentence is returned.
+ * Look barcodes up one after another. A service that is busy, used up or without a key stops
+ * the run, and its sentence is returned.
  */
 export async function lookUpInTurn(
   scans: readonly { id: string; code: string }[],
-  lookups: readonly Lookup[],
-  search: (lookup: Lookup, code: string) => Promise<SearchReply>,
-  report: (scan: string, results: Result[]) => void,
+  ask: (code: string) => Promise<ScanReply>,
+  report: (scan: string, asked: Asked) => void,
 ): Promise<string> {
   for (const scan of scans) {
-    const results: Result[] = [];
-    for (const lookup of lookups) {
-      try {
-        results.push({ lookup, reply: await search(lookup, scan.code) });
-      } catch (error) {
-        const stops = ["lookup_busy", "lookup_not_configured"];
-        if (error instanceof ApiError && stops.includes(error.code)) {
-          return `${lookup.label}: ${error.message}`;
-        }
-        results.push({ lookup, problem: messageOf(error) });
+    try {
+      const reply = await ask(scan.code);
+      const sentence = stopping(reply);
+      // What another service did find is still shown.
+      if (!sentence || reply.found.some((one) => one.candidates.length)) {
+        report(scan.id, { reply });
       }
+      if (sentence) return sentence;
+    } catch (error) {
+      if (error instanceof ApiError && STOPS.includes(error.code)) return error.message;
+      report(scan.id, { problem: messageOf(error) });
     }
-    report(scan.id, results);
   }
   return "";
 }
-
-const search = (lookup: Lookup, code: string) =>
-  api.post<SearchReply>(
-    "/lookups/search",
-    { category: lookup.category, lookup: lookup.key, by: "barcode", text: code },
-    { quiet: true },
-  );
 
 /** Where "Add by hand" and "Use this" go: the form, filled in from the saved scan. */
 export function addAddress(scan: Scan, fields: Record<string, string>): string {
@@ -87,34 +82,25 @@ export interface Owned {
 
 export function ScanItem({
   scan,
-  results,
+  asked,
   owned,
   online,
   onLookUp,
+  onAgain,
   onAddCopy,
   onDismiss,
 }: {
   scan: Scan;
-  results?: Result[];
+  asked?: Asked;
   owned: Owned[]; // titles that have this barcode by now
   online: boolean;
   onLookUp: () => void;
+  onAgain: () => void;
   onAddCopy: (title: Owned) => void;
   onDismiss: () => void;
 }) {
   const { users, categories } = useSession();
-  const byHand = categories.find((item) => moduleFor(item.key)?.barcodes)?.key;
-  const use = (lookup: Lookup) => (candidate: Candidate, typed: string) =>
-    navigate(
-      addAddress(scan, {
-        category: lookup.category,
-        lookup: lookup.key,
-        ref: candidate.ref,
-        ...(typed.trim() ? { etched: typed.trim() } : {}),
-      }),
-    );
-  const known = (lookup: Lookup) =>
-    moduleFor(lookup.category)?.lookups?.find((item) => item.key === lookup.key);
+  const category = byHand(scan.code, categories);
   return (
     <li className="block">
       <h3>{scan.code}</h3>
@@ -138,30 +124,23 @@ export function ScanItem({
           ) : null}
         </p>
       ))}
-      {results?.map((result) => (
-        <div key={`${result.lookup.category}-${result.lookup.key}`}>
-          <ErrorNote message={result.problem} />
-          {result.reply ? (
-            <Matches
-              category={result.lookup.category}
-              lookup={result.lookup.key}
-              reply={result.reply}
-              credit={known(result.lookup)?.credit ?? ""}
-              badge={known(result.lookup)?.badge}
-              onUse={use(result.lookup)}
-            />
-          ) : null}
-        </div>
-      ))}
+      {asked && "problem" in asked ? <ErrorNote message={asked.problem} /> : null}
+      {asked && "reply" in asked ? (
+        <Result
+          reply={asked.reply}
+          go={(fields) => navigate(addAddress(scan, fields))}
+          onAgain={onAgain}
+        />
+      ) : null}
       <div className="actions">
-        {online && !results ? (
+        {online && !asked ? (
           <button type="button" onClick={onLookUp}>
             Look up
           </button>
         ) : null}
         <Link
           className="button-link"
-          to={addAddress(scan, byHand ? { category: byHand } : {})}
+          to={addAddress(scan, category ? { category } : {})}
         >
           Add by hand
         </Link>
@@ -184,7 +163,6 @@ function Name({ side }: { side: Side }) {
 }
 
 export function Needs() {
-  const { categories } = useSession();
   const { state, version } = useLink();
   const online = state === "online";
   const scans = useLoad<{ items: Scan[] }>("/scans");
@@ -196,26 +174,24 @@ export function Needs() {
   const [copy, setCopy] = useState<Snapshot>();
   const [dismissing, setDismissing] = useState<Scan | null>(null);
   const [adding, setAdding] = useState<{ scan: Scan; title: Owned } | null>(null);
-  const asked = useRef(new Set<string>());
+  const started = useRef(new Set<string>());
 
   useEffect(() => void current().then(setCopy), [version, scans.data]);
 
-  const lookUp = useCallback(
-    async (wanted: Scan[]) => {
-      for (const scan of wanted) asked.current.add(scan.id);
-      const report = (scan: string, found: Result[]) =>
-        setResults((before) => ({ ...before, [scan]: found }));
-      const sentence = await lookUpInTurn(wanted, barcodeLookups(categories), search, report);
-      setStopped(sentence);
-    },
-    [categories],
-  );
+  const lookUp = useCallback(async (wanted: Scan[], shop: boolean, again = false) => {
+    for (const scan of wanted) started.current.add(scan.id);
+    const report = (scan: string, said: Asked) =>
+      setResults((before) => ({ ...before, [scan]: said }));
+    const ask = (code: string) => askScan(code, { shop, again });
+    setStopped(await lookUpInTurn(wanted, ask, report));
+  }, []);
 
   const items = scans.data?.items;
   useEffect(() => {
     if (!online || !items || stopped) return;
-    const first = items.slice(0, AT_FIRST).filter((scan) => !asked.current.has(scan.id));
-    if (first.length) void lookUp(first);
+    const first = items.slice(0, AT_FIRST).filter((scan) => !started.current.has(scan.id));
+    // Without a press, the daily allowance of the shop titles is never spent.
+    if (first.length) void lookUp(first, false);
   }, [online, items, stopped, lookUp]);
 
   async function keepBoth(flag: Duplicate) {
@@ -249,13 +225,14 @@ export function Needs() {
           <ScanItem
             key={scan.id}
             scan={scan}
-            results={results[scan.id]}
+            asked={results[scan.id]}
             owned={ownedWith(scan.code)}
             online={online}
             onLookUp={() => {
               setStopped("");
-              void lookUp([scan]);
+              void lookUp([scan], true);
             }}
+            onAgain={() => void lookUp([scan], true, true)}
             onAddCopy={(title) => setAdding({ scan, title })}
             onDismiss={() => setDismissing(scan)}
           />

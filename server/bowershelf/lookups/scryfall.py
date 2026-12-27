@@ -42,6 +42,8 @@ SCRYFALL = Vendor(
     hosts={"api.scryfall.com": 0.5, ".scryfall.io": 0.1},
     probe=_probe,
     image_hosts=("cards.scryfall.io",),
+    notice="Card data and images from Scryfall.",
+    page="https://scryfall.com/",
 )
 
 

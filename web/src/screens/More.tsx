@@ -13,6 +13,7 @@ export function More() {
           ["/locations", "Locations", "Where things are kept"],
           ["/bin", "Bin", "Deleted in the last 30 days"],
           ["/settings", "Settings", "Theme, people and sign out"],
+          ["/about", "About", "The version, and where details come from"],
         ].map(([to, title, note]) => (
           <li key={to}>
             <Link to={to!} className="row-link">

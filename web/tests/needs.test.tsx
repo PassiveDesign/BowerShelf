@@ -4,8 +4,8 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/api/client";
-import type { Candidate, Scan } from "../src/api/types";
-import { addAddress, lookUpInTurn, ScanItem, type Result } from "../src/screens/Needs";
+import type { Candidate, LookupTrouble, Scan, ScanReply } from "../src/api/types";
+import { addAddress, lookUpInTurn, ScanItem, type Asked } from "../src/screens/Needs";
 
 vi.mock("../src/session", () => ({
   useSession: () => ({
@@ -26,13 +26,29 @@ const scan: Scan = {
   updated_at: "",
   deleted_at: null,
 };
-const lookup = { category: "vinyl", key: "discogs", label: "Discogs" };
 const candidate = (ref: string): Candidate => ({
   ref,
   name: `Album ${ref}`,
   detail: "",
   link: `https://example.test/${ref}`,
   image: null,
+  categories: ["vinyl"],
+});
+const answer = (refs: string[], problem: LookupTrouble | null = null): ScanReply => ({
+  code: scan.code,
+  remembered: [],
+  found: [
+    {
+      lookup: "discogs",
+      label: "Discogs",
+      categories: ["vinyl"],
+      candidates: refs.map(candidate),
+      more: false,
+      problem,
+    },
+  ],
+  shop: null,
+  by_title: [],
 });
 
 describe("a saved barcode", () => {
@@ -40,17 +56,15 @@ describe("a saved barcode", () => {
     ["two candidates", ["1", "2"]],
     ["one candidate", ["1"]],
   ])("shows %s and chooses none", (_, refs) => {
-    const results: Result[] = [
-      { lookup, reply: { candidates: refs.map(candidate), more: false } },
-    ];
     const onAddCopy = vi.fn();
     const html = renderToString(
       createElement(ScanItem, {
         scan,
-        results,
+        asked: { reply: answer(refs) },
         owned: [],
         online: true,
         onLookUp: () => {},
+        onAgain: () => {},
         onAddCopy,
         onDismiss: () => {},
       }),
@@ -73,29 +87,31 @@ describe("a saved barcode", () => {
     });
   });
 
-  it.each(["lookup_busy", "lookup_not_configured"])("stops the run at %s", async (code) => {
-    const search = vi.fn(async (_: unknown, barcode: string) => {
-      if (barcode === "b") throw new ApiError(503, code, "Not now");
-      return { candidates: [], more: false };
-    });
-    const reported: string[] = [];
-    const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
-    const sentence = await lookUpInTurn(scans, [lookup], search, (id) => reported.push(id));
-    expect(sentence).toBe("Discogs: Not now");
-    expect(reported).toEqual(["a"]);
-    expect(search).toHaveBeenCalledTimes(2);
-  });
+  it.each(["lookup_busy", "lookup_not_configured", "lookup_used_up"])(
+    "stops the run at %s",
+    async (code) => {
+      const ask = vi.fn(async (barcode: string) =>
+        answer([], barcode === "b" ? { code, message: "Not now", seconds: null } : null),
+      );
+      const reported: string[] = [];
+      const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
+      expect(await lookUpInTurn(scans, ask, (id) => reported.push(id))).toBe("Discogs: Not now");
+      expect(reported).toEqual(["a"]);
+      expect(ask).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("goes on after any other failure", async () => {
-    const search = async (_: unknown, barcode: string) => {
+    const ask = async (barcode: string) => {
       if (barcode === "a") throw new ApiError(502, "lookup_failed", "Odd reply");
-      return { candidates: [], more: false };
+      return answer([]);
     };
-    const reported: Result[][] = [];
+    const reported: Asked[] = [];
     const scans = ["a", "b"].map((id) => ({ id, code: id }));
-    expect(await lookUpInTurn(scans, [lookup], search, (_, found) => reported.push(found))).toBe(
-      "",
-    );
-    expect(reported.map(([result]) => result!.problem ?? "ok")).toEqual(["Odd reply", "ok"]);
+    expect(await lookUpInTurn(scans, ask, (_, asked) => reported.push(asked))).toBe("");
+    expect(reported.map((asked) => ("problem" in asked ? asked.problem : "ok"))).toEqual([
+      "Odd reply",
+      "ok",
+    ]);
   });
 });

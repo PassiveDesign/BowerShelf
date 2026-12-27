@@ -7,19 +7,40 @@ import { VendorBadge } from "./VendorBadge";
 
 export const NOT_FOUND = "Not found. Try another search or add it by hand";
 
+export interface Choosing {
+  /** What it is, shown with each candidate. */
+  tag?: (candidate: Candidate) => string;
+  /** What it can be used as. With two or more, each has its own button. */
+  choices?: (candidate: Candidate) => readonly { key: string; words: string }[];
+}
+
+export type Use = (candidate: Candidate, choice?: string) => void;
+
 export function CandidateRow({
   candidate,
   busy = false,
-  actions,
+  tag,
+  choices,
   children,
   onUse,
-}: {
+}: Choosing & {
   candidate: Candidate;
   busy?: boolean;
-  actions?: ReactNode; // instead of "Use this"
   children?: ReactNode; // more about it
-  onUse: (candidate: Candidate) => void;
+  onUse: Use;
 }) {
+  const offered = choices?.(candidate) ?? [];
+  const button = (words: string, choice?: string) => (
+    <button
+      key={choice ?? words}
+      type="button"
+      disabled={busy}
+      aria-label={`${words}: ${candidate.name}`}
+      onClick={() => onUse(candidate, choice)}
+    >
+      {words}
+    </button>
+  );
   return (
     <li className="candidate">
       {candidate.image ? (
@@ -27,6 +48,7 @@ export function CandidateRow({
       ) : null}
       <span className="row-text">
         <b>{candidate.name}</b>
+        {tag ? <small>{tag(candidate)}</small> : null}
         <small>{candidate.detail}</small>
         <small>
           <a href={candidate.link} target="_blank" rel="noopener">
@@ -34,16 +56,9 @@ export function CandidateRow({
           </a>
         </small>
       </span>
-      {actions ?? (
-        <button
-          type="button"
-          disabled={busy}
-          aria-label={`Use this: ${candidate.name}`}
-          onClick={() => onUse(candidate)}
-        >
-          Use this
-        </button>
-      )}
+      {offered.length > 1
+        ? offered.map((choice) => button(choice.words, choice.key))
+        : button("Use this", offered[0]?.key)}
       {children}
     </li>
   );
@@ -54,13 +69,15 @@ export function Candidates({
   credit,
   badge,
   busy = false,
+  tag,
+  choices,
   onUse,
-}: {
+}: Choosing & {
   reply: SearchReply;
   credit: string;
   badge?: Badge;
   busy?: boolean;
-  onUse: (candidate: Candidate) => void;
+  onUse: Use;
 }) {
   if (reply.candidates.length === 0) return <p role="status">{NOT_FOUND}</p>;
   return (
@@ -69,7 +86,14 @@ export function Candidates({
       <VendorBadge badge={badge} />
       <ul className="list">
         {reply.candidates.map((candidate) => (
-          <CandidateRow key={candidate.ref} candidate={candidate} busy={busy} onUse={onUse} />
+          <CandidateRow
+            key={candidate.ref}
+            candidate={candidate}
+            busy={busy}
+            tag={tag}
+            choices={choices}
+            onUse={onUse}
+          />
         ))}
       </ul>
       {reply.more ? <p className="muted">There are more. Add a word to narrow it down</p> : null}
