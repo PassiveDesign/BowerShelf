@@ -126,6 +126,18 @@ _OTHERS: tuple[tuple[str, str, dict[str, Any], dict[str, Any]], ...] = (
         {"artists": ["Artist C"], "label": "Label C", "genres": ["Jazz"], "styles": ["Bop"]},
         {"media_condition": "NM", "case_condition": "VG", "matrix_runout": "INV-1"},
     ),
+    (
+        "book",
+        "Volume One",
+        {
+            "authors": ["Writer One"],
+            "publisher": "Press One",
+            "language": "English",
+            "format": "Paperback",
+            "series": "Series One",
+        },
+        {"condition": "good", "signed": "yes"},
+    ),
 )
 
 

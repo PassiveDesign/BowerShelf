@@ -194,3 +194,32 @@ def nine_pressings() -> list[dict[str, Any]]:
             changed |= {"year": 0, "released": ""}
         found.append(discogs_release(number, **changed))
     return found
+
+
+def ol_edition(number: int = 1, **changed: Any) -> dict[str, Any]:
+    """One row of Open Library's ``/query.json``."""
+    reply: dict[str, Any] = {
+        "key": f"/books/OL{number}M",
+        "title": "Volume One",
+        "publishers": ["Press One"],
+        "publish_date": "2011",
+        "physical_format": "Paperback",
+        "number_of_pages": 400 + number,
+        "covers": [-1, 100 + number],
+        "languages": [{"key": "/languages/eng"}],
+    }
+    return {**reply, **changed}
+
+
+def ol_details(number: int = 1, **changed: Any) -> dict[str, Any]:
+    """Open Library's ``/api/books`` with ``jscmd=details``."""
+    details: dict[str, Any] = {
+        **ol_edition(number),
+        "subtitle": "Part One",
+        "publish_date": "March 5, 1997",
+        "series": ["Series One (2)"],
+        "authors": [{"key": "/authors/OL1A", "name": "Writer One"}],
+        "isbn_13": ["9780261103573"],
+        **changed,
+    }
+    return {f"OLID:OL{number}M": {"bib_key": f"OLID:OL{number}M", "details": details}}

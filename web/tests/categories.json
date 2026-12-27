@@ -865,6 +865,338 @@
     }
   },
   {
+    "key": "book",
+    "label": "Books",
+    "details_version": 1,
+    "allows_stacks": false,
+    "barcodes": "product",
+    "stores_covers": false,
+    "lookups": [
+      {
+        "key": "openlibrary",
+        "label": "Open Library",
+        "inputs": [
+          "isbn",
+          "text"
+        ],
+        "compare": false,
+        "scans": [
+          "978",
+          "979"
+        ],
+        "by_title": false
+      }
+    ],
+    "imports": [],
+    "filters": [
+      {
+        "key": "author",
+        "label": "Author",
+        "scope": "title",
+        "path": "authors"
+      },
+      {
+        "key": "publisher",
+        "label": "Publisher",
+        "scope": "title",
+        "path": "publisher"
+      },
+      {
+        "key": "language",
+        "label": "Language",
+        "scope": "title",
+        "path": "language"
+      },
+      {
+        "key": "format",
+        "label": "Format",
+        "scope": "title",
+        "path": "format"
+      },
+      {
+        "key": "series",
+        "label": "Series",
+        "scope": "title",
+        "path": "series"
+      },
+      {
+        "key": "condition",
+        "label": "Condition",
+        "scope": "copy",
+        "path": "condition"
+      },
+      {
+        "key": "signed",
+        "label": "Signed",
+        "scope": "copy",
+        "path": "signed"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "author",
+        "label": "Author",
+        "path": "authors[0]"
+      },
+      {
+        "key": "series",
+        "label": "Series",
+        "path": "series"
+      },
+      {
+        "key": "publisher",
+        "label": "Publisher",
+        "path": "publisher"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "authors",
+        "year",
+        "format"
+      ],
+      "detail_fields": [
+        "name",
+        "authors",
+        "year",
+        "publisher",
+        "format",
+        "language",
+        "series",
+        "series_number",
+        "isbn",
+        "pages",
+        "publish_date",
+        "open_library_id",
+        "barcodes"
+      ],
+      "copy_fields": [
+        "owner",
+        "condition",
+        "signed",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "authors",
+        "year",
+        "publisher",
+        "format",
+        "language",
+        "series",
+        "series_number",
+        "isbn",
+        "pages",
+        "publish_date",
+        "open_library_id",
+        "barcodes",
+        "owner",
+        "condition",
+        "signed",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "people": [
+      "authors"
+    ],
+    "title_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "authors": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Authors"
+        },
+        "publisher": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publisher"
+        },
+        "format": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "series": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series"
+        },
+        "series_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Series Number"
+        },
+        "isbn": {
+          "anyOf": [
+            {
+              "maxLength": 20,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Isbn"
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pages"
+        },
+        "publish_date": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Publish Date"
+        },
+        "open_library_id": {
+          "anyOf": [
+            {
+              "pattern": "^OL[0-9]{1,12}M$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Open Library Id"
+        }
+      },
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "fine",
+                "very_good",
+                "good",
+                "fair",
+                "poor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "enum": [
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        }
+      },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
     "key": "magic",
     "label": "MTG",
     "details_version": 1,

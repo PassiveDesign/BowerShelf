@@ -13,6 +13,7 @@ PROBES = {
     "musicbrainz.org": "/ws/2/url",
     "coverartarchive.org": "/release/76df3287-6cda-33eb-8e9a-044b5e15ffdd/front-250",
     "api.scryfall.com": "/cards/isd/51",
+    "openlibrary.org": "/query.json",
 }
 
 
@@ -34,6 +35,7 @@ def test_each_configured_provider_is_called_once(
         "PASS Cover Art Archive",
         "PASS Discogs",
         "PASS MusicBrainz",
+        "PASS Open Library",
         "PASS Scryfall",
     ]
     assert sorted(call.url.host for call in vendors.calls) == sorted(PROBES)
@@ -42,7 +44,7 @@ def test_each_configured_provider_is_called_once(
     assert run(vendors, {}) == 0
     assert f"SKIP Discogs: {KEY} is not set" in capsys.readouterr().out.splitlines()
     assert "api.discogs.com" not in [call.url.host for call in vendors.calls]
-    assert len(vendors.calls) == 3
+    assert len(vendors.calls) == 4
 
 
 def timeout(request: httpx2.Request) -> httpx2.Response:
