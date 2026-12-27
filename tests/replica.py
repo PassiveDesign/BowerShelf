@@ -118,6 +118,17 @@ class _Home:
         _ok(self.first.post(f"/api/v1/bin/{deletion_id}/restore"))
 
 
+# Something to filter and sort by in each of the other categories.
+_OTHERS: tuple[tuple[str, str, dict[str, Any], dict[str, Any]], ...] = (
+    (
+        "cd",
+        "Disc One",
+        {"artists": ["Artist C"], "label": "Label C", "genres": ["Jazz"], "styles": ["Bop"]},
+        {"media_condition": "NM", "case_condition": "VG", "matrix_runout": "INV-1"},
+    ),
+)
+
+
 def _collection(home: _Home, covers: Any, vendors: FakeVendors) -> None:
     """About twenty titles, with every kind of tie made on purpose."""
     first, second = home.first, home.second
@@ -275,6 +286,12 @@ def _collection(home: _Home, covers: Any, vendors: FakeVendors) -> None:
     home.later()
     for name in ("Last One", "Last Two", "Last Three", "Last Four"):
         home.record(name, {"artists": ["Artist L"], "label": "Label L"})
+
+    home.later()
+    for category, name, details, held in _OTHERS:
+        home.title(
+            {"category": category, "name": name, "details": details, "copies": [copy(details=held)]}
+        )
 
 
 def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:

@@ -455,6 +455,416 @@
     }
   },
   {
+    "key": "cd",
+    "label": "CDs",
+    "details_version": 1,
+    "allows_stacks": false,
+    "barcodes": "product",
+    "stores_covers": true,
+    "lookups": [
+      {
+        "key": "discogs",
+        "label": "Discogs",
+        "inputs": [
+          "barcode",
+          "text",
+          "release_url"
+        ],
+        "compare": true,
+        "scans": [],
+        "by_title": false
+      }
+    ],
+    "imports": [],
+    "filters": [
+      {
+        "key": "genre",
+        "label": "Genre",
+        "scope": "title",
+        "path": "genres"
+      },
+      {
+        "key": "style",
+        "label": "Style",
+        "scope": "title",
+        "path": "styles"
+      },
+      {
+        "key": "label",
+        "label": "Label",
+        "scope": "title",
+        "path": "label"
+      },
+      {
+        "key": "media_condition",
+        "label": "Media condition",
+        "scope": "copy",
+        "path": "media_condition"
+      },
+      {
+        "key": "case_condition",
+        "label": "Case condition",
+        "scope": "copy",
+        "path": "case_condition"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "artist",
+        "label": "Artist",
+        "path": "artists[0]"
+      },
+      {
+        "key": "label",
+        "label": "Label",
+        "path": "label"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "artists",
+        "year",
+        "format_text"
+      ],
+      "detail_fields": [
+        "name",
+        "artists",
+        "year",
+        "label",
+        "catalogue_number",
+        "country",
+        "release_date",
+        "format_text",
+        "discs",
+        "genres",
+        "styles",
+        "track_list",
+        "discogs_id",
+        "barcodes"
+      ],
+      "copy_fields": [
+        "owner",
+        "media_condition",
+        "case_condition",
+        "matrix_runout",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "artists",
+        "year",
+        "label",
+        "catalogue_number",
+        "country",
+        "release_date",
+        "format_text",
+        "discs",
+        "genres",
+        "styles",
+        "track_list",
+        "discogs_id",
+        "barcodes",
+        "owner",
+        "media_condition",
+        "case_condition",
+        "matrix_runout",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "people": [
+      "artists"
+    ],
+    "title_schema": {
+      "$defs": {
+        "Track": {
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Position"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Title"
+            },
+            "duration": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Duration"
+            }
+          },
+          "title": "Track",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "artists": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artists"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "catalogue_number": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalogue Number"
+        },
+        "country": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        },
+        "release_date": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Date"
+        },
+        "format_text": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format Text"
+        },
+        "discs": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discs"
+        },
+        "genres": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Genres"
+        },
+        "styles": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Styles"
+        },
+        "track_list": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Track"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track List"
+        },
+        "discogs_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discogs Id"
+        }
+      },
+      "title": "ReleaseDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "media_condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "VG+",
+                "VG",
+                "G+",
+                "G",
+                "F",
+                "P"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Condition"
+        },
+        "case_condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "VG+",
+                "VG",
+                "G+",
+                "G",
+                "F",
+                "P",
+                "generic"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Condition"
+        },
+        "matrix_runout": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matrix Runout"
+        }
+      },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
     "key": "magic",
     "label": "MTG",
     "details_version": 1,

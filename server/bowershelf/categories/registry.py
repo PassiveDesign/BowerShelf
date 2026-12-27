@@ -12,6 +12,7 @@ from bowershelf.lookups.contract import Vendor
 
 MODULES = [
     "bowershelf.categories.vinyl",
+    "bowershelf.categories.cd",
     "bowershelf.categories.magic",
 ]
 

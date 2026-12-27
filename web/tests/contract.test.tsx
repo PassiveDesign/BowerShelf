@@ -103,7 +103,7 @@ describe("a new category", () => {
     const named = files(source).filter((path) => {
       const inside = relative(source, path);
       if (inside.startsWith("categories") || inside.startsWith("kit")) return false;
-      return /\b(vinyl|magic|stamps)\b/i.test(readFileSync(path, "utf8"));
+      return /\b(vinyl|cd|magic|stamps)\b/i.test(readFileSync(path, "utf8"));
     });
     expect(named.map((path) => relative(source, path))).toEqual([]);
   });
