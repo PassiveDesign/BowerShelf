@@ -9,7 +9,8 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Literal, cast
+from typing import Any, Literal, cast
+from xml.etree import ElementTree
 
 import httpx2
 
@@ -22,6 +23,7 @@ from bowershelf.lookups.contract import (
     NotConfigured,
     NotFound,
     Refused,
+    UsedUp,
     Vendor,
 )
 from bowershelf.security.body import parse_json, usable
@@ -33,9 +35,11 @@ MAX_JSON = 8 * 1024 * 1024
 MAX_IMAGE = 10 * 1024 * 1024
 TOTAL_SECONDS = 20
 MAX_REDIRECTS = 4
-FIRST_WAIT = 30
 LONGEST_WAIT = 900
 LONGEST_ASKED_WAIT = 3600
+TOKEN_MARGIN = 60  # a token is renewed this long before it ends
+LONGEST_COUNT = 24 * 60 * 60  # the longest a used-up allowance is believed
+UNREAD_RESET = 60 * 60
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 
 State = Literal["no_key", "unused", "ok", "busy", "refused", "failed"]
@@ -67,6 +71,7 @@ class _Host:
     next_at: float = 0.0
     blocked_until: float = 0.0
     strikes: int = 0
+    used_up: bool = False  # blocked because no calls are left
 
 
 def _gap(vendor: Vendor, host: str) -> float | None:
@@ -113,6 +118,8 @@ class Web:
         self._lock = threading.Lock()
         self._hosts: dict[str, _Host] = {}
         self._states: dict[str, State] = {}
+        self._tokens: dict[str, tuple[str, float]] = {}  # in memory only
+        self._token_lock = threading.Lock()
 
     def key(self, name: str) -> str:
         value = self._keys.get(name)
@@ -147,12 +154,62 @@ class Web:
         if params:
             address = address.copy_merge_params(params)
         sent = {"Accept": "application/json", **(headers or {})}
-        return self._json(vendor, self._call(vendor, "GET", address, sent, None, MAX_JSON))
+        return self._json(vendor, self._call(vendor, "GET", address, sent, {}, MAX_JSON))
 
     def post_json(self, vendor: Vendor, url: str, body: object) -> object:
-        sent = {"Accept": "application/json"}
+        return self._post(vendor, url, {}, json=body)
+
+    def post_form(self, vendor: Vendor, url: str, form: Mapping[str, str]) -> object:
+        """A form in the body, so that nothing in it is part of the address."""
+        return self._post(vendor, url, {}, data=dict(form))
+
+    def post_text(self, vendor: Vendor, url: str, text: str, headers: Mapping[str, str]) -> object:
+        sent = {"Content-Type": "text/plain; charset=utf-8", **headers}
+        return self._post(vendor, url, sent, content=text.encode("utf-8"))
+
+    def _post(self, vendor: Vendor, url: str, headers: Mapping[str, str], **body: Any) -> object:
+        sent = {"Accept": "application/json", **headers}
         reply = self._call(vendor, "POST", httpx2.URL(url), sent, body, MAX_JSON)
         return self._json(vendor, reply)
+
+    def get_xml(
+        self,
+        vendor: Vendor,
+        url: str,
+        params: Mapping[str, str | int] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> ElementTree.Element:
+        address = httpx2.URL(url)
+        if params:
+            address = address.copy_merge_params(params)
+        sent = {"Accept": "application/xml", **(headers or {})}
+        content = self._call(vendor, "GET", address, sent, {}, MAX_JSON)
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise self._failed(vendor, "a reply that cannot be read") from None
+        upper = text.upper()
+        if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+            raise self._failed(vendor, "a reply that declares its own entities")
+        try:
+            # Safe here: with no DOCTYPE nothing can be declared, expanded or fetched.
+            return ElementTree.fromstring(text)  # noqa: S314
+        except (ElementTree.ParseError, ValueError):
+            raise self._failed(vendor, "a reply that cannot be read") from None
+
+    def token(self, vendor: Vendor, make: Callable[[], tuple[str, float]]) -> str:
+        """The token held for a vendor, or a new one: ``make`` gives it and its seconds."""
+        with self._token_lock:
+            held = self._tokens.get(vendor.key)
+            if held is None or self._clock.now().timestamp() >= held[1] - TOKEN_MARGIN:
+                value, seconds = make()
+                held = (value, self._clock.now().timestamp() + seconds)
+                self._tokens[vendor.key] = held
+            return held[0]
+
+    def forget_token(self, vendor: Vendor) -> None:
+        with self._token_lock:
+            self._tokens.pop(vendor.key, None)
 
     def get_image(self, vendor: Vendor, url: str) -> bytes:
         try:
@@ -160,7 +217,7 @@ class Web:
         except (httpx2.InvalidURL, ValueError):
             raise self._failed(vendor, "an unusable address") from None
         headers = {"Accept": "image/*"}
-        return self._call(vendor, "GET", address, headers, None, MAX_IMAGE, redirects=True)
+        return self._call(vendor, "GET", address, headers, {}, MAX_IMAGE, redirects=True)
 
     def _agent(self, vendor: Vendor) -> str:
         if vendor.contact_in_agent:
@@ -189,6 +246,24 @@ class Web:
         self._states[vendor.key] = "busy"
         return Busy(f"{vendor.label} is busy. Try again in {whole} seconds", whole)
 
+    def _used_up(self, vendor: Vendor, until: float) -> UsedUp:
+        self._states[vendor.key] = "busy"
+        whole = max(1, math.ceil(until - self._clock.now().timestamp()))
+        return UsedUp(f"{vendor.label} is used up for today. You can still search by name", whole)
+
+    def _count(self, vendor: Vendor, host: _Host, headers: httpx2.Headers) -> None:
+        """Leave a host alone once it says that no calls are left."""
+        if not vendor.remaining_header or headers.get(vendor.remaining_header, "").strip() != "0":
+            return
+        now = self._clock.now().timestamp()
+        reset = headers.get(vendor.reset_header, "").strip()
+        wait = float(UNREAD_RESET)
+        if reset.isascii() and reset.isdecimal() and len(reset) <= 12 and int(reset) > now:
+            wait = min(float(LONGEST_COUNT), int(reset) - now)
+        with host.lock:
+            host.blocked_until = now + wait
+            host.used_up = True
+
     def _failed(self, vendor: Vendor, what: str) -> Failed:
         self._states[vendor.key] = "failed"
         logger.warning("Lookup with %s failed: %s", vendor.label, what)
@@ -199,7 +274,10 @@ class Web:
         with host.lock:
             now = self._clock.now().timestamp()
             if host.blocked_until > now:
+                if host.used_up:
+                    raise self._used_up(vendor, host.blocked_until)
                 raise self._busy(vendor, host.blocked_until - now)
+            host.used_up = False
             if host.next_at > now:
                 self._sleep(host.next_at - now)
             host.next_at = self._clock.now().timestamp() + gap
@@ -210,7 +288,7 @@ class Web:
         method: str,
         address: httpx2.URL,
         headers: Mapping[str, str],
-        body: object,
+        body: Mapping[str, Any],
         limit: int,
         *,
         redirects: bool = False,
@@ -231,11 +309,13 @@ class Web:
             self._turn(vendor, host, gap)
             if deadline is None:
                 deadline = self._clock.now().timestamp() + TOTAL_SECONDS
-            request = client.build_request(method, address, headers=headers, json=body)
+            request = client.build_request(method, address, headers=headers, **body)
             try:
                 reply = client.send(request, stream=True)
                 try:
                     status = reply.status_code
+                    if status in (200, 429):
+                        self._count(vendor, host, reply.headers)
                     if status == 200:
                         content = self._read(vendor, reply, limit, deadline)
                         host.strikes = 0
@@ -245,6 +325,8 @@ class Web:
                         address = self._next(vendor, address, reply.headers.get("location"))
                         host.strikes = 0
                         continue
+                    if status == 429 and host.used_up:
+                        raise self._used_up(vendor, host.blocked_until)
                     raise self._refusal(vendor, host, status, reply.headers.get("retry-after"))
                 finally:
                     reply.close()
@@ -285,14 +367,15 @@ class Web:
         if status == 404:
             self._states[vendor.key] = "ok"
             return NotFound(f"{vendor.label} has nothing like that")
-        if status in (401, 403):
+        meant = vendor.statuses.get(status)
+        if status in (401, 403) or meant == "refused":
             self._states[vendor.key] = "refused"
             logger.warning("Lookup with %s was refused: %d", vendor.label, status)
             return Refused(f"{vendor.label} did not accept the key")
-        if status in (429, 503):
+        if status in (429, 503) or meant == "busy":
             with host.lock:
                 host.strikes += 1
-                wait = min(LONGEST_WAIT, FIRST_WAIT * 2 ** min(host.strikes - 1, 10))
+                wait = min(LONGEST_WAIT, vendor.first_wait * 2 ** min(host.strikes - 1, 10))
                 asked = (retry_after or "").strip()
                 if asked.isascii() and asked.isdecimal() and len(asked) <= 9:
                     wait = max(wait, min(int(asked), LONGEST_ASKED_WAIT))

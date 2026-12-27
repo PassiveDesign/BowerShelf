@@ -81,6 +81,10 @@ def _check(category: Category) -> None:
             raise RegistryError(f"{category.key}: sort {sort.key} hides a core sort")
     for lookup in category.lookups:
         provider = lookup.provider
+        if lookup.scans is not None and provider is None:
+            raise RegistryError(f"{category.key}: lookup {lookup.key} scans with no provider")
+        if lookup.shop is not None and lookup.shop.vendor not in category.vendors:
+            raise RegistryError(f"{category.key}: lookup {lookup.key} uses an unlisted service")
         if provider is None or provider.vendor is None:
             continue
         if provider.vendor not in category.vendors:

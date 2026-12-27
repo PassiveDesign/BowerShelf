@@ -28,6 +28,7 @@ from bowershelf.lookups.contract import (
     NotFound,
     Provider,
     Refused,
+    UsedUp,
     Vendor,
 )
 from bowershelf.lookups.http import image_address
@@ -72,6 +73,7 @@ _PROBLEMS: tuple[tuple[type[LookupProblem], int, str], ...] = (
     (NotConfigured, 409, "lookup_not_configured"),
     (BadQuery, 422, "bad_lookup"),
     (NotFound, 404, "not_found"),
+    (UsedUp, 503, "lookup_used_up"),
     (Busy, 503, "lookup_busy"),
     (Refused, 502, "lookup_refused"),
     (LookupProblem, 502, "lookup_failed"),

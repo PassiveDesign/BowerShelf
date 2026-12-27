@@ -1,0 +1,168 @@
+"""One scan asks each service at most once."""
+
+from collections.abc import Iterator
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from bowershelf.app import create_app
+from bowershelf.categories.registry import Registry, RegistryError
+from bowershelf.config import Settings
+from bowershelf.lookups.contract import Busy, Failed, LookupProblem, NotConfigured, UsedUp
+from tests.conftest import FakeClock, FakeVendors, cheap_hasher, claim, make_client
+from tests.scan_categories import Services, candidate
+
+ISBN = "9780261103573"
+CODE = "4006381333931"
+NOTHING = {"asked": False, "label": "Shop", "title": "", "problem": None}
+
+
+@pytest.fixture
+def services() -> Services:
+    return Services()
+
+
+@pytest.fixture
+def app(settings: Settings, clock: FakeClock, vendors: FakeVendors, services: Services) -> FastAPI:
+    return create_app(
+        settings,
+        registry=Registry(services.categories()),
+        clock=clock,
+        hasher=cheap_hasher(),
+        transport=vendors,
+        background=False,
+    )
+
+
+@pytest.fixture
+def signed_in(app: FastAPI) -> Iterator[TestClient]:
+    with make_client(app) as client:
+        claim(client, app)
+        yield client
+
+
+def scan(client: TestClient, code: str = CODE, **more: object) -> dict[str, Any]:
+    reply = client.post("/api/v1/scan", json={"code": code, **more})
+    assert reply.status_code == 200, reply.text
+    body: dict[str, Any] = reply.json()
+    return body
+
+
+def test_a_prefix_code_goes_to_one_lookup_only(signed_in: TestClient, services: Services) -> None:
+    reply = scan(signed_in, ISBN)
+    assert services.prefixed.asked == [("scan", ISBN)]
+    assert services.shared.asked == [] and services.shop.asked == []
+    assert (reply["shop"], reply["by_title"]) == (None, [])
+
+
+def test_a_wrong_check_digit_asks_nobody(signed_in: TestClient, services: Services) -> None:
+    reply = signed_in.post("/api/v1/scan", json={"code": "9780261103574"})
+    assert (reply.status_code, reply.json()["detail"]["code"]) == (422, "bad_barcode")
+    assert services.prefixed.asked == [] and services.shared.asked == []
+
+
+def test_a_shared_service_is_asked_once(signed_in: TestClient, services: Services) -> None:
+    services.shared.answer = [
+        candidate("1", "Round"),
+        candidate("2", "Flat"),
+        candidate("3", "Both"),
+    ]
+    reply = scan(signed_in)
+    assert services.shared.asked == [("scan", CODE)]
+    assert services.prefixed.asked == [] and services.shop.asked == []
+    [found] = reply["found"]
+    assert found["categories"] == ["round", "square"]
+    assert [item["categories"] for item in found["candidates"]] == [
+        ["round"],
+        [],
+        ["round", "square"],
+    ]
+    assert reply["shop"] == NOTHING
+    assert reply["by_title"] == [{"category": "toy", "lookup": "names", "label": "Names"}]
+
+
+def test_the_shop_is_asked_only_after_a_clean_nothing(
+    signed_in: TestClient, services: Services
+) -> None:
+    services.shop.answer = "Invented Game"
+    reply = scan(signed_in)
+    assert services.shop.asked == [CODE]
+    assert reply["shop"] == {**NOTHING, "asked": True, "title": "Invented Game"}
+
+
+@pytest.mark.parametrize(
+    ("trouble", "code"),
+    [
+        (NotConfigured("NO_KEY is not set"), "lookup_not_configured"),
+        (Busy("Busy", 30), "lookup_busy"),
+        (Failed("No"), "lookup_failed"),
+    ],
+)
+def test_the_shop_is_not_asked_after_trouble(
+    signed_in: TestClient, services: Services, trouble: LookupProblem, code: str
+) -> None:
+    services.shared.answer = trouble
+    reply = scan(signed_in)
+    [found] = reply["found"]
+    assert found["problem"]["code"] == code
+    assert services.shop.asked == []
+    assert reply["shop"] == NOTHING
+
+
+def test_no_shop_when_told_not_to(signed_in: TestClient, services: Services) -> None:
+    assert scan(signed_in, shop=False)["shop"] == NOTHING
+    assert services.shop.asked == []
+
+
+def test_the_shop_can_be_asked_by_itself(signed_in: TestClient, services: Services) -> None:
+    services.shop.answer = UsedUp("Shop is used up", 100)
+    reply = signed_in.post("/api/v1/scan/shop", json={"code": CODE}).json()
+    assert reply["shop"]["problem"] == {
+        "code": "lookup_used_up",
+        "message": "Shop is used up",
+        "seconds": 100,
+    }
+    assert services.shop.asked == [CODE] and services.shared.asked == []
+    assert reply["by_title"][0]["category"] == "toy"
+
+
+def test_a_remembered_code_asks_nobody(signed_in: TestClient, services: Services) -> None:
+    body = {"category": "toy", "name": "Invented Game", "barcodes": [CODE], "details": {}}
+    title = signed_in.post("/api/v1/titles", json={**body, "copies": [{"owner": "shared"}]})
+    assert title.status_code == 201, title.text
+    reply = scan(signed_in)
+    assert reply["found"] == [] and reply["shop"] is None
+    assert reply["remembered"] == [
+        {
+            "category": "toy",
+            "name": "Invented Game",
+            "lookup": None,
+            "ref": None,
+            "title_id": title.json()["id"],
+        }
+    ]
+    assert services.shared.asked == [] and services.shop.asked == []
+    assert scan(signed_in, again=True)["remembered"] == []
+    assert services.shared.asked == [("scan", CODE)]
+
+
+@pytest.mark.parametrize("path", ["/api/v1/scan", "/api/v1/scan/shop"])
+def test_scanning_needs_sign_in_and_the_header(path: str, app: FastAPI, services: Services) -> None:
+    with TestClient(app, base_url="http://bowershelf.example.test") as stranger:
+        assert stranger.post(path, json={"code": CODE}).status_code == 403
+        headed = stranger.post(path, json={"code": CODE}, headers={"X-BowerShelf-CSRF": "1"})
+        assert headed.status_code == 401
+    assert services.shared.asked == [] and services.shop.asked == []
+
+
+def test_a_scan_lookup_needs_a_provider(services: Services) -> None:
+    category = services.categories()[0]
+    spec = replace(category.lookups[0], provider=None)
+    with pytest.raises(RegistryError, match="no provider"):
+        Registry([replace(category, lookups=(spec,))])
+    toy = services.categories()[3]
+    with pytest.raises(RegistryError, match="unlisted"):
+        Registry([replace(toy, vendors=(toy.vendors[0],))])

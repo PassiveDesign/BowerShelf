@@ -4,6 +4,7 @@ Keys start with the app's version, so an upgrade never reads an old shape. Both 
 that write take the database's write lock, so never call them inside a transaction.
 """
 
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -14,6 +15,12 @@ from bowershelf.db import Database
 from bowershelf.lookups.contract import Vendor
 
 _CHUNK = 500
+
+
+def search_key(text: str) -> str:
+    """The key for a search whose words must not be stored: a digest of them."""
+    words = " ".join(text.split())
+    return "search:" + hashlib.sha256(words.encode()).hexdigest()
 
 
 class Cache:

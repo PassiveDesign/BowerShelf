@@ -6,7 +6,7 @@ import pytest
 
 from bowershelf.db import Database
 from bowershelf.lookups import cache as cache_module
-from bowershelf.lookups.cache import Cache
+from bowershelf.lookups.cache import Cache, search_key
 from bowershelf.lookups.contract import Vendor
 from bowershelf.migrate import migrate
 from tests.conftest import FakeClock
@@ -56,3 +56,10 @@ def test_many_keys_are_read_at_once(database: Database) -> None:
     cache = Cache(database, FakeClock())
     cache.put_many(USUAL, {str(number): number for number in range(1200)})
     assert len(cache.get_many(USUAL, [str(number) for number in range(1200)])) == 1200
+
+
+def test_a_search_key_does_not_hold_the_words() -> None:
+    key = search_key("Invented  Quest")
+    assert "invented" not in key.lower() and "quest" not in key.lower()
+    assert key == search_key(" Invented Quest ")
+    assert key != search_key("Invented Quests")

@@ -37,6 +37,10 @@ class Busy(LookupProblem):
         self.seconds = seconds
 
 
+class UsedUp(Busy):
+    """The service allows no more calls until its count starts again."""
+
+
 class Failed(LookupProblem):
     """Anything else."""
 
@@ -52,6 +56,13 @@ class Vendor:
     cache_seconds: int = 86_400
     notice: str = ""  # words the vendor requires
     contact_in_agent: bool = False
+    first_wait: int = 30  # seconds to leave it alone the first time it says to
+    # Statuses that mean something else here: "busy" or "refused".
+    statuses: Mapping[int, str] = field(default_factory=dict)
+    # Headers that say how many calls are left, and when the count starts again (Unix time).
+    remaining_header: str = ""
+    reset_header: str = ""
+    page: str = ""  # its web site, for the About page
 
 
 @dataclass(frozen=True)
@@ -119,6 +130,17 @@ class Provider(Protocol):
     def search(self, access: Access, by: str, text: str) -> Results: ...
 
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found: ...
+
+
+class ShopTitles(Protocol):
+    """Says what a shop calls the thing with this code, to search for by name."""
+
+    @property
+    def vendor(self) -> Vendor: ...
+
+    def title(self, access: Access, code: str) -> str:
+        """ "" when the service has none. One call at most."""
+        ...
 
 
 class CoverSource(Protocol):

@@ -11,7 +11,7 @@ import argon2
 import httpx2
 from fastapi import FastAPI
 
-from bowershelf import __version__, search
+from bowershelf import __version__, memory, search
 from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
@@ -25,6 +25,7 @@ from bowershelf.api import (
     needs,
     overview,
     photos,
+    scan,
     sync,
     wishlist,
 )
@@ -134,6 +135,7 @@ def create_app(
     migrate(database.path)
     app.state.database = database
     search.fill_missing(database, app.state.registry)
+    memory.fill_missing(database, app.state.registry)
     app.state.clock = clock or SystemClock()
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))
@@ -160,6 +162,7 @@ def create_app(
     app.include_router(photos.router)
     app.include_router(bin_api.router)
     app.include_router(lookups.router)
+    app.include_router(scan.router)
     app.include_router(covers.router)
     app.include_router(imports.router)
 

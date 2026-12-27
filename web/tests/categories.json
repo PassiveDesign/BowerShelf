@@ -15,7 +15,9 @@
           "text",
           "release_url"
         ],
-        "compare": true
+        "compare": true,
+        "scans": [],
+        "by_title": false
       }
     ],
     "imports": [],
@@ -467,7 +469,9 @@
           "text",
           "set_number"
         ],
-        "compare": false
+        "compare": false,
+        "scans": null,
+        "by_title": false
       }
     ],
     "imports": [

@@ -122,4 +122,6 @@ def discogs_lookup(
         provider=provider,
         ref=discogs_ref,
         compare=provider.compare,
+        scans=(),
+        claims=lambda candidate: any(name in format_names for name in candidate.formats),
     )

@@ -9,10 +9,12 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from bowershelf.lookups.contract import (
     Access,
+    Candidate,
     Comparison,
     CoverRef,
     Found,
     Provider,
+    ShopTitles,
     Vendor,
 )
 
@@ -42,6 +44,10 @@ class LookupSpec:
     ref: Callable[[dict[str, Any]], str | None] | None = None  # the vendor's id, from details
     # What tells the candidates apart, one at a time.
     compare: Callable[[Access, str], Comparison] | None = None
+    # Scanned codes to ask about: None for never, () for any, or the prefixes it alone answers.
+    scans: tuple[str, ...] | None = None
+    claims: Callable[[Candidate], bool] | None = None  # whether a scanned find belongs here
+    shop: ShopTitles | None = None  # gives the words to search for when codes are not known
 
 
 @dataclass(frozen=True)

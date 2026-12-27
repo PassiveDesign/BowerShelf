@@ -30,6 +30,8 @@ def describe(category: Category) -> dict[str, Any]:
                 "label": spec.label,
                 "inputs": spec.inputs,
                 "compare": spec.compare is not None,
+                "scans": spec.scans,
+                "by_title": spec.shop is not None,
             }
             for spec in category.lookups
         ],

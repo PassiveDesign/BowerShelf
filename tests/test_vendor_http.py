@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 
 import httpx2
 import pytest
@@ -327,3 +328,65 @@ def test_the_key_is_in_no_log_line_or_message(net: Net, caplog: pytest.LogCaptur
         assert caught.value.__suppress_context__ or caught.value.__context__ is None
     assert "Vendor One" in caplog.text
     assert "invented-key" not in caplog.text + " ".join(texts)
+
+
+def test_form_and_text_bodies(net: Net) -> None:
+    net.vendors.json(HOST, "/thing", {"fine": True}, method="POST")
+    assert net.web.post_form(VENDOR, URL, {"client_secret": "invented"}) == {"fine": True}
+    net.web.post_text(VENDOR, URL, "fields name;", {"Client-ID": "one"})
+    form, text = net.vendors.calls
+    assert form.headers["content-type"] == "application/x-www-form-urlencoded"
+    assert form.content == b"client_secret=invented" and "invented" not in str(form.url)
+    assert (text.content, text.headers["client-id"]) == (b"fields name;", "one")
+    assert text.headers["content-type"] == "text/plain; charset=utf-8"
+
+
+def test_a_token_is_held_renewed_and_in_no_log(net: Net, caplog: pytest.LogCaptureFixture) -> None:
+    made: list[str] = []
+
+    def make() -> tuple[str, float]:
+        made.append(f"invented-{len(made)}")
+        return made[-1], 3600.0
+
+    with caplog.at_level(logging.DEBUG):
+        assert net.web.token(VENDOR, make) == "invented-0"
+        net.clock.advance(seconds=3600 - 61)
+        assert net.web.token(VENDOR, make) == "invented-0"
+        net.clock.advance(seconds=1)
+        assert net.web.token(VENDOR, make) == "invented-1"
+        net.web.forget_token(VENDOR)
+        assert net.web.token(VENDOR, make) == "invented-2"
+    assert "invented" not in caplog.text
+
+
+def test_xml_is_read(net: Net) -> None:
+    net.answer(httpx2.Response(200, content=b'<?xml version="1.0" encoding="utf-8"?><a><b/></a>'))
+    root = net.web.get_xml(VENDOR, URL)
+    assert [child.tag for child in root] == ["b"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>',
+        b"<!doctype a><a/>",
+        b"<a>",
+        b"\xff\xfe<a/>",
+    ],
+)
+def test_xml_that_cannot_be_trusted_is_refused(net: Net, content: bytes) -> None:
+    net.answer(httpx2.Response(200, content=content))
+    with pytest.raises(Failed):
+        net.web.get_xml(VENDOR, URL)
+
+
+@pytest.mark.parametrize(("meaning", "expected"), [("busy", Busy), ("refused", Refused)])
+def test_a_vendor_can_mean_something_else_by_a_status(
+    net: Net, meaning: str, expected: type[Exception]
+) -> None:
+    vendor = replace(VENDOR, statuses={500: meaning}, first_wait=45)
+    net.answer(httpx2.Response(500))
+    with pytest.raises(expected) as caught:
+        net.web.get_json(vendor, URL)
+    if isinstance(caught.value, Busy):
+        assert caught.value.seconds == 45
