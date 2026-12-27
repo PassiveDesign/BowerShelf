@@ -1,7 +1,7 @@
 // Scanning with a pretend barcode reader or a pretend camera. No real camera is used.
 import { expect, test, type Page } from "@playwright/test";
 
-import { bars, ean13 as barcode, film, READER } from "./bars";
+import { bars, ean13 as barcode, film, isbn, READER } from "./bars";
 import { api, named, record, state } from "./helpers";
 import { upToDate } from "./offline";
 
@@ -311,4 +311,109 @@ test("says when the allowance is used up", async ({ page }) => {
   await page.goto("/scan");
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.getByLabel("Search for")).toBeVisible();
+});
+
+const scanned = (code: string, over: object) => ({
+  code,
+  remembered: [],
+  found: [],
+  shop: null,
+  by_title: [],
+  ...over,
+});
+
+const one = (ref: string, name: string, categories: string[]) => ({
+  ref,
+  name,
+  detail: "",
+  link: `https://example.test/${ref}`,
+  image: null,
+  categories,
+});
+
+/** The server's answers about one found thing, given to the browser. */
+async function answered(page: Page, code: string, lookup: string, categories: string[]) {
+  const name = `Scanned ${code}`;
+  const group = {
+    lookup,
+    label: lookup,
+    categories,
+    candidates: [one("1", name, [categories.at(-1)!])],
+    more: false,
+    problem: null,
+  };
+  await page.route("**/api/v1/scan", (route) =>
+    route.fulfill({ json: scanned(code, { found: [group] }) }),
+  );
+  await page.route("**/api/v1/lookups/details", (route) =>
+    route.fulfill({
+      json: {
+        ref: "1",
+        year: null,
+        date: "",
+        country: "",
+        format: "",
+        companies: [],
+        codes: [],
+        notes: "",
+      },
+    }),
+  );
+  await page.route("**/api/v1/lookups/fetch", (route) =>
+    route.fulfill({
+      json: {
+        ref: "1",
+        link: "https://example.test/1",
+        draft: { name, year: null, barcodes: [], details: {} },
+        image: null,
+      },
+    }),
+  );
+  await pretend(page, code);
+  await page.goto("/scan");
+  await page.getByRole("button", { name: `Use this: ${name}`, exact: true }).click();
+  await expect(page.getByLabel("Title (required)")).toHaveValue(name);
+}
+
+test("an ISBN opens the book form", async ({ page }) => {
+  const code = isbn();
+  await answered(page, code, "openlibrary", ["book"]);
+  await expect(page.getByLabel("Category")).toHaveValue("book");
+  await expect(page).toHaveURL(new RegExp(`barcode=${code}`));
+});
+
+test("a scanned CD opens the CD form", async ({ page }) => {
+  await answered(page, barcode(), "discogs", ["vinyl", "cd"]);
+  await expect(page.getByLabel("Category")).toHaveValue("cd");
+});
+
+test("a shop title can be edited before searching", async ({ page }) => {
+  const code = barcode();
+  const searched: unknown[] = [];
+  await page.route("**/api/v1/scan", (route) =>
+    route.fulfill({
+      json: scanned(code, {
+        shop: { asked: true, label: "UPCitemdb", title: "Invented Quest", problem: null },
+        by_title: [
+          { category: "video_game", lookup: "igdb", label: "IGDB" },
+          { category: "board_game", lookup: "bgg", label: "BoardGameGeek" },
+        ],
+      }),
+    }),
+  );
+  await page.route("**/api/v1/lookups/search", (route) => {
+    searched.push(route.request().postDataJSON());
+    return route.fulfill({ json: { candidates: [one("13", "Invented Towers", [])], more: false } });
+  });
+  await pretend(page, code);
+  await page.goto("/scan");
+  const box = page.getByLabel("Search for");
+  await expect(box).toHaveValue("Invented Quest");
+  expect(searched).toEqual([]);
+  await box.fill("Invented Towers");
+  await page.getByRole("button", { name: "Board games", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Use this: Invented Towers" })).toBeVisible();
+  expect(searched).toEqual([
+    { category: "board_game", lookup: "bgg", by: "text", text: "Invented Towers" },
+  ]);
 });
