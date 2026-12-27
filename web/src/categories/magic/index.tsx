@@ -46,7 +46,7 @@ function Faces({ title }: { title: TitleLike }) {
 
 const magic: CategoryModule = {
   key: "magic",
-  label: "Magic cards",
+  label: "MTG",
   one: "card",
   nameLabel: "Card name",
   stacks: true,

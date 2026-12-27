@@ -4,12 +4,15 @@ import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { setLocal } from "../src/api/client";
-import type { Change } from "../src/api/types";
-import { closeCopy, database, local, saveAccount } from "../src/local/copy";
+import type { CategoryInfo, Change } from "../src/api/types";
+import { closeCopy, database, heldAccount, local, saveAccount } from "../src/local/copy";
 import { setMeta } from "../src/local/db";
 import { download } from "../src/local/feed";
 import { link } from "../src/local/link";
+import { run } from "../src/local/sync";
 import { start } from "../src/session";
+
+vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
 const user = { id: "u1", username: "first", display_name: "First", is_admin: true, version: 1 };
 const account = {
@@ -123,4 +126,20 @@ describe("starting", () => {
     server("nothing");
     expect(await start()).toMatchObject({ at: "failed" });
   });
+});
+
+it("a copy that holds the old label shows the new one after a sync", async () => {
+  await held();
+  const labelled = (label: string) => [{ key: "magic", label } as CategoryInfo];
+  await saveAccount({ ...account, categories: labelled("Magic cards") });
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+  vi.stubGlobal("fetch", async (url: string) => {
+    const path = url.replace("/api/v1", "").split("?")[0]!;
+    if (path === "/session") return json({ user, csrf_token: "c" });
+    if (path === "/sync") return json({ changes: [], next: "a:1", has_more: false, remaining: 0 });
+    if (path === "/categories") return json(labelled("MTG"));
+    return json(path === "/settings" ? account.settings : {});
+  });
+  await run();
+  expect((await heldAccount())!.categories.map((category) => category.label)).toEqual(["MTG"]);
 });

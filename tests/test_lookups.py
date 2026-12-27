@@ -181,10 +181,7 @@ def test_signing_in_and_the_cross_site_check_cover_the_routes(
 
 def test_checking_a_service(client: TestClient, account: Account, vendors: FakeVendors) -> None:
     listed = client.get("/api/v1/lookups").json()
-    assert [(item["key"], item["state"]) for item in listed if item["key"] != "discogs"][0] == (
-        "scryfall",
-        "unused",
-    )
+    assert {item["key"]: item["state"] for item in listed}["scryfall"] == "unused"
     assert vendors.calls == []
     vendors.json(DISCOGS, "/database/search", discogs_search())
     checked = client.post("/api/v1/lookups/discogs/check")

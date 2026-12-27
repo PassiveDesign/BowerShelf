@@ -1,359 +1,5 @@
 [
   {
-    "key": "magic",
-    "label": "Magic cards",
-    "details_version": 1,
-    "allows_stacks": true,
-    "barcodes": "none",
-    "lookups": [
-      {
-        "key": "scryfall",
-        "label": "Scryfall",
-        "inputs": [
-          "text",
-          "set_number"
-        ]
-      }
-    ],
-    "imports": [
-      {
-        "key": "moxfield",
-        "label": "Moxfield CSV",
-        "hint": "In Moxfield, open your collection and export it as CSV"
-      }
-    ],
-    "filters": [
-      {
-        "key": "set",
-        "label": "Set",
-        "scope": "title",
-        "path": "set_code"
-      },
-      {
-        "key": "rarity",
-        "label": "Rarity",
-        "scope": "title",
-        "path": "rarity"
-      },
-      {
-        "key": "colour",
-        "label": "Colour",
-        "scope": "title",
-        "path": "colours"
-      },
-      {
-        "key": "finish",
-        "label": "Finish",
-        "scope": "copy",
-        "path": "finish"
-      },
-      {
-        "key": "language",
-        "label": "Language",
-        "scope": "copy",
-        "path": "language"
-      },
-      {
-        "key": "condition",
-        "label": "Condition",
-        "scope": "copy",
-        "path": "condition"
-      }
-    ],
-    "sorts": [
-      {
-        "key": "set",
-        "label": "Set",
-        "path": "set_code"
-      },
-      {
-        "key": "collector_number",
-        "label": "Collector number",
-        "path": "collector_number"
-      }
-    ],
-    "views": {
-      "list_fields": [
-        "name",
-        "set_code",
-        "collector_number",
-        "rarity"
-      ],
-      "detail_fields": [
-        "name",
-        "set_code",
-        "set_name",
-        "collector_number",
-        "year",
-        "rarity",
-        "mana_cost",
-        "type_line",
-        "colours",
-        "faces",
-        "scryfall_id"
-      ],
-      "copy_fields": [
-        "owner",
-        "quantity",
-        "finish",
-        "language",
-        "condition",
-        "location_id",
-        "price_cents",
-        "currency",
-        "purchase_date",
-        "bought_from",
-        "notes"
-      ],
-      "form_fields": [
-        "name",
-        "set_code",
-        "set_name",
-        "collector_number",
-        "year",
-        "rarity",
-        "mana_cost",
-        "type_line",
-        "colours",
-        "faces",
-        "scryfall_id",
-        "owner",
-        "quantity",
-        "finish",
-        "language",
-        "condition",
-        "location_id",
-        "price_cents",
-        "currency",
-        "purchase_date",
-        "bought_from",
-        "notes"
-      ]
-    },
-    "people": [],
-    "title_schema": {
-      "$defs": {
-        "Face": {
-          "additionalProperties": false,
-          "properties": {
-            "name": {
-              "anyOf": [
-                {
-                  "maxLength": 500,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Name"
-            },
-            "mana_cost": {
-              "anyOf": [
-                {
-                  "maxLength": 500,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Mana Cost"
-            },
-            "type_line": {
-              "anyOf": [
-                {
-                  "maxLength": 500,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Type Line"
-            }
-          },
-          "title": "Face",
-          "type": "object"
-        }
-      },
-      "additionalProperties": false,
-      "properties": {
-        "set_code": {
-          "maxLength": 500,
-          "minLength": 1,
-          "title": "Set Code",
-          "type": "string"
-        },
-        "set_name": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Set Name"
-        },
-        "collector_number": {
-          "maxLength": 500,
-          "minLength": 1,
-          "title": "Collector Number",
-          "type": "string"
-        },
-        "rarity": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Rarity"
-        },
-        "mana_cost": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Mana Cost"
-        },
-        "type_line": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Type Line"
-        },
-        "colours": {
-          "anyOf": [
-            {
-              "items": {
-                "enum": [
-                  "W",
-                  "U",
-                  "B",
-                  "R",
-                  "G"
-                ],
-                "type": "string"
-              },
-              "maxItems": 100,
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Colours"
-        },
-        "faces": {
-          "anyOf": [
-            {
-              "items": {
-                "$ref": "#/$defs/Face"
-              },
-              "maxItems": 10,
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Faces"
-        },
-        "scryfall_id": {
-          "anyOf": [
-            {
-              "format": "uuid",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Scryfall Id"
-        }
-      },
-      "required": [
-        "set_code",
-        "collector_number"
-      ],
-      "title": "TitleDetails",
-      "type": "object"
-    },
-    "copy_schema": {
-      "additionalProperties": false,
-      "properties": {
-        "finish": {
-          "enum": [
-            "nonfoil",
-            "foil",
-            "etched"
-          ],
-          "title": "Finish",
-          "type": "string"
-        },
-        "language": {
-          "default": "en",
-          "maxLength": 500,
-          "minLength": 1,
-          "title": "Language",
-          "type": "string"
-        },
-        "condition": {
-          "anyOf": [
-            {
-              "enum": [
-                "M",
-                "NM",
-                "LP",
-                "MP",
-                "HP",
-                "DMG"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Condition"
-        }
-      },
-      "required": [
-        "finish"
-      ],
-      "title": "CopyDetails",
-      "type": "object"
-    }
-  },
-  {
     "key": "vinyl",
     "label": "Vinyl",
     "details_version": 1,
@@ -785,6 +431,360 @@
           "title": "Sleeve Condition"
         }
       },
+      "title": "CopyDetails",
+      "type": "object"
+    }
+  },
+  {
+    "key": "magic",
+    "label": "MTG",
+    "details_version": 1,
+    "allows_stacks": true,
+    "barcodes": "none",
+    "lookups": [
+      {
+        "key": "scryfall",
+        "label": "Scryfall",
+        "inputs": [
+          "text",
+          "set_number"
+        ]
+      }
+    ],
+    "imports": [
+      {
+        "key": "moxfield",
+        "label": "Moxfield CSV",
+        "hint": "In Moxfield, open your collection and export it as CSV"
+      }
+    ],
+    "filters": [
+      {
+        "key": "set",
+        "label": "Set",
+        "scope": "title",
+        "path": "set_code"
+      },
+      {
+        "key": "rarity",
+        "label": "Rarity",
+        "scope": "title",
+        "path": "rarity"
+      },
+      {
+        "key": "colour",
+        "label": "Colour",
+        "scope": "title",
+        "path": "colours"
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "scope": "copy",
+        "path": "finish"
+      },
+      {
+        "key": "language",
+        "label": "Language",
+        "scope": "copy",
+        "path": "language"
+      },
+      {
+        "key": "condition",
+        "label": "Condition",
+        "scope": "copy",
+        "path": "condition"
+      }
+    ],
+    "sorts": [
+      {
+        "key": "set",
+        "label": "Set",
+        "path": "set_code"
+      },
+      {
+        "key": "collector_number",
+        "label": "Collector number",
+        "path": "collector_number"
+      }
+    ],
+    "views": {
+      "list_fields": [
+        "name",
+        "set_code",
+        "collector_number",
+        "rarity"
+      ],
+      "detail_fields": [
+        "name",
+        "set_code",
+        "set_name",
+        "collector_number",
+        "year",
+        "rarity",
+        "mana_cost",
+        "type_line",
+        "colours",
+        "faces",
+        "scryfall_id"
+      ],
+      "copy_fields": [
+        "owner",
+        "quantity",
+        "finish",
+        "language",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ],
+      "form_fields": [
+        "name",
+        "set_code",
+        "set_name",
+        "collector_number",
+        "year",
+        "rarity",
+        "mana_cost",
+        "type_line",
+        "colours",
+        "faces",
+        "scryfall_id",
+        "owner",
+        "quantity",
+        "finish",
+        "language",
+        "condition",
+        "location_id",
+        "price_cents",
+        "currency",
+        "purchase_date",
+        "bought_from",
+        "notes"
+      ]
+    },
+    "people": [],
+    "title_schema": {
+      "$defs": {
+        "Face": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Name"
+            },
+            "mana_cost": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mana Cost"
+            },
+            "type_line": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Type Line"
+            }
+          },
+          "title": "Face",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "set_code": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Set Code",
+          "type": "string"
+        },
+        "set_name": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set Name"
+        },
+        "collector_number": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Collector Number",
+          "type": "string"
+        },
+        "rarity": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rarity"
+        },
+        "mana_cost": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mana Cost"
+        },
+        "type_line": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Line"
+        },
+        "colours": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "W",
+                  "U",
+                  "B",
+                  "R",
+                  "G"
+                ],
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colours"
+        },
+        "faces": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Face"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Faces"
+        },
+        "scryfall_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scryfall Id"
+        }
+      },
+      "required": [
+        "set_code",
+        "collector_number"
+      ],
+      "title": "TitleDetails",
+      "type": "object"
+    },
+    "copy_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "finish": {
+          "enum": [
+            "nonfoil",
+            "foil",
+            "etched"
+          ],
+          "title": "Finish",
+          "type": "string"
+        },
+        "language": {
+          "default": "en",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Language",
+          "type": "string"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "enum": [
+                "M",
+                "NM",
+                "LP",
+                "MP",
+                "HP",
+                "DMG"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        }
+      },
+      "required": [
+        "finish"
+      ],
       "title": "CopyDetails",
       "type": "object"
     }

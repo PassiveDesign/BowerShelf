@@ -14,7 +14,8 @@ from tests.conftest import Account
 
 
 def test_registry_loads_the_listed_modules() -> None:
-    assert [category.key for category in load_registry(MODULES)] == ["magic", "vinyl"]
+    assert [category.key for category in load_registry(MODULES)] == ["vinyl", "magic"]
+    assert load_registry(MODULES).get("magic").label == "MTG"  # type: ignore[union-attr]
 
 
 class _LongText(Details):

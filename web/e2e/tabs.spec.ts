@@ -36,17 +36,17 @@ test("the tab is in the address, and survives reload and Back", async ({ page, r
   await page.goto("/");
   await page.getByRole("link", { name: /^Vinyl: / }).click();
   await selected(page, "Vinyl");
-  await tab(page, "Magic cards").click();
+  await tab(page, "MTG").click();
   await expect.poll(() => asked(page)).toEqual({ category: "magic" });
   await page.reload();
-  await selected(page, "Magic cards");
+  await selected(page, "MTG");
 
   await search(page).fill(magic);
   await expect.poll(() => asked(page)).toEqual({ category: "magic", q: magic });
   await listed(page, magic).click();
   await expect(page.getByRole("heading", { level: 1, name: magic })).toBeVisible();
   await page.goBack();
-  await selected(page, "Magic cards");
+  await selected(page, "MTG");
   await expect(listed(page, magic)).toBeVisible();
   // A tab replaces the address, so Back leaves Collection.
   await page.goBack();
@@ -73,26 +73,26 @@ test("a tab change keeps the general choices and clears the category's own", asy
 
   await page.goto(from("year"));
   await selected(page, "Vinyl");
-  await tab(page, "Magic cards").click();
+  await tab(page, "MTG").click();
   await expect.poll(() => asked(page)).toEqual({ ...general, sort: "year", category: "magic" });
   await expect(search(page)).toHaveValue(general.q);
 
   await page.goto(from("artist"));
   await selected(page, "Vinyl");
-  await tab(page, "Magic cards").click();
+  await tab(page, "MTG").click();
   await expect.poll(() => asked(page)).toEqual({ ...general, category: "magic" });
 });
 
 test("choosing the selected tab changes nothing", async ({ page }) => {
-  const from = "?category=vinyl&f.genre=Jazz&sort=artist";
+  const from = "?category=magic&sort=set";
   // Read in the page, so that a change made by the press cannot be missed.
   const search = () => page.evaluate(() => window.location.search);
   await page.goto(`/collection${from}`);
-  await selected(page, "Vinyl");
-  await tab(page, "Vinyl").click();
+  await selected(page, "MTG");
+  await tab(page, "MTG").click();
   expect(await search()).toBe(from);
-  // Vinyl is the last tab, so End stays on it.
-  await expect(page.getByRole("tab").last()).toHaveText("Vinyl");
+  // MTG is the last tab, so End stays on it.
+  await expect(page.getByRole("tab").last()).toHaveText("MTG");
   await page.keyboard.press("End");
   expect(await search()).toBe(from);
 });
@@ -157,8 +157,8 @@ test("the tabs work offline", async ({ page, context, request }, info) => {
   await tab(page, "Vinyl").click();
   await selected(page, "Vinyl");
   await expect(listed(page, name)).toBeVisible();
-  await tab(page, "Magic cards").click();
-  await selected(page, "Magic cards");
+  await tab(page, "MTG").click();
+  await selected(page, "MTG");
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await expect(listed(page, name)).toHaveCount(0);
 });

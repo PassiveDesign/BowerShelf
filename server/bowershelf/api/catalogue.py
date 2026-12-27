@@ -186,7 +186,7 @@ def _merged_details(
 
 def _barcodes(category: Category, codes: list[str]) -> list[str]:
     if codes and category.barcodes is BarcodePolicy.NONE:
-        raise api_error(422, "barcodes_not_used", f"{category.label} do not use barcodes")
+        raise api_error(422, "barcodes_not_used", f"{category.label}: barcodes are not used here")
     try:
         return sorted({normalise(code) for code in codes})
     except BarcodeError as error:

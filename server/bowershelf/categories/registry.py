@@ -11,8 +11,8 @@ from bowershelf.categories.contract import Category
 from bowershelf.lookups.contract import Vendor
 
 MODULES = [
-    "bowershelf.categories.magic",
     "bowershelf.categories.vinyl",
+    "bowershelf.categories.magic",
 ]
 
 CORE_TITLE_FIELDS = frozenset({"name", "year", "barcodes"})

@@ -1,4 +1,4 @@
-"""Magic cards. One title is one printing."""
+"""Magic: The Gathering cards. One title is one printing."""
 
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -94,7 +94,7 @@ _COPY = (
 
 CATEGORY = Category(
     key="magic",
-    label="Magic cards",
+    label="MTG",
     details_version=1,
     title_details=TitleDetails,
     copy_details=CopyDetails,
