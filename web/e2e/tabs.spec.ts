@@ -195,16 +195,15 @@ test("the tabs work from the keyboard", async ({ page }) => {
   await at(0);
 });
 
-test("eight categories fit without scrolling the page", async ({ page }) => {
-  await page.route("**/api/v1/categories", async (route) => {
-    const [first] = (await (await route.fetch()).json()) as object[];
-    const eight = Array.from({ length: 8 }, (_, place) => ({
-      ...first,
-      key: `invented_${place + 1}`,
-      label: `Invented Category ${place + 1}`,
-    }));
-    await route.fulfill({ json: eight });
-  });
+test("eight categories fit without scrolling the page", async ({ page, request }) => {
+  // Read before any route, so the handler waits for nothing and cannot outlive the test.
+  const [first] = await (await api(request)).get("/categories");
+  const eight = Array.from({ length: 8 }, (_, place) => ({
+    ...first,
+    key: `invented_${place + 1}`,
+    label: `Invented Category ${place + 1}`,
+  }));
+  await page.route("**/api/v1/categories", (route) => route.fulfill({ json: eight }));
   await page.route("**/api/v1/titles?*", (route) =>
     route.fulfill({ json: { items: [], total: 0 } }),
   );
@@ -238,4 +237,5 @@ test("eight categories fit without scrolling the page", async ({ page }) => {
   await page.keyboard.press("Home");
   await selected(page, "All");
   await expect(tab(page, "All")).toBeInViewport({ ratio: 1 });
+  await page.unrouteAll({ behavior: "wait" });
 });

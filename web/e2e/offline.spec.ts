@@ -101,16 +101,19 @@ test("a queue sent twice adds nothing twice", async ({ page, context }, info) =>
   await addRecord(page, name);
 
   const sent: string[][] = [];
+  let delivered = 0;
   await page.route("**/api/v1/sync/additions", async (route) => {
     const body = route.request().postDataJSON() as { entries: { id: string }[] };
     sent.push(body.entries.map((entry) => entry.id));
     if (sent.length > 1) return route.continue();
     // It arrives, and the reply is lost on the way back.
     await route.fetch();
+    delivered += 1;
     return route.abort();
   });
   await context.setOffline(false);
-  await expect.poll(() => sent.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  // Counted only once the server has answered, so it has saved.
+  await expect.poll(() => delivered, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
   expect(await count(home, name)).toBe(1);
   await link(page, "Home").click();
   await page.getByRole("button", { name: /^(Sync now|Try again)$/ }).click();

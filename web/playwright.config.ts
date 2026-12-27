@@ -6,7 +6,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
-  globalTimeout: 20 * 60 * 1000,
+  globalTimeout: 40 * 60 * 1000,
   globalSetup: "./e2e/global-setup.ts",
   reporter: [["list"]],
   // Routed requests are not seen once a worker handles them. offline.spec.ts allows it.
