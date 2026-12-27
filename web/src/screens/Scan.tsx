@@ -4,16 +4,44 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ErrorNote } from "../parts/ErrorNote";
 import { navigate } from "../router";
 import { fromTyped } from "../scan/barcode";
-import { Camera } from "../scan/Camera";
+import { Camera, cameraMissing } from "../scan/Camera";
 import { makeDetector, type Detector } from "../scan/detector";
 import { Found } from "../scan/Found";
 
+type Reader =
+  | { at: "loading" }
+  | { at: "ready"; detector: Detector }
+  | { at: "failed"; words: string; again: boolean };
+
 export function Scan({ query }: { query: URLSearchParams }) {
   const code = query.get("code") ?? "";
-  const [detector, setDetector] = useState<Detector | null>();
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState("");
-  useEffect(() => void makeDetector().then(setDetector), []);
+  const [reader, setReader] = useState<Reader>({ at: "loading" });
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    // Without a camera there is nothing to load a reader for.
+    const missing = cameraMissing();
+    if (missing) return setReader({ at: "failed", words: missing, again: false });
+    let left = false;
+    let made: Detector | undefined;
+    setReader({ at: "loading" });
+    makeDetector().then(
+      (detector) => {
+        if (left) return detector.close?.();
+        made = detector;
+        setReader({ at: "ready", detector });
+      },
+      () => {
+        const words = "The barcode reader could not be loaded. Type the number under the bars";
+        if (!left) setReader({ at: "failed", words, again: true });
+      },
+    );
+    return () => {
+      left = true;
+      made?.close?.();
+    };
+  }, [turn]);
   const show = (found: string) =>
     navigate(found ? `/scan?code=${found}` : "/scan", { replace: true });
 
@@ -31,18 +59,30 @@ export function Scan({ query }: { query: URLSearchParams }) {
   return (
     <div className="page">
       <h1>Scan</h1>
-      {detector === null ? (
-        <p>This browser cannot scan. Type the number under the bars</p>
-      ) : detector && !code ? (
-        <Camera detector={detector} onCode={show} />
-      ) : null}
-      {detector && code ? (
-        <div>
-          <button type="button" onClick={() => show("")}>
-            Scan another
-          </button>
-        </div>
-      ) : null}
+      {reader.at === "failed" ? (
+        <>
+          <p role="status">{reader.words}</p>
+          {reader.again ? (
+            <div>
+              <button type="button" onClick={() => setTurn((value) => value + 1)}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : code ? (
+        reader.at === "ready" ? (
+          <div>
+            <button type="button" onClick={() => show("")}>
+              Scan another
+            </button>
+          </div>
+        ) : null
+      ) : reader.at === "ready" ? (
+        <Camera detector={reader.detector} onCode={show} />
+      ) : (
+        <p role="status">Getting ready to scan…</p>
+      )}
       <form className="search-row" onSubmit={submit} noValidate>
         <input
           aria-label="Barcode"

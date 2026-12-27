@@ -43,5 +43,6 @@ export default defineConfig({
   plugins: [react(), serviceWorker()],
   // The content policy allows no data: URLs, so fonts stay files.
   build: { assetsInlineLimit: 0 },
+  worker: { format: "es" },
   test: { include: ["tests/**/*.test.{ts,tsx}"], environment: "node" },
 });

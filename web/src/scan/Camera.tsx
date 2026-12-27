@@ -14,6 +14,16 @@ function problemWords(error: unknown): string {
   return "The camera did not start. Type the number under the bars";
 }
 
+/** Why there can be no camera here, or "" when one may be asked for. */
+export function cameraMissing(): string {
+  if (!window.isSecureContext) {
+    return "The camera works only over HTTPS. Type the number under the bars";
+  }
+  return typeof navigator.mediaDevices?.getUserMedia === "function"
+    ? ""
+    : "This browser offers no camera. Type the number under the bars";
+}
+
 export function Camera({
   detector,
   onCode,
@@ -53,10 +63,18 @@ export function Camera({
         video.current.srcObject = stream;
         await video.current.play();
         if (ended) return;
-        stopWatching = watch(video.current, detector, (code) => {
-          stop();
-          found.current(code);
-        });
+        stopWatching = watch(
+          video.current,
+          detector,
+          (code) => {
+            stop();
+            found.current(code);
+          },
+          () => {
+            stop();
+            setProblem("The barcode reader stopped working. Type the number under the bars");
+          },
+        );
       } catch (error) {
         if (!ended) setProblem(problemWords(error));
       }

@@ -2,6 +2,8 @@
 
 export class BarcodeError extends Error {}
 
+export const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"] as const;
+
 /** The one stored form of a code, or a BarcodeError. */
 export function normalise(raw: string): string {
   const code = raw.replace(/[ -]/g, "");
