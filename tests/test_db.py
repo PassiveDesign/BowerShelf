@@ -5,8 +5,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from bowershelf.app import create_app
+from bowershelf.config import Settings
 from bowershelf.db import Database, sqlite_has_wal_fix
 from bowershelf.migrate import MIGRATIONS, MigrationError, migrate
+from tests.conftest import PASSPHRASE, cheap_hasher, make_client
+from tests.records import EAN13
 
 
 def schema(path: Path) -> tuple[int, list[str]]:
@@ -264,3 +268,83 @@ def test_data_from_the_web_app_version_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         assert contents(connection) == before
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
+    fourth = tmp_path / "fourth"
+    fourth.mkdir()
+    for name in _V041:
+        shutil.copy(MIGRATIONS / name, fourth)
+    path = tmp_path / "bowershelf.db"
+    assert migrate(path, fourth) == 4
+    password_hash = cheap_hasher().hash(PASSPHRASE)
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', ?, ?, ?)",
+            (password_hash, _AT, _AT),
+        )
+        for statement in _ONE_OF_EACH:
+            connection.execute(statement, {"at": _AT, "code": EAN13})
+
+    def contents(connection: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return {
+            table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")]  # noqa: S608
+            for table in sorted(row[0] for row in names.fetchall())
+        }
+
+    with Database(path).read() as connection:
+        before = contents(connection)
+    assert [table for table, rows in before.items() if not rows] == []
+    assert migrate(path) == 5
+    with Database(path).read() as connection:
+        after = contents(connection)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert {table: after[table] for table in before} == before
+    assert after["barcode_memory"] == []
+
+    app = create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
+    with make_client(app) as client:
+        signed_in = client.post("/api/v1/session", json={"username": "one", "password": PASSPHRASE})
+        assert signed_in.status_code == 200, signed_in.text
+        listed = client.get("/api/v1/titles").json()
+    assert [item["name"] for item in listed["items"]] == ["Album One"]
+    with Database(path).read() as connection:
+        remembered = connection.execute("SELECT code, name FROM barcode_memory").fetchall()
+    assert [tuple(row) for row in remembered] == [(EAN13, "Album One")]
+
+
+_V041 = ("0001_initial.sql", "0002_web_app.sql", "0003_lookups.sql", "0004_offline.sql")
+# A row in every table of v0.4.1, beside its user and the feed id the first migration makes.
+_ONE_OF_EACH = (
+    "INSERT INTO sessions VALUES ('s', 'u', 1, 1)",
+    "INSERT INTO locations (id, name, created_at, updated_at) VALUES ('l', 'Shelf', :at, :at)",
+    "INSERT INTO titles (id, category, name, details, details_version, created_at, updated_at)"
+    " VALUES ('t', 'vinyl', 'Album One', '{}', 1, :at, :at)",
+    "INSERT INTO title_barcodes VALUES ('t', :code)",
+    "INSERT INTO copies (id, title_id, location_id, details, details_version, created_at,"
+    " updated_at) VALUES ('c', 't', 'l', '{\"media_condition\": \"NM\"}', 1, :at, :at)",
+    "INSERT INTO changes (entity_type, entity_id, op, version, data)"
+    " VALUES ('title', 't', 'upsert', 1, '{}')",
+    "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
+    " VALUES (:at, 'u', 'title', 't', 1, 'create', '{}')",
+    "INSERT INTO photos (id, copy_id, width, height, created_at, updated_at)"
+    " VALUES ('p', 'c', 2, 3, :at, :at)",
+    "INSERT INTO wishlist_entries (id, title_id, user_id, created_at, updated_at)"
+    " VALUES ('w', 't', 'u', :at, :at)",
+    "INSERT INTO wishlist_marks VALUES ('w', 'u', :at)",
+    "INSERT INTO title_search VALUES ('t', 'album one')",
+    "INSERT INTO lookup_cache VALUES ('discogs', '0.4.1:release:1', '{}', 1)",
+    "INSERT INTO covers (id, title_id, source, ref, width, height, created_at, updated_at)"
+    " VALUES ('v', 't', 'coverart', '1', 2, 3, :at, :at)",
+    "INSERT INTO cover_jobs VALUES ('t', 'u', 'none', 1, 1, 1)",
+    "INSERT INTO import_batches VALUES ('b', :at, 'u', 'magic', 'moxfield', 'shared', 'd',"
+    " 1, 1, 0, 0)",
+    "INSERT INTO import_rows VALUES (1, 'b', 'magic', 'moxfield', 'shared', 'k', 'k', 'n', 'd',"
+    " 1, 'c')",
+    "INSERT INTO scans (id, user_id, code, created_at, updated_at)"
+    " VALUES ('n', 'u', :code, :at, :at)",
+    "INSERT INTO duplicates (id, kind, first_id, second_id, created_at, updated_at)"
+    " VALUES ('d', 'title', 't', 't2', :at, :at)",
+)

@@ -81,14 +81,34 @@ test("saves an unknown code offline and lists it with candidates", async ({
     link: `https://www.discogs.com/release/${ref}`,
     image: null,
   });
-  await page.route("**/api/v1/lookups/search", (route) =>
+  await page.route("**/api/v1/scan", (route) =>
     route.fulfill({
       json: {
-        candidates: [candidate(number, name), candidate(number + 1, `${name} again`)],
-        more: false,
+        code,
+        remembered: [],
+        found: [
+          {
+            lookup: "discogs",
+            label: "Discogs",
+            categories: ["vinyl"],
+            candidates: [candidate(number, name), candidate(number + 1, `${name} again`)].map(
+              (item) => ({ ...item, categories: ["vinyl"] }),
+            ),
+            more: false,
+            problem: null,
+          },
+        ],
+        shop: null,
+        by_title: [],
       },
     }),
   );
+  // Nothing more to tell them apart by.
+  await page.route("**/api/v1/lookups/details", (route) => {
+    const { ref } = route.request().postDataJSON() as { ref: string };
+    const nothing = { year: null, date: "", country: "", format: "", companies: [], codes: [] };
+    return route.fulfill({ json: { ref, notes: "", ...nothing } });
+  });
   await page.route("**/api/v1/lookups/fetch", (route) =>
     route.fulfill({
       json: {
@@ -243,4 +263,52 @@ test("falls back to typing when the camera is refused", async ({ page, request }
   await expect(page.getByText("The camera was not allowed")).toBeVisible();
   await typed(page, code);
   await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
+});
+
+test("a remembered barcode asks nobody", async ({ page, request }, info) => {
+  const server = await api(request);
+  const code = barcode();
+  const name = named("Remembered", info);
+  const made = await server.post(
+    "/titles",
+    record(name, [{ owner: "shared" }], { barcodes: [code] }),
+  );
+  await server.remove(`/titles/${made.id}?version=${made.version}`);
+  const asked: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().includes("/api/v1/lookups/")) asked.push(sent.url());
+  });
+  await pretend(page, code);
+  await page.goto("/scan");
+  const remembered = page.getByRole("region", { name: "Remembered" });
+  await expect(remembered).toContainText("You have had this before");
+  await expect(remembered).toContainText(name);
+  expect(asked).toEqual([]);
+  await remembered.getByRole("button", { name: `Add it again: ${name}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/add\\?.*barcode=${code}`));
+});
+
+test("says when the allowance is used up", async ({ page }) => {
+  const code = barcode();
+  const message = "UPCitemdb is used up for today. You can still search by name";
+  await page.route("**/api/v1/scan", (route) =>
+    route.fulfill({
+      json: {
+        code,
+        remembered: [],
+        found: [],
+        shop: {
+          asked: true,
+          label: "UPCitemdb",
+          title: "",
+          problem: { code: "lookup_used_up", message, seconds: 3600 },
+        },
+        by_title: [{ category: "vinyl", lookup: "discogs", label: "Discogs" }],
+      },
+    }),
+  );
+  await pretend(page, code);
+  await page.goto("/scan");
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(page.getByLabel("Search for")).toBeVisible();
 });

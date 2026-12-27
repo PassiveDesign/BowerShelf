@@ -23,11 +23,17 @@ export default defineConfig({
     },
     { name: "desktop", testIgnore: /shots/, use: { viewport: { width: 1280, height: 800 } } },
     { name: "shots", testMatch: /shots\.spec\.ts/ },
-    // The owner's browser. Only the reader: Playwright sees service workers in Chromium alone.
+    // The owner's browser, where scanning is involved: Playwright sees service workers in
+    // Chromium alone, so the tests that need one stay there.
     {
       name: "firefox",
-      testMatch: /reader\.spec\.ts/,
+      testMatch: /(reader|scan|pressings)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: "firefox-wide",
+      testMatch: /(reader|scan|pressings)\.spec\.ts/,
+      use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
     },
   ],
 });
