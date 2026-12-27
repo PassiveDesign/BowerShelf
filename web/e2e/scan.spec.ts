@@ -1,23 +1,15 @@
-// Acceptance 3, with a pretend barcode reader and a pretend camera. No real camera is used.
+// Scanning with a pretend barcode reader or a pretend camera. No real camera is used.
 import { expect, test, type Page } from "@playwright/test";
 
+import { bars, ean13 as barcode, film, READER } from "./bars";
 import { api, named, record, state } from "./helpers";
 import { upToDate } from "./offline";
 
 test.use({ storageState: state("main", "first") });
 test.setTimeout(120_000);
 
-/** A valid EAN-13 that no other test uses. */
-function barcode(): string {
-  const body = `20${String(Math.floor(Math.random() * 1e10)).padStart(10, "0")}`;
-  const total = [...body]
-    .reverse()
-    .reduce((sum, digit, place) => sum + Number(digit) * (place % 2 ? 1 : 3), 0);
-  return body + String((10 - (total % 10)) % 10);
-}
-
-/** A reader that sees `code`, and a camera that shows a redrawn square. */
-async function pretend(page: Page, code: string, refused = false): Promise<void> {
+/** A reader that sees `code`, and a camera that shows a redrawn square, or refuses as `refused`. */
+async function pretend(page: Page, code: string, refused = ""): Promise<void> {
   await page.addInitScript(
     ([seen, refuse]) => {
       class Reader {
@@ -30,7 +22,7 @@ async function pretend(page: Page, code: string, refused = false): Promise<void>
       }
       Object.assign(window, { BarcodeDetector: Reader });
       navigator.mediaDevices.getUserMedia = async () => {
-        if (refuse) throw new DOMException("No", "NotAllowedError");
+        if (refuse) throw new DOMException("No", refuse as string);
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 64;
         const draw = canvas.getContext("2d")!;
@@ -145,22 +137,100 @@ test("saves an unknown code offline and lists it with candidates", async ({
   expect(left.items.filter((scan: { code: string }) => scan.code === code)).toEqual([]);
 });
 
-test("offers typed entry without a detector", async ({ page, request }, info) => {
+test("offers typing when the reader cannot load, and tries again", async ({
+  page,
+  context,
+  request,
+}, info) => {
   const server = await api(request);
   const code = barcode();
-  const name = named("Typed In", info);
+  const name = named("Reader Missing", info);
   await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
-  await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      Object.assign(window, { cameraAsked: true });
-      throw new Error("not expected");
-    };
+  await context.route(READER, (route) => route.abort());
+  await film(page, bars(code));
+  await page.goto("/");
+  await expect(page.getByText("The barcode reader could not be stored")).toBeVisible({
+    timeout: 60_000,
   });
+  await expect(page.getByText("Up to date", { exact: true })).toHaveCount(0);
+  // The rest of the app works.
+  await link(page, "Collection").click();
+  await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
+  await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+
   await page.goto("/scan");
-  await expect(page.getByText("This browser cannot scan")).toBeVisible();
+  await expect(page.getByText("The barcode reader could not be loaded")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { cameraAsked: number }).cameraAsked))
+    .toBe(0);
+  await expect(page.getByText("This browser cannot scan")).toHaveCount(0);
   await typed(page, code);
   await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
-  expect(await page.evaluate(() => "cameraAsked" in window)).toBe(false);
+
+  await context.unroute(READER);
+  await page.getByRole("button", { name: "Try again" }).click();
+  // Back to the camera, which reads the drawn code with the reader that now loads.
+  await page.getByRole("button", { name: "Scan another" }).click();
+  await expect(page).toHaveURL(new RegExp(`/scan\\?code=${code}$`), { timeout: 60_000 });
+  await link(page, "Home").click();
+  await page.getByRole("button", { name: /^(Sync now|Try again)$/ }).click();
+  await upToDate(page);
+});
+
+test("falls back to typing when there is no camera", async ({ page, request }, info) => {
+  const server = await api(request);
+  const code = barcode();
+  const name = named("No Camera", info);
+  await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
+  await pretend(page, code, "NotFoundError");
+  await page.goto("/scan");
+  await expect(page.getByText("No camera was found")).toBeVisible();
+  await typed(page, code);
+  await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
+});
+
+test("does not download the reader where the browser has its own", async ({
+  page,
+  context,
+  request,
+}, info) => {
+  const server = await api(request);
+  const code = barcode();
+  const name = named("Own Reader", info);
+  await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
+  const asked: string[] = [];
+  context.on("request", (sent) => asked.push(sent.url()));
+  await pretend(page, code);
+  await page.goto("/");
+  await upToDate(page);
+  await page.goto("/scan");
+  await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
+  expect(asked.filter((address) => READER.test(address))).toEqual([]);
+  expect(await page.evaluate(() => caches.has("bowershelf-reader"))).toBe(false);
+});
+
+test("asks no other site for anything", async ({ page, context, request }, info) => {
+  const server = await api(request);
+  const code = barcode();
+  const name = named("Own Server Only", info);
+  await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
+  const asked: string[] = [];
+  context.on("request", (sent) => {
+    if (sent.url().startsWith("http")) asked.push(sent.url());
+  });
+  await film(page, bars(code));
+  await page.goto("/");
+  await upToDate(page);
+  await page.goto("/scan");
+  await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await page.goto("/collection");
+  await expect(page.getByText(/^[\d,]+ titles?$/)).toBeVisible();
+  const here = new URL(info.project.use.baseURL!).origin;
+  expect(asked.filter((address) => new URL(address).origin !== here)).toEqual([]);
+  // The listener does see the reader's files.
+  expect(asked.some((address) => /\/assets\/reader\.worker-/.test(address))).toBe(true);
+  expect(asked.some((address) => /\/assets\/zxing_reader-/.test(address))).toBe(true);
 });
 
 test("falls back to typing when the camera is refused", async ({ page, request }, info) => {
@@ -168,7 +238,7 @@ test("falls back to typing when the camera is refused", async ({ page, request }
   const code = barcode();
   const name = named("Refused Camera", info);
   await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
-  await pretend(page, code, true);
+  await pretend(page, code, "NotAllowedError");
   await page.goto("/scan");
   await expect(page.getByText("The camera was not allowed")).toBeVisible();
   await typed(page, code);

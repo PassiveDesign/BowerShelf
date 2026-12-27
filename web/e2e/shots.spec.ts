@@ -1,6 +1,7 @@
-// Acceptance 4: home, a list, a detail page and the add form, light and dark. And scanning.
+// Home, the collection on two tabs, a detail page, the add form and scanning, light and dark.
 import { expect, test } from "@playwright/test";
 
+import { film } from "./bars";
 import { api, record, state } from "./helpers";
 import { png } from "./picture";
 
@@ -25,10 +26,13 @@ test("takes screenshots", async ({ page, request }) => {
   const screens = [
     ["home", "/", "Recently added"],
     ["list", "/collection?sort=created_at&order=desc", "Invented Sessions"],
+    ["category", "/collection?category=vinyl&sort=created_at&order=desc", "Invented Sessions"],
     ["detail", `/title/${title.id}`, "Gatefold sleeve"],
     ["add", "/add", "What is this?"],
-    ["scan", "/scan", "This browser cannot scan"],
+    ["scan", "/scan", ""],
   ];
+  // A camera that films a white wall, so that nothing is read.
+  await film(page, "");
   for (const [width, height] of [
     [390, 844],
     [1280, 800],
@@ -38,7 +42,15 @@ test("takes screenshots", async ({ page, request }) => {
       await page.emulateMedia({ colorScheme: scheme });
       for (const [name, path, text] of screens) {
         await page.goto(path!);
-        await expect(page.getByText(text!).first()).toBeVisible();
+        if (text) {
+          await expect(page.getByText(text).first()).toBeVisible();
+        } else {
+          const camera = page.getByLabel("Camera");
+          await expect(camera).toBeVisible({ timeout: 60_000 });
+          await expect
+            .poll(() => camera.evaluate((video: HTMLVideoElement) => video.videoWidth))
+            .toBeGreaterThan(0);
+        }
         await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
         await page.waitForLoadState("networkidle");
         await page.evaluate(() => document.fonts.ready);

@@ -4,6 +4,7 @@
 // between pages by clicking links: without the worker nothing can be loaded offline.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
+import { bars, ean13, film } from "./bars";
 import { api, dialog, named, record, state } from "./helpers";
 import { phone, settled, upToDate } from "./offline";
 import { png } from "./picture";
@@ -252,4 +253,32 @@ test("shows what needs a connection", async ({ page, context }, info) => {
   await expect(confirm).toContainText("1 addition has not been uploaded");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+});
+
+test("scans offline without having opened Scan before", async ({}, info) => {
+  const home = await server(info);
+  const code = ean13();
+  const name = named("Scanned Offline", info);
+  await home.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
+
+  const device = await phone(info);
+  let page = await device.start();
+  await film(device.context(), bars(code));
+  await settled(page);
+  const held = await page.evaluate(async () => {
+    const cache = await caches.open("bowershelf-reader");
+    return (await cache.keys()).length;
+  });
+  expect(held).toBe(2);
+  await device.close();
+
+  page = await device.start({ offline: true });
+  await film(device.context(), bars(code));
+  await page.goto("/");
+  await page.getByRole("link", { name: "Scan a barcode" }).click();
+  await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByRole("region", { name: "Result" }).getByRole("link", { name })).toBeVisible();
+  await device.close();
 });

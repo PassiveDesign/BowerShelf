@@ -23,5 +23,11 @@ export default defineConfig({
     },
     { name: "desktop", testIgnore: /shots/, use: { viewport: { width: 1280, height: 800 } } },
     { name: "shots", testMatch: /shots\.spec\.ts/ },
+    // The owner's browser. Only the reader: Playwright sees service workers in Chromium alone.
+    {
+      name: "firefox",
+      testMatch: /reader\.spec\.ts/,
+      use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
+    },
   ],
 });

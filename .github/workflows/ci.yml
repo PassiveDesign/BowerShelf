@@ -79,7 +79,7 @@ jobs:
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
       - name: Browser tests
         run: bash scripts/ci/e2e.sh bowershelf:ci
       - name: Upload the screenshots
