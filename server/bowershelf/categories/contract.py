@@ -7,7 +7,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from bowershelf.lookups.contract import Access, CoverRef, Found, Provider, Vendor
+from bowershelf.lookups.contract import (
+    Access,
+    Comparison,
+    CoverRef,
+    Found,
+    Provider,
+    Vendor,
+)
 
 # Any text a person can type into a detail. Every string in a category needs a limit.
 Text = Annotated[str, StringConstraints(max_length=500)]
@@ -33,6 +40,8 @@ class LookupSpec:
     inputs: tuple[str, ...]
     provider: Provider | None = None
     ref: Callable[[dict[str, Any]], str | None] | None = None  # the vendor's id, from details
+    # What tells the candidates apart, one at a time.
+    compare: Callable[[Access, str], Comparison] | None = None
 
 
 @dataclass(frozen=True)

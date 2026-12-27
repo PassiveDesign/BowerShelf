@@ -55,6 +55,12 @@ class Search(Body):
     text: _Asked
 
 
+class Details(Body):
+    category: CategoryKey
+    lookup: _Short
+    ref: _Ref
+
+
 class Fetch(Body):
     category: CategoryKey
     lookup: _Short
@@ -62,24 +68,38 @@ class Fetch(Body):
     fresh: bool = False
 
 
+_PROBLEMS: tuple[tuple[type[LookupProblem], int, str], ...] = (
+    (NotConfigured, 409, "lookup_not_configured"),
+    (BadQuery, 422, "bad_lookup"),
+    (NotFound, 404, "not_found"),
+    (Busy, 503, "lookup_busy"),
+    (Refused, 502, "lookup_refused"),
+    (LookupProblem, 502, "lookup_failed"),
+)
+
+
+def problem_of(error: LookupProblem) -> dict[str, Any]:
+    """A vendor's trouble in this API's words. ``seconds`` is how long to wait, if at all."""
+    status, code = next(
+        (status, code) for kind, status, code in _PROBLEMS if isinstance(error, kind)
+    )
+    seconds = error.seconds if isinstance(error, Busy) else None
+    return {"status": status, "code": code, "message": str(error), "seconds": seconds}
+
+
 @contextmanager
 def answering() -> Iterator[None]:
     """A vendor's trouble as this API's error."""
     try:
         yield
-    except NotConfigured as error:
-        raise api_error(409, "lookup_not_configured", str(error)) from None
-    except BadQuery as error:
-        raise api_error(422, "bad_lookup", str(error)) from None
-    except NotFound as error:
-        raise api_error(404, "not_found", str(error)) from None
-    except Busy as error:
-        headers = {"Retry-After": str(error.seconds)}
-        raise api_error(503, "lookup_busy", str(error), headers=headers) from None
-    except Refused as error:
-        raise api_error(502, "lookup_refused", str(error)) from None
     except LookupProblem as error:
-        raise api_error(502, "lookup_failed", str(error)) from None
+        problem = problem_of(error)
+        status, code, message = problem["status"], problem["code"], problem["message"]
+        if problem["seconds"] is None:
+            raise api_error(status, code, message) from None
+        seconds = problem["seconds"]
+        headers = {"Retry-After": str(seconds)}
+        raise api_error(status, code, message, headers=headers, seconds=seconds) from None
 
 
 def _lookup(registry: Registry, category_key: str, key: str) -> tuple[Category, LookupSpec]:
@@ -110,6 +130,16 @@ def search(body: Search, user: CurrentUser, registry: RegistryDep, access: Acces
         ],
         "more": found.more,
     }
+
+
+@router.post("/lookups/details")
+def details(body: Details, user: CurrentUser, registry: RegistryDep, access: AccessDep) -> Record:
+    """What tells one candidate from the others. One release for each call."""
+    _, spec = _lookup(registry, body.category, body.lookup)
+    if spec.compare is None:
+        raise api_error(422, "bad_lookup", "That lookup cannot be compared")
+    with answering():
+        return asdict(spec.compare(access, body.ref))
 
 
 @router.post("/lookups/fetch")

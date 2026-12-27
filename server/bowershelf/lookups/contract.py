@@ -1,7 +1,7 @@
 """What a lookup service is, as the core sees it. Services belong to category modules."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
@@ -61,6 +61,28 @@ class Candidate:
     detail: str
     link: str
     image: str | None = None
+    formats: list[str] = field(default_factory=list)  # the vendor's names for what it is
+
+
+@dataclass(frozen=True)
+class Code:
+    text: str
+    where: str = ""  # the side, as the vendor describes it
+    kind: str = ""  # the vendor's name for this kind of code
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """What tells one candidate from another. Plain text, never saved with a title."""
+
+    ref: str
+    year: int | None
+    date: str  # YYYY, YYYY-MM, YYYY-MM-DD or ""
+    country: str
+    format: str
+    companies: list[tuple[str, str]]  # role, name
+    codes: list[Code]
+    notes: str
 
 
 @dataclass(frozen=True)

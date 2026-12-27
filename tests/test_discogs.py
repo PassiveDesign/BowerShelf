@@ -80,7 +80,7 @@ def test_a_barcode_search(access: Access, discogs: Discogs, vendors: FakeVendors
     )
     assert first.detail == "1987 \u00b7 Nowhere \u00b7 Vinyl, LP \u00b7 Label One \u00b7 CAT 1"
     assert first.image == THUMB
-    assert (other.name, other.detail, other.image) == ("Release 2", "", None)
+    assert (other.name, other.detail, other.image) == ("Release 2", "Year not given", None)
     [call] = vendors.calls
     assert params(call) == {"barcode": BARCODE, "type": "release", "per_page": "50"}
     assert call.headers["authorization"] == "Discogs token=invented-key"

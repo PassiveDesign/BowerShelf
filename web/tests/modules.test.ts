@@ -56,8 +56,15 @@ describe("category modules", () => {
     expect(module.label).toBe(category.label);
     expect(module.stacks).toBe(category.allows_stacks);
     expect(module.barcodes).toBe(category.barcodes === "product");
-    expect(actual(module.titleFields)).toEqual(expected(category.title_schema as unknown as Schema));
-    expect(actual(module.copyFields)).toEqual(expected(category.copy_schema as unknown as Schema));
+    // The form has its own order, so only what there is counts.
+    const byKey = <T extends { key: string }>(fields: T[]) =>
+      [...fields].sort((a, b) => a.key.localeCompare(b.key));
+    expect(byKey(actual(module.titleFields))).toEqual(
+      byKey(expected(category.title_schema as unknown as Schema)),
+    );
+    expect(byKey(actual(module.copyFields))).toEqual(
+      byKey(expected(category.copy_schema as unknown as Schema)),
+    );
     expect(module.sorts).toEqual(category.sorts.map(({ key, label }) => ({ key, label })));
     expect(module.filters.map(({ key, label }) => ({ key, label }))).toEqual(
       category.filters.map(({ key, label }) => ({ key, label })),
@@ -68,7 +75,7 @@ describe("category modules", () => {
         label,
         inputs: inputs.map((input) => input.by),
       })),
-    ).toEqual(category.lookups);
+    ).toEqual(category.lookups.map(({ key, label, inputs }) => ({ key, label, inputs })));
     for (const filter of category.filters) {
       const fields = filter.scope === "title" ? module.titleFields : module.copyFields;
       const field = fields.find((spec) => spec.key === filter.path)!;

@@ -126,3 +126,17 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 form.block { gap: 14px; }
 .choices label { min-height: 44px; }
 .copy .facts-list { font-size: var(--fs-s); }
+
+/* Telling pressings apart. The details of a match take the whole row. */
+.about { flex-basis: 100%; min-width: 0; display: grid; gap: 2px; font-size: var(--fs-s); overflow-wrap: anywhere; }
+.about p { margin: 0; }
+.about button { justify-self: start; }
+.codes { margin: 0; padding-left: 18px; font-family: var(--mono); overflow-wrap: anywhere; }
+.about summary { min-height: 32px; cursor: pointer; }
+.notes { white-space: pre-wrap; color: var(--muted); }
+mark { background: var(--hi); color: var(--text); font-weight: 600; outline: 2px solid var(--accent); border-radius: 2px; }
+.offer { margin: 0; overflow-wrap: anywhere; }
+
+/* A vendor's logo, at its own size. White under it in both themes: its words are dark. */
+.badge-link { justify-self: start; }
+.vendor-badge { display: block; max-width: 100%; padding: 6px; border-radius: var(--r); background: white; color: black; }

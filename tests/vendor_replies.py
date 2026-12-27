@@ -151,3 +151,46 @@ def discogs_search(*results: dict[str, Any], pages: int = 1) -> dict[str, Any]:
         "pagination": {"page": 1, "pages": pages, "per_page": 50, "items": len(results)},
         "results": list(results),
     }
+
+
+def runout(
+    value: str, description: str | None = None, kind: str = "Matrix / Runout"
+) -> dict[str, str]:
+    """An identifier. Without a description the key is left out."""
+    described = {} if description is None else {"description": description}
+    return {"type": kind, "value": value, **described}
+
+
+def nine_pressings() -> list[dict[str, Any]]:
+    """Nine releases that share one barcode, label and catalogue number.
+
+    Releases 1 to 3 have no year, release 4 has no codes, release 5 has six variants a side,
+    release 6 files its codes as barcodes, and releases 7 and 8 carry the same codes.
+    """
+    found = []
+    for number in range(1, 10):
+        codes = [
+            runout(f"INV-{1000 + number}-A", "Side A runout"),
+            runout(f"INV-{1000 + number}-B", "Side B runout"),
+        ]
+        if number == 4:
+            codes = []
+        if number == 5:
+            codes = [
+                runout(f"INV-1005-{side}{variant}", f"Side {side} runout, variant {variant}")
+                for side in "AB"
+                for variant in range(1, 7)
+            ]
+        if number == 6:
+            codes = [runout(f"INV-1006-{side}", kind="Barcode") for side in "AB"]
+        if number == 8:
+            codes = [runout("INV-1007-A", "Side A runout"), runout("INV-1007-B", "Side B runout")]
+        changed: dict[str, Any] = {
+            "identifiers": [{"type": "Barcode", "value": BARCODE}, *codes],
+            "released": f"{1980 + number}-03-01",
+            "year": 1980 + number,
+        }
+        if number <= 3:
+            changed |= {"year": 0, "released": ""}
+        found.append(discogs_release(number, **changed))
+    return found

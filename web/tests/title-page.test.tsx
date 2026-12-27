@@ -23,7 +23,7 @@ const copy: Copy = {
   purchase_date: null,
   bought_from: null,
   notes: null,
-  details: { media_condition: "NM", future_copy_field: "COPYVALUE" },
+  details: { media_condition: "NM", matrix_runout: "INV-1001-A", future_copy_field: "COPYVALUE" },
 };
 
 const title: Title = {
@@ -63,6 +63,11 @@ describe("the title page of a known category", () => {
     expect(page.match(/Other details/g)).toHaveLength(2);
     // A known field is not listed again under its stored name.
     expect(page).not.toContain("media_condition");
+  });
+
+  it("shows what is etched on a copy", () => {
+    const page = renderToString(createElement(TitlePage, { id: "t" }));
+    expect(page).toContain("Matrix / runout</dt><dd>INV-1001-A</dd>");
   });
 
   it("never sends an unknown copy detail", () => {

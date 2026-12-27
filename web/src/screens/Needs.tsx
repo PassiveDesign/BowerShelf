@@ -12,7 +12,7 @@ import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
-import { Candidates } from "../parts/Lookup";
+import { Matches } from "../parts/Matches";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useUndo } from "../parts/useUndo";
 import { personName } from "../people";
@@ -104,10 +104,17 @@ export function ScanItem({
 }) {
   const { users, categories } = useSession();
   const byHand = categories.find((item) => moduleFor(item.key)?.barcodes)?.key;
-  const use = (lookup: Lookup) => (candidate: Candidate) =>
+  const use = (lookup: Lookup) => (candidate: Candidate, typed: string) =>
     navigate(
-      addAddress(scan, { category: lookup.category, lookup: lookup.key, ref: candidate.ref }),
+      addAddress(scan, {
+        category: lookup.category,
+        lookup: lookup.key,
+        ref: candidate.ref,
+        ...(typed.trim() ? { etched: typed.trim() } : {}),
+      }),
     );
+  const known = (lookup: Lookup) =>
+    moduleFor(lookup.category)?.lookups?.find((item) => item.key === lookup.key);
   return (
     <li className="block">
       <h3>{scan.code}</h3>
@@ -135,13 +142,12 @@ export function ScanItem({
         <div key={`${result.lookup.category}-${result.lookup.key}`}>
           <ErrorNote message={result.problem} />
           {result.reply ? (
-            <Candidates
+            <Matches
+              category={result.lookup.category}
+              lookup={result.lookup.key}
               reply={result.reply}
-              credit={
-                moduleFor(result.lookup.category)?.lookups?.find(
-                  (item) => item.key === result.lookup.key,
-                )?.credit ?? ""
-              }
+              credit={known(result.lookup)?.credit ?? ""}
+              badge={known(result.lookup)?.badge}
               onUse={use(result.lookup)}
             />
           ) : null}

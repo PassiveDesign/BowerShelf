@@ -5,8 +5,10 @@ people think of a release, so none of those can be cached or shown.
 """
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -16,6 +18,8 @@ from bowershelf.lookups.contract import (
     Access,
     BadQuery,
     Candidate,
+    Code,
+    Comparison,
     Failed,
     Found,
     Results,
@@ -37,6 +41,18 @@ _NOT_AN_ADDRESS = "Paste the address of a Discogs release"
 _SITE = re.compile(r"(?:https://)?(?:(?:www|m)\.)?discogs\.com(/\S*)", re.IGNORECASE)
 _IN_PATH = re.compile(r"/release/([0-9]{1,10})(?=$|[-/])")
 _SHORT = re.compile(r"\[r([0-9]{1,10})\]|r?([0-9]{1,10})")
+_NO_YEAR = "Year not given"
+_SIDE_CODES = frozenset({"mastering sid code", "mould sid code"})
+_CODE = 500
+_WHERE = 200
+_CODES = 200
+_ROLE = re.compile(r"\b(pressed|(re)?mastered|lacquer|cut|glass master\w*)\b", re.IGNORECASE)
+_COMPANIES = 30
+_NAME = 500
+_NOTES = 10_000
+_URL_TAG = re.compile(r"\[url(?:=[^\]]*)?\](.*?)\[/url\]", re.IGNORECASE | re.DOTALL)
+_NAMED_TAG = re.compile(r"\[[almr]=([^\]]*)\]", re.IGNORECASE)
+_DROPPED_TAG = re.compile(r"\[(?:[almr][0-9]+|/?[biu]|/?url(?:=[^\]]*)?)\]", re.IGNORECASE)
 
 
 def release_id(text: str) -> int:
@@ -90,6 +106,19 @@ class _Track(_Reply):
 class _Identifier(_Reply):
     type: str | None = None
     value: str | None = None
+    description: str | None = None
+
+
+class _Company(_Reply):
+    name: str | None = None
+    catno: str | None = None
+    entity_type_name: str | None = None
+
+
+class _Credit(_Reply):
+    name: str | None = None
+    anv: str | None = None
+    role: str | None = None
 
 
 class _Image(_Reply):
@@ -100,7 +129,7 @@ class _Image(_Reply):
 class _Release(_Reply):
     id: int
     title: str | None = None
-    year: int | None = None
+    year: str | int | None = None
     country: str | None = None
     released: str | None = None
     thumb: str | None = None
@@ -112,6 +141,9 @@ class _Release(_Reply):
     tracklist: list[_Track] | None = None
     identifiers: list[_Identifier] | None = None
     images: list[_Image] | None = None
+    companies: list[_Company] | None = None
+    extraartists: list[_Credit] | None = None
+    notes: str | None = None
 
 
 class _Result(_Reply):
@@ -168,10 +200,74 @@ class Release:
     tracks: list[Track]
     barcodes: list[str]  # as printed, not yet checked
     image: str | None
+    codes: list[Code]  # etched or stamped on the record itself
+    companies: list[tuple[str, str]]  # role, name: who pressed, mastered or cut it
+    notes: str
 
 
 def _quantity(text: str | None) -> int:
     return int(text) if text and re.fullmatch(r"[0-9]{1,4}", text) else 1
+
+
+def _year(value: str | int | None) -> int | None:
+    """A missing year arrives as nothing, ``0`` or an empty text."""
+    text = str(value or "").strip()
+    return int(text) if re.fullmatch(r"[0-9]{1,4}", text) and int(text) else None
+
+
+def release_date(released: str) -> str | None:
+    """``1987-00-00`` is a year, ``1987-05-00`` a month. Anything odd is left out."""
+    text = re.sub(r"(-00){1,2}$", "", released.strip())
+    if not re.fullmatch(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?", text):
+        return None
+    try:
+        date.fromisoformat((text + "-01-01")[:10])
+    except ValueError:
+        return None
+    return text
+
+
+def runouts(identifiers: list[_Identifier]) -> list[Code]:
+    """The codes that tell pressings apart, in the order sent.
+
+    A value typed as a barcode that is not a usable barcode is a code somebody filed there.
+    """
+    codes: list[Code] = []
+    for item in identifiers:
+        kind, value = (item.type or "").strip(), (item.value or "").strip()
+        if not value or value.lower() == "none":
+            continue
+        if kind == "Barcode":
+            try:
+                normalise(value)
+                continue
+            except BarcodeError:
+                pass
+        elif not (kind.lower().startswith("matrix") or kind.lower() in _SIDE_CODES):
+            continue
+        where = (item.description or "").strip()
+        codes.append(Code(value[:_CODE], where[:_WHERE], kind[:_WHERE]))
+    return codes[:_CODES]
+
+
+def _companies(reply: _Release) -> list[tuple[str, str]]:
+    rows = [(item.entity_type_name, item.name) for item in reply.companies or []]
+    rows += [(item.role, item.anv or item.name) for item in reply.extraartists or []]
+    found: dict[tuple[str, str], None] = {}
+    for role, name in rows:
+        role, name = (role or "").strip()[:_WHERE], (name or "").strip()[:_NAME]
+        if name and _ROLE.search(role):
+            found[(role, name)] = None
+    return list(found)[:_COMPANIES]
+
+
+def clean_notes(text: str) -> str:
+    """Notes as plain text: no control characters, and no markup codes of the vendor's."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
+    text = "".join(c for c in text if c == "\n" or unicodedata.category(c) != "Cc")
+    text = _URL_TAG.sub(r"\1", text)
+    text = _NAMED_TAG.sub(r"\1", text)
+    return _DROPPED_TAG.sub("", text).strip()[:_NOTES]
 
 
 def _release(reply: _Release) -> Release:
@@ -180,7 +276,7 @@ def _release(reply: _Release) -> Release:
     return Release(
         id=reply.id,
         title=(reply.title or "").strip(),
-        year=reply.year if reply.year and 0 < reply.year <= 9999 else None,
+        year=_year(reply.year),
         country=reply.country or "",
         released=reply.released or "",
         artists=[a.anv or a.name or "" for a in reply.artists or []],
@@ -197,6 +293,9 @@ def _release(reply: _Release) -> Release:
         ],
         barcodes=[i.value or "" for i in reply.identifiers or [] if i.type == "Barcode"],
         image=next((image.uri for image in primary if image.uri), reply.thumb),
+        codes=runouts(reply.identifiers or []),
+        companies=_companies(reply),
+        notes=clean_notes(reply.notes or ""),
     )
 
 
@@ -207,12 +306,14 @@ def _stored_release(value: dict[str, Any]) -> Release:
             "labels": [tuple(pair) for pair in value["labels"]],
             "formats": [Format(**item) for item in value["formats"]],
             "tracks": [Track(**item) for item in value["tracks"]],
+            "codes": [Code(**item) for item in value["codes"]],
+            "companies": [tuple(pair) for pair in value["companies"]],
         }
     )
 
 
 def format_text(formats: list[Format]) -> str:
-    """The quantity, the name and the descriptions, such as ``2 \u00d7 CD, Album``."""
+    """The quantity, the name and the descriptions, such as ``2 \u00d7 Cassette, Album``."""
     parts = []
     for item in formats:
         words = ", ".join(word for word in [item.name, *item.descriptions] if word)
@@ -267,7 +368,7 @@ def _from_result(result: _Result) -> Candidate:
         ref=str(result.id),
         name=result.title or f"Release {result.id}",
         detail=_line(
-            result.year,
+            _year(result.year) or _NO_YEAR,
             result.country,
             ", ".join(result.format or []),
             next(iter(result.label or []), ""),
@@ -275,6 +376,7 @@ def _from_result(result: _Result) -> Candidate:
         ),
         link=f"{PAGE}{result.id}",
         image=image_address(DISCOGS, result.thumb),
+        formats=result.format or [],
     )
 
 
@@ -291,13 +393,15 @@ class Discogs:
         access.web.key(KEY_NAME)  # without a key, not even the cache answers
         if by == "release_url":
             return self._one(access, release_id(text))
-        if by == "barcode":
+        if by in ("barcode", "scan"):
             try:
                 code = normalise(text)
             except BarcodeError as error:
                 raise BadQuery(str(error)) from None
             # A code with a leading zero is printed, and often entered, with 12 digits.
             if len(code) == 13 and code.startswith("0"):
+                if by == "scan":  # one scan, one call
+                    return self._search(access, {"barcode": code[1:]})
                 first = self._search(access, {"barcode": code[1:]})
                 if first.candidates:
                     return first
@@ -338,7 +442,7 @@ class Discogs:
                     ref=str(number),
                     name=" - ".join(part for part in (artists, release.title) if part),
                     detail=_line(
-                        release.year,
+                        release.year or _NO_YEAR,
                         release.country,
                         format_text(release.formats),
                         label,
@@ -346,8 +450,24 @@ class Discogs:
                     ),
                     link=f"{PAGE}{number}",
                     image=image_address(DISCOGS, release.image),
+                    formats=[item.name for item in release.formats if item.name],
                 )
             ]
+        )
+
+    def compare(self, access: Access, ref: str) -> Comparison:
+        """Read through the cache, so that choosing the release afterwards costs no call."""
+        access.web.key(KEY_NAME)
+        release = self._load(access, release_id(ref), fresh=False)
+        return Comparison(
+            ref=str(release.id),
+            year=release.year,
+            date=release_date(release.released) or "",
+            country=release.country[:_NAME],
+            format=format_text(release.formats)[:_NAME],
+            companies=release.companies,
+            codes=release.codes,
+            notes=release.notes,
         )
 
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found:

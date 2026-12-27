@@ -12,7 +12,7 @@ import type { Snapshot } from "../local/snapshot";
 import { useSync } from "../local/sync";
 import { AddCopy } from "../parts/AddCopy";
 import { ErrorNote } from "../parts/ErrorNote";
-import { Candidates } from "../parts/Lookup";
+import { Matches } from "../parts/Matches";
 import { useToast } from "../parts/Toast";
 import { personName } from "../people";
 import { Link, navigate } from "../router";
@@ -62,7 +62,7 @@ export const barcodeLookups = (categories: readonly CategoryInfo[]) =>
 function Offered({ code, category, lookup, label }: Record<string, string>) {
   const [reply, setReply] = useState<SearchReply | null>(null);
   const [problem, setProblem] = useState("");
-  const credit = moduleFor(category!)?.lookups?.find((item) => item.key === lookup)?.credit ?? "";
+  const known = moduleFor(category!)?.lookups?.find((item) => item.key === lookup);
   useEffect(() => {
     let left = false;
     api
@@ -85,13 +85,14 @@ function Offered({ code, category, lookup, label }: Record<string, string>) {
   }, [code, category, lookup, label]);
 
   // One or many, none is taken for the person.
-  const use = (candidate: Candidate) =>
+  const use = (candidate: Candidate, typed: string) =>
     navigate(
       `/add?${new URLSearchParams({
         category: category!,
         lookup: lookup!,
         ref: candidate.ref,
         barcode: code!,
+        ...(typed.trim() ? { etched: typed.trim() } : {}),
       })}`,
     );
   return (
@@ -99,7 +100,14 @@ function Offered({ code, category, lookup, label }: Record<string, string>) {
       <h3>{label}</h3>
       <ErrorNote message={problem} />
       {reply ? (
-        <Candidates reply={reply} credit={credit} onUse={use} />
+        <Matches
+          category={category!}
+          lookup={lookup!}
+          reply={reply}
+          credit={known?.credit ?? ""}
+          badge={known?.badge}
+          onUse={use}
+        />
       ) : problem ? null : (
         <p role="status">Looking it up…</p>
       )}

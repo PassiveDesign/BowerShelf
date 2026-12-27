@@ -42,6 +42,24 @@ describe("a lookup", () => {
     expect(show([candidate("1")], true)).toContain("There are more");
   });
 
+  it("shows a vendor's logo only where there is one", () => {
+    const reply = { candidates: [candidate("1")], more: false };
+    const badge = {
+      src: "https://example.test/logo.png",
+      alt: "Powered by Example",
+      link: "https://example.test/",
+    };
+    const show = (props: object) =>
+      renderToString(
+        createElement(Candidates, { reply, credit: "", onUse: () => {}, ...props }),
+      );
+    const html = show({ badge });
+    for (const words of [badge.src, `alt="${badge.alt}"`, `href="${badge.link}"`]) {
+      expect(html).toContain(words);
+    }
+    expect(show({})).not.toContain("vendor-badge");
+  });
+
   it("starts with a search box and fills nothing", () => {
     const onFill = vi.fn();
     const html = renderToString(

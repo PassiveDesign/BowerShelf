@@ -29,7 +29,15 @@ export interface CopyLike {
   details: Details;
 }
 
+/** A vendor's logo, where its terms ask for one. */
+export interface Badge {
+  src: string;
+  alt: string;
+  link: string;
+}
+
 export interface LookupModule {
+  badge?: Badge;
   key: string;
   label: string;
   credit: string; // the words to show beside the vendor's data
@@ -55,6 +63,10 @@ export interface CategoryModule {
   sorts: readonly { key: string; label: string }[];
   Detail?: ComponentType<{ title: TitleLike }>; // only when the field list is not enough
   lookups?: readonly LookupModule[];
+  /** The copy field that a code typed to tell pressings apart is offered for. */
+  etched?: string;
+  /** Lines about a copy, beyond its condition. */
+  copyFacts?(copy: CopyLike): [string, string][];
 }
 
 /** A detail as text, or "" when it is not there. */

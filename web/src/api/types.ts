@@ -143,7 +143,9 @@ export interface CategoryInfo {
   sorts: { key: string; label: string; path: string }[];
   /** Title details that name creators, for search. */
   people: string[];
-  lookups: { key: string; label: string; inputs: string[] }[];
+  lookups: { key: string; label: string; inputs: string[]; compare?: boolean }[];
+  /** Missing in an account kept by an older version. */
+  stores_covers?: boolean;
   imports: { key: string; label: string; hint: string }[];
 }
 
@@ -153,6 +155,26 @@ export interface Candidate {
   detail: string;
   link: string;
   image: string | null;
+  /** The vendor's names for what it is, such as a format. */
+  formats?: string[];
+}
+
+export interface Code {
+  text: string;
+  where: string;
+  kind: string;
+}
+
+/** What tells one candidate from another. */
+export interface Comparison {
+  ref: string;
+  year: number | null;
+  date: string;
+  country: string;
+  format: string;
+  companies: [string, string][]; // role, name
+  codes: Code[];
+  notes: string;
 }
 
 export interface SearchReply {

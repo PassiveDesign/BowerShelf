@@ -22,9 +22,15 @@ def describe(category: Category) -> dict[str, Any]:
         "details_version": category.details_version,
         "allows_stacks": category.allows_stacks,
         "barcodes": category.barcodes,
+        "stores_covers": category.cover is not None,
         # By hand: a provider is code, not something to send.
         "lookups": [
-            {"key": spec.key, "label": spec.label, "inputs": spec.inputs}
+            {
+                "key": spec.key,
+                "label": spec.label,
+                "inputs": spec.inputs,
+                "compare": spec.compare is not None,
+            }
             for spec in category.lookups
         ],
         "imports": [

@@ -22,6 +22,7 @@ import { TitleFacts } from "../parts/TitleFacts";
 import { TitleSheet } from "../parts/TitleSheet";
 import { useToast } from "../parts/Toast";
 import { useUndo } from "../parts/useUndo";
+import { VendorBadge } from "../parts/VendorBadge";
 import { WishSheet } from "../parts/WishSheet";
 import { personName } from "../people";
 import { Link, navigate } from "../router";
@@ -75,6 +76,7 @@ function CopyBlock({
   );
   const facts: [string, string | null | undefined][] = [
     ["Condition", module.condition(copy)],
+    ...(module.copyFacts?.(copy) ?? []),
     ["Quantity", copy.quantity > 1 ? String(copy.quantity) : ""],
     ["Location", place],
     [
@@ -169,6 +171,9 @@ function Sources({
 }) {
   const toast = useToast();
   const [problem, setProblem] = useState("");
+  const { categories } = useSession();
+  const storesCovers =
+    categories.find((item) => item.key === title.category)?.stores_covers !== false;
   const found = (module.lookups ?? []).flatMap((lookup) => {
     const id = lookup.ref(title.details);
     return id === null ? [] : [{ lookup, id, page: lookup.page(title.details) }];
@@ -197,6 +202,7 @@ function Sources({
               lookup.credit
             )}
           </p>
+          <VendorBadge badge={lookup.badge} />
           <div className="actions">
             <Refresh
               title={title}
@@ -205,7 +211,7 @@ function Sources({
               vendorId={id}
               onChanged={onChanged}
             />
-            {title.cover?.type === "cover" ? null : (
+            {title.cover?.type === "cover" || !storesCovers ? null : (
               <ServerButton disabled={title.waiting} onClick={() => void lookForCover()}>
                 Look for a cover
               </ServerButton>

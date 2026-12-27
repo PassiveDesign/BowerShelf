@@ -68,6 +68,17 @@ function server(answer: Answer) {
 const kept = async () => (await queued((await database())!)).map((e) => `${e.id}:${e.state}`);
 
 describe("adding", () => {
+  it("queues a matrix code as typed, with no connection", async () => {
+    await held();
+    server("lost");
+    const data = {
+      name: "Album",
+      copies: [{ id: "c1", owner: "shared", details: { matrix_runout: "INV-1001-A" } }],
+    };
+    expect(await add({ ...entry, data })).not.toBe("added");
+    expect((await queued((await database())!))[0]!.data).toEqual(data);
+  });
+
   it.each(["added", "already"] as const)("is done when the server says %s", async (answer) => {
     const sent = server(answer);
     expect(await add(entry)).toBe("added");

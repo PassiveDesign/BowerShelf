@@ -5,6 +5,7 @@
     "details_version": 1,
     "allows_stacks": false,
     "barcodes": "product",
+    "stores_covers": true,
     "lookups": [
       {
         "key": "discogs",
@@ -13,7 +14,8 @@
           "barcode",
           "text",
           "release_url"
-        ]
+        ],
+        "compare": true
       }
     ],
     "imports": [],
@@ -91,6 +93,7 @@
         "owner",
         "media_condition",
         "sleeve_condition",
+        "matrix_runout",
         "location_id",
         "price_cents",
         "currency",
@@ -119,6 +122,7 @@
         "owner",
         "media_condition",
         "sleeve_condition",
+        "matrix_runout",
         "location_id",
         "price_cents",
         "currency",
@@ -276,45 +280,6 @@
           "default": null,
           "title": "Discs"
         },
-        "size": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Size"
-        },
-        "speed": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Speed"
-        },
-        "colour": {
-          "anyOf": [
-            {
-              "maxLength": 500,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Colour"
-        },
         "genres": {
           "anyOf": [
             {
@@ -377,6 +342,45 @@
           ],
           "default": null,
           "title": "Discogs Id"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed"
+        },
+        "colour": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Colour"
         }
       },
       "title": "TitleDetails",
@@ -429,6 +433,19 @@
           ],
           "default": null,
           "title": "Sleeve Condition"
+        },
+        "matrix_runout": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matrix Runout"
         }
       },
       "title": "CopyDetails",
@@ -441,6 +458,7 @@
     "details_version": 1,
     "allows_stacks": true,
     "barcodes": "none",
+    "stores_covers": true,
     "lookups": [
       {
         "key": "scryfall",
@@ -448,7 +466,8 @@
         "inputs": [
           "text",
           "set_number"
-        ]
+        ],
+        "compare": false
       }
     ],
     "imports": [

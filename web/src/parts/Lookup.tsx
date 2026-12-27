@@ -2,16 +2,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, ApiError, messageOf } from "../api/client";
-import type { Candidate, FetchReply, SearchReply } from "../api/types";
+import type { FetchReply, SearchReply } from "../api/types";
 import type { CategoryModule, LookupModule } from "../categories/contract";
 import { applied, differences, type Difference } from "../forms/differences";
 import { titleValues, type TitleDraft } from "../forms/drafts";
 import { Field } from "../forms/Field";
+import { NOT_FOUND } from "./Candidates";
 import { Differences } from "./Differences";
 import { ErrorNote } from "./ErrorNote";
+import { Matches } from "./Matches";
 import { NeedsConnection, ServerButton } from "./ServerButton";
 
-const NOT_FOUND = "Not found. Try another search or add it by hand";
+export { Candidates } from "./Candidates";
 
 function problemWords(error: unknown, label: string): string {
   if (error instanceof ApiError && error.code === "lookup_not_configured") {
@@ -21,64 +23,20 @@ function problemWords(error: unknown, label: string): string {
   return messageOf(error);
 }
 
-export function Candidates({
-  reply,
-  credit,
-  busy = false,
-  onUse,
-}: {
-  reply: SearchReply;
-  credit: string;
-  busy?: boolean;
-  onUse: (candidate: Candidate) => void;
-}) {
-  if (reply.candidates.length === 0) return <p role="status">{NOT_FOUND}</p>;
-  return (
-    <>
-      <p className="muted">{credit}</p>
-      <ul className="list">
-        {reply.candidates.map((candidate) => (
-          <li key={candidate.ref} className="candidate">
-            {candidate.image ? (
-              <img className="cover whole" src={candidate.image} alt="" loading="lazy" />
-            ) : null}
-            <span className="row-text">
-              <b>{candidate.name}</b>
-              <small>{candidate.detail}</small>
-              <small>
-                <a href={candidate.link} target="_blank" rel="noopener">
-                  View page
-                </a>
-              </small>
-            </span>
-            <button
-              type="button"
-              disabled={busy}
-              aria-label={`Use this: ${candidate.name}`}
-              onClick={() => onUse(candidate)}
-            >
-              Use this
-            </button>
-          </li>
-        ))}
-      </ul>
-      {reply.more ? <p className="muted">There are more. Add a word to narrow it down</p> : null}
-    </>
-  );
-}
-
 export function Lookup({
   module,
   lookup,
   draft,
   onFill,
   chosen,
+  onEtched,
 }: {
   module: CategoryModule;
   lookup: LookupModule;
   draft: TitleDraft;
   onFill: (draft: TitleDraft) => void;
   chosen?: string; // a candidate already picked elsewhere
+  onEtched?: (typed: string) => void; // what was typed from the record
 }) {
   const [by, setBy] = useState(lookup.inputs[0]!.by);
   const [text, setText] = useState("");
@@ -171,11 +129,17 @@ export function Lookup({
       <NeedsConnection />
       <ErrorNote message={problem} />
       {reply ? (
-        <Candidates
+        <Matches
+          category={module.key}
+          lookup={lookup.key}
           reply={reply}
           credit={lookup.credit}
+          badge={lookup.badge}
           busy={busy}
-          onUse={(candidate) => use(candidate.ref)}
+          onUse={(candidate, typed) => {
+            onEtched?.(typed.trim());
+            use(candidate.ref);
+          }}
         />
       ) : null}
       {offered ? (

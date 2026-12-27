@@ -258,3 +258,25 @@ def test_the_content_policy(client: TestClient) -> None:
         " style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';"
         " frame-ancestors 'none'"
     )
+
+
+def test_details_of_one_release(client: TestClient, account: Account, vendors: FakeVendors) -> None:
+    release = discogs_release(1, identifiers=[{"type": "Matrix / Runout", "value": "INV-1"}])
+    vendors.json(DISCOGS, "/releases/1", release)
+    reply = client.post("/api/v1/lookups/details", json={**VINYL, "ref": "1"})
+    assert reply.status_code == 200, reply.text
+    assert reply.json() == {
+        "ref": "1",
+        "year": 1987,
+        "date": "1987-05",
+        "country": "Nowhere",
+        "format": '2 \u00d7 Vinyl, LP, Album, 12", 33 \u2153 RPM',
+        "companies": [],
+        "codes": [{"text": "INV-1", "where": "", "kind": "Matrix / Runout"}],
+        "notes": "",
+    }
+    vendors.register("GET", DISCOGS, "/releases/2", httpx2.Response(429))
+    busy = client.post("/api/v1/lookups/details", json={**VINYL, "ref": "2"})
+    assert busy.status_code == 503
+    assert busy.json()["detail"]["code"] == "lookup_busy"
+    assert busy.json()["detail"]["seconds"] == int(busy.headers["retry-after"])

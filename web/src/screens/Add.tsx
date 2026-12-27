@@ -39,6 +39,7 @@ export interface Start {
   scan?: string; // the saved barcode this completes
   lookup?: string;
   ref?: string;
+  etched?: string; // typed from the record while choosing
   entry?: Queued; // being corrected
 }
 
@@ -71,6 +72,8 @@ function NewTitle({ module, start }: { module: CategoryModule; start: Start }) {
   const [wish, setWish] = useState(() =>
     wishDraft(settings.currency, beforeWish as unknown as Entry | undefined),
   );
+  const [etched, setEtched] = useState(start.etched ?? "");
+  const etchedField = module.copyFields.find((spec) => spec.key === module.etched);
   const form = useSave([
     ...titleFieldNames(module),
     ...(own ? copyFieldNames(module) : WISH_FIELDS),
@@ -118,6 +121,7 @@ function NewTitle({ module, start }: { module: CategoryModule; start: Start }) {
           draft={title}
           onFill={setTitle}
           chosen={start.lookup === lookup.key ? start.ref : undefined}
+          onEtched={setEtched}
         />
       ))}
       <form className="block" onSubmit={submit} noValidate>
@@ -132,6 +136,19 @@ function NewTitle({ module, start }: { module: CategoryModule; start: Start }) {
             On my wishlist
           </label>
         </fieldset>
+        {own && etchedField && etched && copy.details[etchedField.key] !== etched ? (
+          <p className="offer">
+            You typed <b>{etched}</b>{" "}
+            <button
+              type="button"
+              onClick={() =>
+                setCopy({ ...copy, details: { ...copy.details, [etchedField.key]: etched } })
+              }
+            >
+              Use it as {etchedField.label}
+            </button>
+          </p>
+        ) : null}
         {own ? (
           <CopyFields module={module} draft={copy} onChange={setCopy} errors={form.errors} />
         ) : (
@@ -155,6 +172,7 @@ function startFrom(query: URLSearchParams, entry: Queued | undefined): Start {
     scan: given("scan"),
     lookup: given("lookup"),
     ref: given("ref"),
+    etched: given("etched"),
     entry,
   };
 }
