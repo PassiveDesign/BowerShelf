@@ -109,10 +109,11 @@ extra="$(printf '%s\n' "$libs" | sed 's/-.*//' | grep -vxE "$known" || true)"
 docker exec "$name" test -s "$site/pillow-13.0.0.dist-info/licenses/LICENSE" ||
     fail "10 Pillow's licence file is missing"
 notices="$(curl --silent --fail --max-time 10 "$base/third-party.txt")" || fail "10 no third-party.txt"
-for text in 'Independent JPEG Group' 'FreeType Team' 'libbsd 0.12.2' 'libmd 1.1.0'; do
+for text in 'Independent JPEG Group' 'FreeType Team' 'libbsd 0.12.2' 'libmd 1.1.0' 'barcode-detector 3.2.6' 'zxing-wasm 3.1.9' \
+    'zxing-cpp (in' 'libzueci (in' 'Bjoern Hoehrmann' 'stb_image (in' 'Emscripten runtime (in' 'musl (in' 'LLVM libc++'; do
     case "$notices" in *"$text"*) ;; *) fail "10 notice missing: $text" ;; esac
 done
-pass "10 Pillow's bundled libraries are known and their notices ship"
+pass "10 bundled libraries are known and their notices ship"
 
 docker exec "$name" python -c '
 import httpcore2
