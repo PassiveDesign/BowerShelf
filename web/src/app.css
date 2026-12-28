@@ -154,3 +154,6 @@ mark { background: var(--hi); color: var(--text); font-weight: 600; outline: 2px
 /* A vendor's logo, at its own size. White under it in both themes: its words are dark. */
 .badge-link { justify-self: start; }
 .vendor-badge { display: block; max-width: 100%; padding: 6px; border-radius: var(--r); background: white; color: black; }
+
+/* White on the dark ground's --bad is too faint, so the light ground's red is used in both. */
+:root button.danger { background: #b0182a; border-color: #b0182a; }

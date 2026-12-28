@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
+import { useId, type FormEvent, type ReactNode } from "react";
+
+import { useModal } from "./useModal";
 
 /** The panel for editing one thing: a form with Save and Cancel. */
 export function Sheet({
@@ -16,14 +18,8 @@ export function Sheet({
   busy?: boolean;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useModal();
   const heading = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
   return (
     <dialog
       ref={ref}

@@ -1,0 +1,412 @@
+// Every main page and dialog, for the accessibility and keyboard runs.
+import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+
+import { api, named, record, url } from "./helpers";
+import { upToDate } from "./offline";
+import { png } from "./picture";
+import { comparison, searched } from "./pressings";
+
+export interface Data {
+  title: string;
+  name: string;
+  shelf: string;
+  wanted: string;
+  code: string;
+}
+
+/** A title with a copy on a shelf and a photo of it, and one wanted title. */
+export async function furnish(
+  request: APIRequestContext,
+  info: TestInfo,
+  mark: string,
+): Promise<Data> {
+  const server = await api(request);
+  const name = named(`Access ${mark}`, info);
+  const wanted = named(`Desired ${mark}`, info);
+  const code = `20${String(Date.now()).slice(-10)}`;
+  const digits = [...code].reduce((sum, digit, at) => sum + Number(digit) * (at % 2 ? 3 : 1), 0);
+  const barcode = `${code}${(10 - (digits % 10)) % 10}`;
+  const shelf = await server.post("/locations", { name: named(`Shelf ${mark}`, info) });
+  const body = record(name, [{ owner: "shared", location_id: shelf.id }], {
+    barcodes: [barcode],
+  });
+  const title = await server.post("/titles", {
+    ...body,
+    details: { ...body.details, discogs_id: 4200 },
+  });
+  await server.upload(title.copies[0].id, png());
+  await server.post("/titles", record(wanted, [], { wishlist: { priority: 1 } }));
+  return { title: title.id, name, shelf: shelf.id, wanted, code: barcode };
+}
+
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole("heading", { name, exact: typeof name === "string" }).first();
+
+/** To the list of what waits, by way of Home: with no connection a page cannot be fetched. */
+async function toWaiting(page: Page): Promise<void> {
+  await link(page, "Home").click();
+  await page.getByRole("link", { name: /waiting to upload/ }).click();
+  await expect(heading(page, "Waiting to upload")).toBeVisible();
+}
+
+export const link = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name, exact: true });
+
+async function at(page: Page, path: string, ready: ReturnType<Page["locator"]>): Promise<void> {
+  await page.goto(path);
+  await expect(ready).toBeVisible({ timeout: 30_000 });
+}
+
+/** The app open and its copy whole, then the connection gone. */
+export async function offline(page: Page): Promise<void> {
+  await page.goto("/");
+  await upToDate(page);
+  await page.context().setOffline(true);
+  await expect(page.getByText(/^Offline\./)).toBeVisible();
+}
+
+/** Add a record with no connection, so that it waits. */
+export async function addWaiting(page: Page, name: string): Promise<void> {
+  await offline(page);
+  await link(page, "Add").click();
+  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await page.getByLabel("Title (required)").fill(name);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(heading(page, name)).toBeVisible();
+}
+
+/** The server refuses whatever the phone sends, so that it stays there. */
+async function refuseAdditions(page: Page): Promise<void> {
+  await page.route("**/api/v1/sync/additions", (route) => {
+    const { entries } = route.request().postDataJSON() as { entries: { id: string }[] };
+    const results = entries.map(({ id }) => ({
+      id,
+      status: "refused",
+      message: "The server would not take it",
+      errors: [],
+    }));
+    return route.fulfill({ json: { results } });
+  });
+}
+
+const card = (line: number, name: string) => ({ line, name, detail: "ABC 1" });
+const PREVIEW = {
+  digest: "invented-digest",
+  currency: "AUD",
+  counts: {
+    ...{ rows: 2, cards: 2, titles: 1, new: 1, same: 0 },
+    ...{ changed: 0, removed: 0, missing: 0, unmatched: 1 },
+  },
+  new: [{ ...card(1, "Card One"), quantity: 1, price_cents: null, have: 0, similar: false }],
+  changed: [],
+  removed: [],
+  missing: [],
+  unmatched: [{ ...card(2, "Card Three"), reason: "There is no such card" }],
+  unmatched_csv: "Name,Reason\r\nCard Three,There is no such card\r\n",
+  earlier: [],
+};
+
+const BROKEN = {
+  running: false,
+  last: null,
+  kept: 0,
+  damaged: [],
+  problem: { at: "2026-01-02T03:30:00Z", message: "There is not enough room for a backup" },
+  attention: "failed",
+  next_at: "2026-01-03T03:30:00Z",
+  time_zone: "UTC",
+};
+
+export interface Screen {
+  name: string;
+  open: (page: Page, data: Data) => Promise<void>;
+  signedOut?: boolean;
+}
+
+const simple = (name: string, path: string, title: string): Screen => ({
+  name,
+  open: (page) => at(page, path, heading(page, title)),
+});
+
+export const SCREENS: Screen[] = [
+  {
+    name: "sign-in",
+    signedOut: true,
+    open: async (page) => {
+      await page.route("**/api/v1/setup", (route) => route.fulfill({ json: { needed: false } }));
+      await at(page, url("main"), heading(page, "Sign in"));
+    },
+  },
+  {
+    name: "setup",
+    signedOut: true,
+    open: async (page) => {
+      await page.route("**/api/v1/setup", (route) => route.fulfill({ json: { needed: true } }));
+      await at(page, url("main"), page.getByLabel("Setup code"));
+    },
+  },
+  {
+    name: "no copy",
+    signedOut: true,
+    open: async (page) => {
+      await page.route("**/api/**", (route) => route.abort());
+      await at(page, url("main"), heading(page, "This phone has no copy yet"));
+    },
+  },
+  simple("home", "/", "Recently added"),
+  {
+    name: "home with a failed backup",
+    open: async (page) => {
+      await page.route("**/api/v1/backups", (route) => route.fulfill({ json: BROKEN }));
+      await at(page, "/", page.getByRole("link", { name: "The last backup failed" }));
+    },
+  },
+  simple("collection", "/collection", "Collection"),
+  simple("one category", "/collection?category=vinyl", "Collection"),
+  {
+    name: "no result",
+    open: (page) => at(page, "/collection?q=zzzzqqq", heading(page, "Nothing matches")),
+  },
+  {
+    name: "title",
+    open: (page, data) => at(page, `/title/${data.title}`, heading(page, data.name)),
+  },
+  ...["vinyl", "cd", "book", "video_game", "board_game", "magic"].map(
+    (category): Screen => ({
+      name: `add ${category}`,
+      open: (page) =>
+        at(page, `/add?category=${category}`, page.getByLabel(/\(required\)$/).first()),
+    }),
+  ),
+  {
+    name: "add after a search",
+    open: async (page) => {
+      await page.route("**/api/v1/lookups/search", (route) =>
+        route.fulfill({ json: searched(3) }),
+      );
+      await page.route("**/api/v1/lookups/details", (route) => {
+        const { ref } = route.request().postDataJSON() as { ref: string };
+        return route.fulfill({ json: comparison(ref) });
+      });
+      await at(page, "/add?category=vinyl", page.getByLabel("Look for"));
+      await page.getByLabel("Look for").fill("album");
+      await page.getByLabel("Look for").press("Enter");
+      await expect(page.getByText("Details for 3 of 3")).toBeVisible();
+    },
+  },
+  {
+    name: "scan with a result",
+    open: async (page, data) => {
+      await at(page, "/scan", page.getByLabel("Barcode"));
+      await page.getByLabel("Barcode").fill(data.code);
+      await page.getByRole("button", { name: "Look up", exact: true }).click();
+      await expect(page.getByText(data.name).first()).toBeVisible();
+    },
+  },
+  {
+    name: "scan offline",
+    open: async (page) => {
+      await offline(page);
+      await link(page, "Add").click();
+      await page.getByRole("link", { name: /Scan/ }).first().click();
+      await page.getByLabel("Barcode").fill("4006381333931");
+      await page.getByRole("button", { name: "Look up", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Save for later" })).toBeVisible();
+    },
+  },
+  {
+    name: "add offline",
+    open: async (page) => {
+      await offline(page);
+      await link(page, "Add").click();
+      await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+      await expect(page.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
+    },
+  },
+  simple("needs details", "/needs", "Needs details"),
+  {
+    name: "waiting",
+    open: async (page, data) => {
+      await addWaiting(page, `${data.name} waiting`);
+      await toWaiting(page);
+    },
+  },
+  simple("wishlists", "/wishlists", "Wishlists"),
+  simple("locations", "/locations", "Locations"),
+  {
+    name: "a location",
+    open: (page, data) =>
+      at(page, `/locations/${data.shelf}`, page.getByLabel(`Select ${data.name}`)),
+  },
+  simple("import", "/import", "Import"),
+  {
+    name: "import with a preview",
+    open: async (page) => {
+      await page.route("**/api/v1/imports/preview", (route) => route.fulfill({ json: PREVIEW }));
+      await at(page, "/import", heading(page, "Import"));
+      await page.getByLabel("Moxfield CSV file").setInputFiles({
+        name: "haves.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("Count,Name\n1,Card One\n"),
+      });
+      await page.getByRole("button", { name: "Preview" }).click();
+      await expect(page.getByText("Card Three").first()).toBeVisible();
+    },
+  },
+  simple("bin", "/bin", "Bin"),
+  {
+    name: "settings",
+    open: async (page) => {
+      await at(page, "/settings", page.getByRole("button", { name: "Back up now" }));
+      await expect(page.getByRole("button", { name: /^Everything/ })).toBeVisible();
+    },
+  },
+  simple("more", "/more", "More"),
+  simple("about", "/about", "About"),
+];
+
+export interface Dialogue {
+  name: string;
+  /** Show the page, and give back the control that opens the dialog. */
+  opener: (page: Page, data: Data, request: APIRequestContext) => Promise<ReturnType<Page["locator"]>>;
+  title: string | RegExp;
+  phoneOnly?: boolean;
+}
+
+const onTitle = async (page: Page, data: Data) => {
+  await at(page, `/title/${data.title}`, heading(page, data.name));
+};
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" }).first();
+
+export const DIALOGS: Dialogue[] = [
+  {
+    name: "edit title",
+    title: "Edit title",
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, "Edit title");
+    },
+  },
+  {
+    name: "edit copy",
+    title: "Edit copy",
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, /^Edit .* copy$/);
+    },
+  },
+  {
+    name: "add a copy",
+    title: "Add a copy",
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, "Add a copy");
+    },
+  },
+  {
+    name: "wishlist entry",
+    title: "Add to my wishlist",
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, "Add to my wishlist");
+    },
+  },
+  {
+    name: "got it",
+    title: /^Got it: /,
+    opener: async (page, data) => {
+      await at(page, "/wishlists", heading(page, "Wishlists"));
+      return button(page, `Got it: ${data.wanted}`);
+    },
+  },
+  {
+    name: "delete",
+    title: /^Delete .*\?$/,
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, "Delete title");
+    },
+  },
+  {
+    name: "photo",
+    title: "Photo",
+    opener: async (page, data) => {
+      await onTitle(page, data);
+      return button(page, "View photo 1");
+    },
+  },
+  {
+    name: "filters",
+    title: "Filters",
+    phoneOnly: true,
+    opener: async (page) => {
+      await at(page, "/collection?category=vinyl", heading(page, "Collection"));
+      return button(page, /^Filters/);
+    },
+  },
+  {
+    name: "move",
+    title: /^Move /,
+    opener: async (page, data) => {
+      await at(page, `/locations/${data.shelf}`, page.getByLabel(`Select ${data.name}`));
+      await page.getByLabel(`Select ${data.name}`).check();
+      return button(page, "Move to…");
+    },
+  },
+  {
+    name: "differences",
+    title: "What Discogs says",
+    opener: async (page, data) => {
+      const draft = { name: `${data.name} again`, barcodes: [], details: { country: "Nowhere" } };
+      await page.route("**/api/v1/lookups/fetch", (route) => route.fulfill({ json: { draft } }));
+      await onTitle(page, data);
+      return button(page, "Refresh from Discogs");
+    },
+  },
+  {
+    name: "someone else changed this",
+    title: "Someone else changed this first",
+    opener: async (page, data, request) => {
+      await onTitle(page, data);
+      await button(page, "Edit title").click();
+      const sheet = page.getByRole("dialog", { name: "Edit title" });
+      await sheet.getByLabel("Label", { exact: true }).fill("Mine");
+      const server = await api(request);
+      const held = await server.get(`/titles/${data.title}`);
+      await server.patch(`/titles/${data.title}`, held.version, {
+        details: { ...held.details, label: `Theirs ${held.version}` },
+      });
+      return sheet.getByRole("button", { name: "Save", exact: true });
+    },
+  },
+  {
+    name: "discard",
+    title: "Discard this addition?",
+    opener: async (page, data) => {
+      await refuseAdditions(page);
+      await addWaiting(page, `${data.name} discard`);
+      await page.context().setOffline(false);
+      await page.getByRole("link", { name: /not accepted/ }).click({ timeout: 30_000 });
+      return button(page, "Discard");
+    },
+  },
+  {
+    name: "sign out",
+    title: "Sign out?",
+    opener: async (page, data) => {
+      // A refused addition stays on the phone, so signing out asks first.
+      await refuseAdditions(page);
+      await addWaiting(page, `${data.name} stays`);
+      await page.context().setOffline(false);
+      await expect(page.getByRole("link", { name: /not accepted/ })).toBeVisible({
+        timeout: 30_000,
+      });
+      await link(page, "More").click();
+      await page.getByRole("link", { name: "Settings" }).click();
+      const out = button(page, "Sign out");
+      await expect(out).toBeEnabled({ timeout: 30_000 });
+      return out;
+    },
+  },
+];
