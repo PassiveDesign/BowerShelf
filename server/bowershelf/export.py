@@ -170,7 +170,7 @@ class Export:
         return self._connection
 
     def people(self) -> dict[str, str]:
-        rows = self.db.execute("SELECT id, display_name FROM users ORDER BY created_at, id")
+        rows = self.db.execute("SELECT id, display_name FROM users ORDER BY created_at, rowid")
         return {row["id"]: row["display_name"] for row in rows.fetchall()}
 
     def locations(self) -> dict[str, str]:
