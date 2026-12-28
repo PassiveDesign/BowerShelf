@@ -62,6 +62,13 @@ _PICTURES = (
         "A cover of {name} is missing on the server. Open {name} and choose Look for a cover",
     ),
 )
+# Before an upgrade only the old version can run, and it offers no new look for a stored cover.
+# Clearing the ID bins the cover, and a binned one is only noted.
+_AT_UPGRADE = {
+    "covers": "A cover of {name} is missing on the server. Start the version you had before, "
+    "edit {name}, clear its Discogs ID or Scryfall ID and save. "
+    "Then start this version again. You can type the ID back afterwards"
+}
 _SIZES: tuple[Size, ...] = ("large", "small")
 
 README = """BowerShelf backups.
@@ -203,13 +210,15 @@ def examine(path: Path) -> tuple[int, dict[str, int]]:
     return schema, counts
 
 
-def wanted_pictures(path: Path) -> Iterator[tuple[str, bool, str]]:
+def wanted_pictures(path: Path, upgrading: bool = False) -> Iterator[tuple[str, bool, str]]:
     """Each file the database names: its path, whether in the bin, and what to say if gone."""
     with _opened(path) as connection:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
         for table, query, missing in _PICTURES:
             if table not in tables:  # an old schema
                 continue
+            if upgrading:
+                missing = _AT_UPGRADE.get(table, missing)
             for record_id, name, binned in connection.execute(query).fetchall():
                 for size in _SIZES:
                     relative = PhotoStore(Path(table)).path(record_id, size).as_posix()
@@ -460,7 +469,7 @@ class Backups:
             copy_database(self._config / DATABASE, copy)
             _private(copy, 0o600)
             schema, counts = examine(copy)
-            pictures, gone, written = self._store(copy, store)
+            pictures, gone, written = self._store(copy, store, kind == "upgrade")
         database_hash = digest(copy)
         if copy_private(copy, making / DATABASE) != database_hash or (
             digest(making / DATABASE) != database_hash
@@ -519,13 +528,15 @@ class Backups:
         _sync_folder(self.folder)
         return read_backup(self.folder / name)
 
-    def _store(self, copy: Path, store: Path) -> tuple[list[Picture], list[str], set[str]]:
+    def _store(
+        self, copy: Path, store: Path, upgrading: bool
+    ) -> tuple[list[Picture], list[str], set[str]]:
         """Make sure the store holds every picture the copy names, each matching its name."""
         pictures: list[Picture] = []
         gone: list[str] = []
         written: set[str] = set()
         checked: set[str] = set()
-        for path, binned, missing in wanted_pictures(copy):
+        for path, binned, missing in wanted_pictures(copy, upgrading):
             self._check_stop()
             live = self._config / path
             try:

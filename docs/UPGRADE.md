@@ -8,6 +8,9 @@ shows as starting until it is done.
 
 **0.5.0 cannot open the database afterwards.** See "Going back" below.
 
+If the log says a cover is missing on the server, start your old version again, edit that title, clear its
+**Discogs ID** (Magic cards: **Scryfall ID**) and save, then start 1.0.0. You can type the ID back afterwards.
+
 With Compose, change the image tag in `docker-compose.yml` to `1.0.0`, then:
 
 <!-- check: upgrade -->

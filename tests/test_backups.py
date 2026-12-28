@@ -260,6 +260,21 @@ def test_a_missing_picture_fails_and_names_the_title(
     assert not list((settings.config_dir / "backups").glob(".making-*"))
 
 
+def test_a_missing_cover_at_an_upgrade_says_what_the_old_version_can_do(
+    client: TestClient, app: FastAPI, settings: Settings, account: Account
+) -> None:
+    made = furnish(client, app)
+    PhotoStore(settings.config_dir / "covers").path(made["cover"], "small").unlink()
+    with pytest.raises(BackupError) as refused:
+        take(app, "upgrade")
+    assert str(refused.value) == (
+        "A cover of Album One is missing on the server. Start the version you had before, "
+        "edit Album One, clear its Discogs ID or Scryfall ID and save. "
+        "Then start this version again. You can type the ID back afterwards"
+    )
+    assert app.state.backups.good() == []
+
+
 def test_a_missing_picture_in_the_bin_is_noted(
     client: TestClient, app: FastAPI, settings: Settings, account: Account
 ) -> None:

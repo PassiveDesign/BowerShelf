@@ -136,6 +136,8 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 form.block { gap: 14px; }
 .choices label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
 .choices input { width: 18px; height: 18px; margin: 0; flex: none; }
+/* The kit's `.field > label` takes away the padding its own choices ask for. */
+.field.choices > label { padding: 8px 10px; }
 @media (max-width: 699px) {
   .choices input { width: 22px; height: 22px; }
 }
