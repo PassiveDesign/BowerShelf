@@ -28,6 +28,8 @@ COPY tests /app/tests
 # Read by the packaging tests.
 COPY unraid /app/unraid
 COPY docker /app/docker
+COPY README.md CHANGELOG.md /app/
+COPY docs /app/docs
 ENV PATH="/opt/venv/bin:$PATH"
 
 FROM ${BASE} AS runtime
