@@ -308,6 +308,24 @@ def test_too_little_room_is_refused_first(
     assert "not enough room" in app.state.backups.status()["problem"]["message"]
 
 
+def test_a_log_file_that_goes_while_room_is_measured(
+    client: TestClient, app: FastAPI, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SQLite removes the -wal file when its last connection closes, at any moment.
+    exists, stat = Path.exists, Path.stat
+
+    def gone(path: Path, **how: Any) -> Any:
+        if path.name.endswith("-wal"):
+            raise FileNotFoundError(path)
+        return stat(path, **how)
+
+    monkeypatch.setattr(
+        Path, "exists", lambda path, **how: path.name.endswith("-wal") or exists(path, **how)
+    )
+    monkeypatch.setattr(Path, "stat", gone)
+    assert take(app).name
+
+
 @pytest.mark.parametrize(
     ("name", "error"),
     [

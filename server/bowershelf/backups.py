@@ -124,6 +124,14 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def _length(path: Path) -> int:
+    """The size of a file, or nothing if it has gone since it was found."""
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
 def words_for_bytes(count: float) -> str:
     for unit, size in (("GB", 1e9), ("MB", 1e6)):
         if count >= size:
@@ -426,11 +434,7 @@ class Backups:
 
     def _room(self) -> None:
         database = self._config / DATABASE
-        size = sum(
-            path.stat().st_size
-            for path in (database, database.with_name(DATABASE + "-wal"))
-            if path.exists()
-        )
+        size = _length(database) + _length(database.with_name(DATABASE + "-wal"))
         # Pictures never change under their names, so one the last backup holds is not new.
         held: dict[str, Picture] = {}
         newest = self.good()
@@ -440,7 +444,7 @@ class Backups:
         for root in ("photos", "covers"):
             for path in (self._config / root).glob("*/*.jpg"):
                 known = held.get(path.relative_to(self._config).as_posix())
-                length = path.stat().st_size
+                length = _length(path)
                 if known is None or known.bytes != length:
                     new += length
         shared = self.folder.stat().st_dev == self._config.stat().st_dev
