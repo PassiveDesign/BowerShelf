@@ -11,7 +11,7 @@ from bowershelf import covers, store
 from bowershelf.clock import format_time
 from bowershelf.db import Database
 from bowershelf.errors import api_error
-from bowershelf.photos import PhotoStore
+from bowershelf.photos import FILES_LOCK, PhotoStore
 from bowershelf.store import SHARED, Kind, Record
 from bowershelf.writer import Writer
 
@@ -216,8 +216,9 @@ def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datet
                 " (SELECT MAX(seq) FROM changes WHERE entity_type = :kind AND entity_id = :id)",
                 [{"kind": kind, "id": record_id} for record_id in ids],
             )
-    for photo_id in gone["photo"]:
-        photos.remove(photo_id)
-    for cover_id in gone["cover"]:
-        stored.remove(cover_id)
+    with FILES_LOCK:
+        for photo_id in gone["photo"]:
+            photos.remove(photo_id)
+        for cover_id in gone["cover"]:
+            stored.remove(cover_id)
     return sum(len(ids) for ids in gone.values())

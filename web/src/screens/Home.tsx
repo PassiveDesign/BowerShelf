@@ -5,6 +5,7 @@ import type { Duplicate, Home as HomeData, Scan } from "../api/types";
 import { moduleFor } from "../categories";
 import { useLink } from "../local/link";
 import { run, useSync } from "../local/sync";
+import { BackupLine } from "../parts/Backups";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { ListRow } from "../parts/ListRow";
@@ -102,6 +103,7 @@ export function Home() {
       </div>
       <ErrorNote message={error?.message} />
       <Synced />
+      <BackupLine />
       <Waiting />
       {data && data.recent.length === 0 && data.wanted === 0 ? (
         <Empty title="Nothing on the shelves yet">

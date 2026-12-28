@@ -211,9 +211,9 @@ function Sources({
               vendorId={id}
               onChanged={onChanged}
             />
-            {title.cover?.type === "cover" || !storesCovers ? null : (
+            {!storesCovers ? null : (
               <ServerButton disabled={title.waiting} onClick={() => void lookForCover()}>
-                Look for a cover
+                {title.cover?.type === "cover" ? "Look for the cover again" : "Look for a cover"}
               </ServerButton>
             )}
           </div>

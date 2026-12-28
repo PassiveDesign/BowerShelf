@@ -163,7 +163,8 @@ async function exchange(
   }
   if (changes && !options.quiet) for (const handler of written) handler();
   let value: unknown;
-  if (response.status !== 204 && method !== "DELETE") {
+  // Accepted (202) and nothing to say (204) have no body to read.
+  if (![202, 204].includes(response.status) && method !== "DELETE") {
     try {
       value = await response.json();
     } catch (error) {

@@ -26,6 +26,18 @@ test.describe("signed out", () => {
 test.describe("signed in", () => {
   test.use({ storageState: state("main", "first") });
 
+  test("backs up from Settings", async ({ page }) => {
+    await page.goto("/settings");
+    const backups = page.getByRole("region", { name: "Backups" });
+    await expect(backups.getByText("Backups are on the same disk")).toBeVisible();
+    await backups.getByRole("button", { name: "Back up now" }).click();
+    await expect(backups.getByRole("button", { name: "Back up now" })).toBeEnabled({
+      timeout: 30_000,
+    });
+    await expect(backups.getByText(/· .* titles, .* pictures/)).toBeVisible();
+    await expect(backups.getByRole("alert")).toHaveCount(0);
+  });
+
   test("photo upload and cover", async ({ page, request }, info) => {
     const server = await api(request);
     const title = await server.post("/titles", record(named("Photographed", info)));

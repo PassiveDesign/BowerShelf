@@ -312,6 +312,25 @@ export interface Settings {
   photo_max_bytes: number;
 }
 
+export interface BackupStatus {
+  running: boolean;
+  last: {
+    name: string;
+    kind: "nightly" | "asked" | "upgrade";
+    made_at: string;
+    bytes: number;
+    titles: number;
+    copies: number;
+    pictures: number;
+  } | null;
+  kept: number;
+  damaged: string[];
+  problem: { at: string; message: string } | null;
+  attention: "" | "failed" | "old" | "none";
+  next_at: string;
+  time_zone: string;
+}
+
 export interface Home {
   recent: ListItem[];
   counts: { category: string; titles: number; quantity: number }[];

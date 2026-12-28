@@ -8,8 +8,12 @@ from pathlib import Path
 
 import uvicorn
 
+from bowershelf import running
 from bowershelf.app import create_app
+from bowershelf.backups import BackupError
 from bowershelf.config import ConfigError, load_settings
+
+WAIT_FOR_THE_OTHER = 10
 
 
 def main() -> None:
@@ -26,8 +30,23 @@ def main() -> None:
     for name in ("httpx2", "httpcore2"):
         logging.getLogger(name).setLevel(logging.WARNING)
     proxies = list(settings.trusted_proxies)
+    settings.config_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        held = running.hold(settings.config_dir, wait=WAIT_FOR_THE_OTHER)
+    except running.InUse:
+        print("Another BowerShelf, or a restore, is using /config", file=sys.stderr)
+        raise SystemExit(1) from None
+    try:
+        app = create_app(settings)
+    except BackupError as error:
+        print(
+            f"The upgrade was stopped, because the backup before it failed: {error}. Nothing was"
+            " changed: put the previous version back, or fix this and start again.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from None
     uvicorn.run(
-        create_app(settings),
+        app,
         host="0.0.0.0",  # noqa: S104 - the container publishes this port
         port=settings.port,
         workers=1,
@@ -37,6 +56,7 @@ def main() -> None:
         # Always explicit, so an inherited FORWARDED_ALLOW_IPS has no effect.
         forwarded_allow_ips=proxies if proxies else "",
     )
+    os.close(held)
 
 
 if __name__ == "__main__":

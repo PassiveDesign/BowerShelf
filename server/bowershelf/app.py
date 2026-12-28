@@ -16,6 +16,7 @@ from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
     additions,
+    backups,
     catalogue,
     categories,
     covers,
@@ -30,9 +31,10 @@ from bowershelf.api import (
     wishlist,
 )
 from bowershelf.api import bin as bin_api
+from bowershelf.backups import Backups
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
-from bowershelf.config import Settings
+from bowershelf.config import Settings, zone
 from bowershelf.covers import Covers
 from bowershelf.db import Database
 from bowershelf.lookups.cache import Cache
@@ -53,6 +55,7 @@ WEB_DIR = Path(__file__).parents[2] / "web" / "dist"
 logger = logging.getLogger("bowershelf")
 PURGE_EVERY_SECONDS = 6 * 60 * 60
 COVERS_IDLE_SECONDS = 5
+BACKUP_CHECK_SECONDS = 60
 
 
 async def _purge_forever(app: FastAPI) -> None:
@@ -84,14 +87,28 @@ async def _fetch_covers_forever(app: FastAPI) -> None:
             await asyncio.sleep(COVERS_IDLE_SECONDS)
 
 
+async def _back_up_nightly(app: FastAPI) -> None:
+    """At 03:30, and within a minute of a start when a night was missed."""
+    while True:
+        try:
+            if await asyncio.to_thread(app.state.backups.due):
+                app.state.backups.start("nightly")
+        except Exception:
+            logger.exception("Whether a backup is due could not be told")
+        await asyncio.sleep(BACKUP_CHECK_SECONDS)
+
+
 @contextlib.asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     tasks = [asyncio.create_task(_purge_forever(app))]
     if app.state.background:
         tasks.append(asyncio.create_task(_fetch_covers_forever(app)))
+        tasks.append(asyncio.create_task(_back_up_nightly(app)))
     try:
         yield
     finally:
+        # A backup on its way ends between two pictures and counts for nothing.
+        await asyncio.to_thread(app.state.backups.stop)
         # First, so that a fetch on its way ends and counts for nothing.
         app.state.lookups.web.close()
         for task in tasks:
@@ -132,12 +149,15 @@ def create_app(
     (settings.config_dir / "photos").mkdir(exist_ok=True)
     app.state.photos = PhotoStore(settings.config_dir / "photos")
     database = Database(settings.config_dir / "bowershelf.db")
-    migrate(database.path)
+    app.state.clock = clock or SystemClock()
+    app.state.backups = Backups(
+        settings.config_dir, app.state.clock, zone(settings.time_zone), settings.time_zone
+    )
+    migrate(database.path, before=lambda: app.state.backups.take("upgrade"))
     app.state.database = database
     search.fill_missing(database, app.state.registry)
     memory.fill_missing(database, app.state.registry)
     duplicates.fill_missing(database, app.state.registry)
-    app.state.clock = clock or SystemClock()
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))
     (settings.config_dir / "covers").mkdir(exist_ok=True)
@@ -166,6 +186,7 @@ def create_app(
     app.include_router(scan.router)
     app.include_router(covers.router)
     app.include_router(imports.router)
+    app.include_router(backups.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR

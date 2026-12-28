@@ -5,6 +5,17 @@ set -eu
 PUID="${BOWERSHELF_PUID:-1000}"
 PGID="${BOWERSHELF_PGID:-1000}"
 
+# A command, such as "restore latest", is run by hand in a container that is given no
+# settings: it acts as whoever owns /config, unless that is root.
+if [ "$#" -gt 0 ] && [ -z "${BOWERSHELF_PUID:-}${BOWERSHELF_PGID:-}" ] && [ -d /config ]; then
+    owner="$(stat -c '%u' /config)"
+    group="$(stat -c '%g' /config)"
+    if [ "$owner" != 0 ] && [ "$group" != 0 ]; then
+        PUID="$owner"
+        PGID="$group"
+    fi
+fi
+
 for pair in "BOWERSHELF_PUID=$PUID" "BOWERSHELF_PGID=$PGID"; do
     name="${pair%%=*}"
     value="${pair#*=}"
@@ -24,7 +35,13 @@ if [ "$(id -u)" -eq 0 ]; then
     if [ "$(stat -c '%u:%g' /config)" != "$PUID:$PGID" ]; then
         chown -R "$PUID:$PGID" /config
     fi
-    exec su-exec "$PUID:$PGID" python -m bowershelf
+    # "docker cp" leaves folders that belong to root and only root can read.
+    mkdir -p /config/backups
+    if [ -n "$(find /config/backups \( ! -user "$PUID" -o ! -group "$PGID" \) | head -n 1)" ]; then
+        chown -R "$PUID:$PGID" /config/backups ||
+            echo "Could not give /config/backups to $PUID:$PGID" >&2
+    fi
+    exec su-exec "$PUID:$PGID" python -m bowershelf "$@"
 fi
 
-exec python -m bowershelf
+exec python -m bowershelf "$@"

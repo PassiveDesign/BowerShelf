@@ -8,6 +8,7 @@ import { Field } from "../forms/Field";
 import { current, database } from "../local/copy";
 import { useSync } from "../local/sync";
 import { queued } from "../local/queue";
+import { Backups } from "../parts/Backups";
 import { Confirm } from "../parts/Confirm";
 import { ErrorNote } from "../parts/ErrorNote";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
@@ -210,6 +211,7 @@ export function Settings() {
       </section>
       <NeedsConnection />
       <Lookups />
+      <Backups />
       <ThisPhone />
       <section className="block">
         <h2>About</h2>

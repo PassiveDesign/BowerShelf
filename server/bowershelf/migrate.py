@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 MIGRATIONS = Path(__file__).parent / "migrations"
@@ -27,8 +28,27 @@ def _numbered(directory: Path) -> list[Path]:
     return [files[number] for number in sorted(files)]
 
 
-def migrate(database_path: Path, directory: Path = MIGRATIONS) -> int:
-    """Bring the database up to date and return its schema version."""
+def pending(database_path: Path, directory: Path = MIGRATIONS) -> tuple[int, int] | None:
+    """The version of the database and the version it would get, when they differ."""
+    latest = len(_numbered(directory))
+    connection = sqlite3.connect(database_path, autocommit=True)
+    try:
+        current = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    finally:
+        connection.close()
+    return (current, latest) if current < latest else None
+
+
+def migrate(
+    database_path: Path,
+    directory: Path = MIGRATIONS,
+    before: Callable[[], object] | None = None,
+) -> int:
+    """Bring the database up to date and return its schema version.
+
+    ``before`` is called once, before the first script, when a database that already holds
+    something is about to be changed. If it raises, nothing has been changed.
+    """
     scripts = _numbered(directory)
     connection = sqlite3.connect(database_path, autocommit=True)
     try:
@@ -37,6 +57,8 @@ def migrate(database_path: Path, directory: Path = MIGRATIONS) -> int:
             raise MigrationError(
                 f"The database is at version {current}, newer than this program ({len(scripts)})"
             )
+        if before is not None and 0 < current < len(scripts):
+            before()
         for number, path in enumerate(scripts[current:], start=current + 1):
             sql = path.read_text("utf-8")
             try:

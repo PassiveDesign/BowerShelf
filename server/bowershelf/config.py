@@ -1,10 +1,15 @@
 """Settings read from the environment."""
 
 import ipaddress
+import logging
 import re
+import zoneinfo
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, tzinfo
 from pathlib import Path
+
+logger = logging.getLogger("bowershelf")
 
 DEFAULT_PORT = 8485
 DEFAULT_CURRENCY = "AUD"
@@ -31,6 +36,7 @@ class Settings:
     currency: str = DEFAULT_CURRENCY
     trusted_proxies: tuple[str, ...] = ()
     contact_email: str = ""
+    time_zone: str = "UTC"
     # By variable name. Kept out of repr, so that a logged Settings shows no key.
     lookup_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
 
@@ -71,6 +77,20 @@ def _email(text: str) -> str:
     return text
 
 
+def zone(name: str) -> tzinfo:
+    return UTC if name == "UTC" else zoneinfo.ZoneInfo(name)
+
+
+def _time_zone(text: str) -> str:
+    try:
+        zone(text)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
+        # Such a container starts today, so it is not refused.
+        logger.warning("BOWERSHELF_TZ names no time zone that is known here; UTC is used")
+        return "UTC"
+    return text
+
+
 def _lookup_keys(env: Mapping[str, str]) -> dict[str, str]:
     keys = {}
     for name in LOOKUP_KEY_NAMES:
@@ -91,4 +111,5 @@ def load_settings(env: Mapping[str, str], config_dir: Path) -> Settings:
         trusted_proxies=_proxies(env.get("BOWERSHELF_TRUSTED_PROXIES", "")),
         contact_email=_email(env.get("BOWERSHELF_CONTACT_EMAIL", "")),
         lookup_keys=_lookup_keys(env),
+        time_zone=_time_zone(env.get("BOWERSHELF_TZ") or "UTC"),
     )

@@ -19,6 +19,8 @@ MAX_PIXELS = 52_000_000
 LARGE_SIDE = 2000
 SMALL_SIDE = 400
 Size = Literal["small", "large"]
+# Held while stored pictures are removed, and while a backup reads them.
+FILES_LOCK = threading.Lock()
 # Decoding a large photo takes a lot of memory, so one at a time.
 _ONE_AT_A_TIME = threading.BoundedSemaphore(1)
 
