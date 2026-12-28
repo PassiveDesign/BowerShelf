@@ -11,7 +11,7 @@ import argon2
 import httpx2
 from fastapi import FastAPI
 
-from bowershelf import __version__, memory, search
+from bowershelf import __version__, duplicates, memory, search
 from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
@@ -136,6 +136,7 @@ def create_app(
     app.state.database = database
     search.fill_missing(database, app.state.registry)
     memory.fill_missing(database, app.state.registry)
+    duplicates.fill_missing(database, app.state.registry)
     app.state.clock = clock or SystemClock()
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))

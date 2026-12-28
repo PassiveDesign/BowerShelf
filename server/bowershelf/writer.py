@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from bowershelf import memory, search, store
+from bowershelf import duplicates, memory, search, store
 from bowershelf.categories.registry import Registry
 from bowershelf.clock import format_time
 from bowershelf.errors import api_error
@@ -52,6 +52,7 @@ class Writer:
         """Keep the search text and the barcode memory in step with what was just written."""
         if kind == "title":
             memory.remember(self.connection, self.registry, changed["id"])
+            duplicates.reindex(self.connection, self.registry, changed["id"])
             search.reindex(self.connection, self.registry, changed["id"])
         elif kind in ("copy", "wishlist"):
             search.reindex(self.connection, self.registry, changed["title_id"])

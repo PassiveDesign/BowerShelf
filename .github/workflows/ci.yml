@@ -65,6 +65,8 @@ jobs:
       # Without a network, which proves the tests never use one.
       - name: pytest
         run: docker run --rm --network none bowershelf:test pytest -q
+      - name: Speed with 5,000 titles
+        run: docker run --rm --network none bowershelf:test pytest -q -s tests/test_speed.py
       - name: Build the image
         run: docker build -t bowershelf:ci .
       - name: Check the container
@@ -154,6 +156,13 @@ jobs:
         run: |
           git worktree add old d8da5d8
           docker build -t bowershelf:old old
+      # Only for the numbers: the old version is not expected to pass.
+      - name: Speed of v0.5.0 with 5,000 titles
+        run: |
+          cp tests/test_speed.py old/tests/
+          docker build --target test -t bowershelf:old-test old
+          docker run --rm --network none bowershelf:old-test pytest -q -s tests/test_speed.py |
+            grep '^TIME ' || true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.24.0"

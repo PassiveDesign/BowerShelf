@@ -297,12 +297,13 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 5
+    assert migrate(path) == 6
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     assert {table: after[table] for table in before} == before
     assert after["barcode_memory"] == []
+    assert after["title_keys"] == []
 
     app = create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
     with make_client(app) as client:
@@ -313,6 +314,9 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         remembered = connection.execute("SELECT code, name FROM barcode_memory").fetchall()
     assert [tuple(row) for row in remembered] == [(EAN13, "Album One")]
+    with Database(path).read() as connection:
+        indexed = connection.execute("SELECT DISTINCT title_id FROM title_keys").fetchall()
+    assert [row[0] for row in indexed] == ["t"]
 
 
 _V041 = ("0001_initial.sql", "0002_web_app.sql", "0003_lookups.sql", "0004_offline.sql")
