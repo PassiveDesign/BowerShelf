@@ -7,12 +7,12 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/PassiveDesign/BowerShelf/issues</Support>
   <Project>https://github.com/PassiveDesign/BowerShelf</Project>
-  <Overview>A self-hosted catalogue for a household's collections. Set /config to a direct disk path such as /mnt/cache/appdata/bowershelf: /mnt/user is a FUSE mount, which is unsafe for the SQLite database. Phones need HTTPS; see docs/HTTPS.md in the project.</Overview>
+  <Overview>A self-hosted catalogue for a household's collections. Set /config to a direct disk path such as /mnt/cache/appdata/bowershelf: /mnt/user is a FUSE mount, which is unsafe for the SQLite database. It backs itself up every night into /config/backups, on the same disk: see docs/BACKUP.md in the project. Phones need HTTPS; see docs/HTTPS.md.</Overview>
   <Category>HomeAutomation: Productivity:</Category>
   <WebUI>http://[IP]:[PORT:8485]/</WebUI>
   <Icon>https://raw.githubusercontent.com/PassiveDesign/BowerShelf/main/web/public/icons/icon-512.png</Icon>
   <Config Name="Web port" Target="8485" Default="8485" Mode="tcp" Description="The web app and the API." Type="Port" Display="always" Required="true" Mask="false">8485</Config>
-  <Config Name="Config" Target="/config" Default="/mnt/cache/appdata/bowershelf" Mode="rw" Description="Database and photos. Use a direct disk path, not /mnt/user." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/bowershelf</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/cache/appdata/bowershelf" Mode="rw" Description="Database, photos and backups. Use a direct disk path, not /mnt/user." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/bowershelf</Config>
   <Config Name="User ID" Target="BOWERSHELF_PUID" Default="99" Mode="" Description="The user the server runs as. Not 0." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
   <Config Name="Group ID" Target="BOWERSHELF_PGID" Default="100" Mode="" Description="The group the server runs as. Not 0." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
   <Config Name="Time zone" Target="BOWERSHELF_TZ" Default="UTC" Mode="" Description="For example Australia/Sydney." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>

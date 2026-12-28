@@ -18,6 +18,9 @@ BowerShelf does not do TLS itself. Put a reverse proxy in front of it.
 3. Send `X-Forwarded-Proto` and `X-Forwarded-For`.
 4. Allow request bodies of 30 MB, for photo upload.
 
+A download of everything can take minutes on a large collection, so do not set the proxy a short time limit
+for reading a reply.
+
 ## nginx
 
 ```nginx

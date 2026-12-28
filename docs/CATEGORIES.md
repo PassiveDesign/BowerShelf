@@ -23,6 +23,7 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `sorts` | `SortSpec(key, label, path)`, over title details; `path[0]` sorts a list by its first entry |
 | `views` | `ViewSpec(list_fields, detail_fields, copy_fields, form_fields)` |
 | `people` | Title details that name creators, so that search finds them |
+| `column_names` | Optional: names of CSV export columns, by field, where the key with spaces is not good enough. No two columns may have one name |
 | `identities` | Optional: from a title's details, the vendor ids that say which thing it is. Two titles that both have some are flagged as possible duplicates only if they share one |
 
 Every string needs a limit (`Text`, `Literal`, a pattern or a format) and every list a `max_length`.

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0
+
+- **Losing the connection while the app is open** is noticed at once. Scan then says that the code cannot be
+  looked up and offers **Save for later** and **Add by hand**; Search says **Needs a connection**; nothing
+  typed is lost, and what waits uploads by itself when the connection is back. Before, Scan and Search showed
+  "Could not reach BowerShelf" as if something had broken.
+- **Backups** every night and before an upgrade, checked, with the newest 14 kept. Settings shows them, with
+  **Back up now**, and Home says when something is wrong.
+- **Restore** with one command: see [docs/BACKUP.md](docs/BACKUP.md).
+- **Export** everything as JSON and photos, or a category as CSV.
+- Adding is much faster in a large collection.
+- Every page and dialog works by keyboard and passes an automated accessibility check.
+- Fixed: a title refused twice claimed to be saved; the "I own it" choices and the file inputs looked broken;
+  a notice could move the page under a finger.
+- A picture that went missing on the server stops backups, and so an upgrade, until it is dealt with: the
+  message names the title.
+- **Upgrading:** the database gains one table. 0.5.0 cannot open it afterwards; a backup is taken first. See
+  [docs/UPGRADE.md](docs/UPGRADE.md).
+
 ## 0.5.0
 
 Four new categories, and telling one pressing from another.

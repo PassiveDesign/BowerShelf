@@ -1,7 +1,7 @@
-# API, version 0.5.0
+# API, version 1.0.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.5.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.0.0"}`.
 
 ## Accounts and sessions
 
@@ -47,6 +47,8 @@ Bodies must be sent as `Content-Type: application/json`, except a photo (see Pho
 ```json
 {"detail": {"code": "not_found", "message": "There is no such record"}}
 ```
+
+The web app's own `no_answer` is not a code of the server: it means that no reply came in time.
 
 `invalid_details` and `invalid_changes` add `errors`, a list of `{field, message}`. A request whose shape is wrong
 (a missing field, a wrong type) is answered 422 with a list in `detail` instead.
@@ -270,4 +272,28 @@ A stale delete has empty `yours` and `conflicts`.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.
 - Keep asking while `has_more` is true. `remaining` counts the items after this page, to show progress.
 - 410 `resync_required` means the cursor belongs to another database. Start again from the beginning, and keep
-  the local copy until the new download has finished.
+  the local copy until the new download has finished. A restored server answers this to every phone.
+
+## Backups
+
+| Request | Result |
+|---|---|
+| `GET /api/v1/backups` | `{running, last, kept, damaged, problem, attention, next_at, time_zone}` |
+| `POST /api/v1/backups` | 202, starts one. 409 `backup_running` while one is made |
+
+`last` is `null` or `{name, kind, made_at, bytes, titles, copies, pictures}`, with `kind` `nightly`, `asked` or
+`upgrade`. `problem` is `null` or `{at, message}`. `attention` is `""`, `failed`, `old` or `none`. Restoring is
+a command, not a request: see [BACKUP.md](BACKUP.md).
+
+## Export
+
+| Request | Result |
+|---|---|
+| `GET /api/v1/export` | `{titles, photos, bytes, busy, categories: [{key, label, titles}]}` |
+| `GET /api/v1/export/everything.zip` | `bowershelf-<date>.zip`: `bowershelf.json` and `photos/<id>.jpg` |
+| `GET /api/v1/export/{category}.csv` | One row for each copy. 404 `unknown_category` |
+
+At most two downloads are made at once, or 409 `export_busy`. Too little room on the server is 507 `no_room`.
+
+Not exported: password hashes, sessions, keys, usernames, history, what is in the bin, lookups that were kept,
+vendors' covers and the "someone is on it" marks, which the list's owner must not learn of.
