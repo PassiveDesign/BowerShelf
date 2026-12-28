@@ -9,7 +9,7 @@ import { enqueue, queued, type NewEntry } from "./queue";
 import { countQueue, run } from "./sync";
 
 /** How long one addition waits for the server before it is queued instead. */
-const PATIENCE = 10_000;
+const PATIENCE = 6000;
 
 export const SAVED_HERE = "Saved on this phone. It uploads when BowerShelf is in reach";
 
@@ -44,7 +44,8 @@ export async function add(entry: NewEntry): Promise<"added" | "waiting"> {
       await heldAccount();
       const ended = error.status === 401 && holding();
       if (error.status !== 0 && !ended) throw error;
-      if (holding()) link.set(ended ? "expired" : "offline");
+      // A lost connection is already known to the client.
+      if (ended) link.set("expired");
     }
   }
 

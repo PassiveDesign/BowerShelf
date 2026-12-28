@@ -24,7 +24,13 @@ export function useLoad<T>(path: string): Loaded<T> {
         if (!abort.signal.aborted) setState({ path, data });
       },
       (error: unknown) => {
-        if (!abort.signal.aborted && error instanceof ApiError) setState({ path, error });
+        if (abort.signal.aborted || !(error instanceof ApiError)) return;
+        // What is already shown stays when the server cannot be asked again.
+        setState((now) =>
+          error.status === 0 && now.path === path && now.data !== undefined
+            ? now
+            : { path, error },
+        );
       },
     );
     return () => abort.abort();

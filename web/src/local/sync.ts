@@ -10,6 +10,7 @@ import { download } from "./feed";
 import { link } from "./link";
 import { keepPictures } from "./pictures";
 import { forgetSent, queued, send } from "./queue";
+import { cameBack, reachable, watch } from "./reach";
 import { keepReader } from "./reader";
 
 export interface Status {
@@ -68,23 +69,11 @@ export async function countQueue(): Promise<void> {
   });
 }
 
-async function answers(): Promise<boolean> {
-  try {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 5000);
-    const reply = await fetch("/api/health", { signal: abort.signal });
-    clearTimeout(timer);
-    return reply.ok;
-  } catch {
-    return false;
-  }
-}
-
 async function once(): Promise<void> {
   const db = await database();
   if (!db) return;
   await countQueue();
-  if (link.get().state !== "online" && !(await answers())) return;
+  if (link.get().state !== "online" && !(await reachable())) return;
   const session = await api.fetch<{ user: User; csrf_token: string }>("/session", undefined, 5000);
   setCsrf(session.csrf_token);
   const user = session.user;
@@ -98,7 +87,9 @@ async function once(): Promise<void> {
     ),
   );
   // Only now: a page showing a queued title must not ask the server too early.
+  const away = link.get().state === "offline";
   link.set("online");
+  if (away) cameBack();
   await countQueue();
   if (status.waiting < before) link.bump();
 
@@ -123,7 +114,8 @@ async function once(): Promise<void> {
   const reader = await keepReader();
   const held = await current();
   const pictures = held ? await keepPictures(held) : true;
-  report({ upToDate: reader, readerMissing: !reader, picturesFull: !pictures });
+  const upToDate = reader && link.get().state === "online";
+  report({ upToDate, readerMissing: !reader, picturesFull: !pictures });
 }
 
 async function guarded(): Promise<void> {
@@ -136,9 +128,8 @@ async function guarded(): Promise<void> {
       await heldAccount();
       if (holding()) link.set("expired");
     } else if (error instanceof ApiError && error.status === 0) {
-      await heldAccount();
-      if (holding()) link.set("offline");
-      else report({ error: error.message });
+      // A lost connection is already known. This is a server that was only too slow.
+      if (link.get().state === "online") report({ error: error.message });
     } else {
       report({ error: error instanceof Error ? error.message : messageOf(error) });
     }
@@ -178,34 +169,32 @@ export function run(): Promise<void> {
 
 const AFTER_WRITE = 500;
 const FOR_COVERS = 20_000; // covers are fetched by the server a little later
-const WHILE_OFFLINE = 15_000;
+const WHILE_WAITING = 30_000;
 
 /** Sync now and whenever there may be something to do. Returns how to stop. */
 export function startSync(): () => void {
   let soon: number | undefined;
   let later: number | undefined;
-  const visible = () => document.visibilityState === "visible";
-  const wake = () => {
-    if (visible()) void run();
-  };
+  const stopWatching = watch({ back: () => void run() });
+  // Something still to upload, or a sync that failed. Not while the server is away.
   const every = window.setInterval(() => {
-    if (link.get().state === "offline") wake();
-  }, WHILE_OFFLINE);
+    const due = status.waiting > 0 || status.error !== "";
+    if (due && link.get().state === "online" && document.visibilityState === "visible") {
+      void run();
+    }
+  }, WHILE_WAITING);
   const stopWrites = onWrite(() => {
     window.clearTimeout(soon);
     window.clearTimeout(later);
     soon = window.setTimeout(() => void run(), AFTER_WRITE);
     later = window.setTimeout(() => void run(), AFTER_WRITE + FOR_COVERS);
   });
-  window.addEventListener("online", wake);
-  document.addEventListener("visibilitychange", wake);
   void run();
   return () => {
     stopWrites();
+    stopWatching();
     window.clearInterval(every);
     window.clearTimeout(soon);
     window.clearTimeout(later);
-    window.removeEventListener("online", wake);
-    document.removeEventListener("visibilitychange", wake);
   };
 }

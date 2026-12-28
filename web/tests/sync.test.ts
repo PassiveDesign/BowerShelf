@@ -34,7 +34,7 @@ function server(options: { refuse?: boolean; during?: () => Promise<void> } = {}
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const path = url.replace("/api/v1", "").split("?")[0]!;
     asked.push(`${path} ${link.get().state}`);
-    if (path === "/api/health") return json({});
+    if (path === "/api/health") return json({ status: "ok" });
     if (path === "/session") return json({ user, csrf_token: "c" });
     if (path === "/sync/additions") {
       if (options.refuse) {

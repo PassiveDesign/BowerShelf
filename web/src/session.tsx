@@ -14,6 +14,7 @@ import type { CategoryInfo, Location, Settings, User } from "./api/types";
 import { database, forget, heldAccount, holding, saveAccount } from "./local/copy";
 import { link, useLink } from "./local/link";
 import { queued } from "./local/queue";
+import { watch } from "./local/reach";
 import { exclusive, run, startSync, syncStatus } from "./local/sync";
 
 export interface Shared {
@@ -33,7 +34,7 @@ export interface Session extends Shared {
 
 export type State =
   | { at: "loading" }
-  | { at: "failed"; message: string }
+  | { at: "failed"; message: string; offline: boolean }
   | { at: "setup" }
   | { at: "signed-out" }
   | ({ at: "signed-in" } & Shared);
@@ -56,17 +57,20 @@ async function loadShared(user: User): Promise<Shared> {
 
 /** How long to wait for the server before opening on the copy. */
 const PATIENCE = 2500;
+/** And when there is nothing to open in its place. */
+const WITHOUT_COPY = 10_000;
 
 export async function start(): Promise<State> {
   const held = await heldAccount();
   try {
-    if (held && typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
       throw new ApiError(0, "offline", "Offline");
     }
     const reply = await api.fetch<SignedInReply>(
       "/session",
       undefined,
-      held ? PATIENCE : undefined,
+      held ? PATIENCE : WITHOUT_COPY,
+      false,
     );
     setCsrf(reply.csrf_token);
     link.set("online");
@@ -77,7 +81,11 @@ export async function start(): Promise<State> {
       link.set(expired ? "expired" : "offline");
       return { at: "signed-in", ...(await loadShared(held.user)) };
     }
-    if (!expired) return { at: "failed", message: messageOf(error) };
+    if (!expired) {
+      const offline = error instanceof ApiError && error.status === 0;
+      if (offline) link.set("offline");
+      return { at: "failed", message: messageOf(error), offline };
+    }
   }
   link.set("online");
   const setup = await api.fetch<{ needed: boolean }>("/setup");
@@ -116,7 +124,7 @@ export function SessionGate({
   const retry = useCallback(() => {
     setState({ at: "loading" });
     start().then(setState, (error: unknown) =>
-      setState({ at: "failed", message: messageOf(error) }),
+      setState({ at: "failed", message: messageOf(error), offline: false }),
     );
   }, []);
 
@@ -129,6 +137,10 @@ export function SessionGate({
     });
     retry();
   }, [retry]);
+
+  // Nothing to show until the server is there: try again by itself when it is.
+  const waiting = state.at === "failed" && state.offline;
+  useEffect(() => (waiting ? watch({ back: retry }) : undefined), [waiting, retry]);
 
   const here = state.at === "signed-in";
   useEffect(() => (here ? startSync() : undefined), [here]);

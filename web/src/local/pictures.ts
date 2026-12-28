@@ -1,6 +1,7 @@
 // The small picture of every cover, kept so that the collection has them offline.
 import { PICTURES } from "./copy";
 import { coverOf } from "./answers";
+import { lost } from "./reach";
 import type { Snapshot } from "./snapshot";
 
 const AT_ONCE = 4;
@@ -28,6 +29,7 @@ export async function keepPictures(held: Snapshot): Promise<boolean> {
       } catch (error) {
         // Anything else is tried again at the next sync.
         if ((error as Error).name === "QuotaExceededError") full = true;
+        else await lost();
       }
     }
   }

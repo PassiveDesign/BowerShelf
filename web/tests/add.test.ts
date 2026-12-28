@@ -48,6 +48,11 @@ type Answer = "added" | "already" | "refused" | "failed" | "lost" | "no session"
 function server(answer: Answer) {
   const sent: unknown[] = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    // A reply that is lost here is lost because the server has gone.
+    if (url.endsWith("/api/health")) {
+      if (answer === "lost") throw new TypeError("no network");
+      return json({ status: "ok" });
+    }
     if (url.endsWith("/session")) return json({ user, csrf_token: "c" });
     if (url.includes("/sync?")) return json(page);
     if (!url.endsWith("/sync/additions")) return json({ currency: "AUD" });
@@ -106,6 +111,23 @@ describe("adding", () => {
     await run();
     expect(again).toEqual(first);
     expect(await kept()).toEqual([]);
+  });
+
+  it("queues when only that reply is missing, and sends it again at once", async () => {
+    await held();
+    let lose = true;
+    const sent = server("added");
+    const answers = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/sync/additions") && lose) {
+        lose = false;
+        throw new TypeError("reset");
+      }
+      return answers(url, init);
+    });
+    expect(await add(entry)).toBe("added");
+    expect(sent).toHaveLength(1);
+    expect(link.get().state).toBe("online");
   });
 
   it("queues when the session has ended and there is a copy", async () => {

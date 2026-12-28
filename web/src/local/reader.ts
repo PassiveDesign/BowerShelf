@@ -1,6 +1,7 @@
 // The bundled barcode reader, kept so that scanning works offline.
 import { READER_FILES } from "../scan/bundled";
 import { nativeDetector } from "../scan/detector";
+import { lost } from "./reach";
 
 export const READER = "bowershelf-reader"; // also in worker/sw.js
 const PATIENCE = 60_000;
@@ -21,7 +22,8 @@ export async function keepReader(): Promise<boolean> {
       await cache.put(address, response);
     }
     return true;
-  } catch {
+  } catch (error) {
+    if ((error as Error).name !== "QuotaExceededError") await lost();
     return false;
   }
 }

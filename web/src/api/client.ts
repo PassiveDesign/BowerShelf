@@ -1,6 +1,7 @@
 // The one way to the server: the CSRF header, and every failure as an ApiError. When the
 // server is out of reach, what can be read is answered from the copy on this phone.
 import { link } from "../local/link";
+import { guard, lost } from "../local/reach";
 
 export interface FieldError {
   field: string;
@@ -100,12 +101,18 @@ const PATIENCE = 5000;
 const noAnswer = () =>
   new ApiError(0, "offline", "Could not reach BowerShelf. Check your connection.");
 
+/** The server is there, and this one request still had no answer. */
+const tooSlow = () => new ApiError(0, "no_answer", "BowerShelf did not answer in time. Try again");
+
+const NO_COPY = "This phone has no copy yet. Connect once and wait for Up to date";
+
 interface Options {
   json?: unknown;
   file?: Blob;
   signal?: AbortSignal;
   wait?: number; // milliseconds
   quiet?: boolean; // do not report the write
+  judge?: false; // the caller decides what no answer means
 }
 
 interface Reply {
@@ -169,17 +176,22 @@ async function exchange(
 }
 
 async function send(method: string, path: string, options: Options = {}): Promise<Reply> {
-  const limit = options.wait === undefined ? null : new AbortController();
-  const stop = () => limit?.abort();
-  if (limit) options.signal?.addEventListener("abort", stop);
-  const timer = limit ? setTimeout(stop, options.wait) : undefined;
+  const limit = new AbortController();
+  const stop = () => limit.abort();
+  if (options.signal?.aborted) stop();
+  else options.signal?.addEventListener("abort", stop);
+  const timer = options.wait === undefined ? undefined : setTimeout(stop, options.wait);
+  const unwatch = options.judge === false ? () => {} : guard(stop);
   try {
-    return await exchange(method, path, options, limit?.signal ?? options.signal);
+    return await exchange(method, path, options, limit.signal);
   } catch (error) {
-    if (options.signal?.aborted || error instanceof ApiError) throw error;
-    if (error instanceof SyntaxError && !limit?.signal.aborted) throw error;
-    throw noAnswer();
+    if (options.signal?.aborted) throw error;
+    if (error instanceof ApiError && error.status !== 0) throw error;
+    if (error instanceof SyntaxError && !limit.signal.aborted) throw error;
+    if (options.judge === false) throw noAnswer();
+    throw (await lost()) ? noAnswer() : tooSlow();
   } finally {
+    unwatch();
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", stop);
   }
@@ -200,8 +212,15 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       const title = /^\/titles\/([^/?]+)$/.exec(path);
-      if (error.status === 0 && (await copy.ready())) link.set("offline");
-      else if (error.status === 401 && link.get().state !== "online") {
+      if (error.status === 0) {
+        // The phone answers this one, whether or not the server has gone.
+        if (!copy.handles(path) || !(await copy.ready())) {
+          if (link.get().state === "offline" && !(await copy.ready())) {
+            throw new ApiError(0, "offline", NO_COPY);
+          }
+          throw error;
+        }
+      } else if (error.status === 401 && link.get().state !== "online") {
         // The session ended and the page stays, on the copy.
       } else if (!(error.status === 404 && title && (await copy.queuedTitle(title[1]!)))) {
         throw error;
@@ -209,14 +228,17 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
     }
   }
   const found = await copy.read(path);
-  if (found === undefined) throw new ApiError(0, "offline", "Needs a connection");
+  if (found === undefined) {
+    const none = link.get().state === "offline" && !(await copy.ready());
+    throw new ApiError(0, "offline", none ? NO_COPY : "Needs a connection");
+  }
   return found as T;
 }
 
 export const api = {
   /** Always the server. */
-  fetch: <T>(path: string, signal?: AbortSignal, wait?: number) =>
-    data<T>("GET", path, { signal, wait }),
+  fetch: <T>(path: string, signal?: AbortSignal, wait?: number, judge?: false) =>
+    data<T>("GET", path, { signal, wait, judge }),
   get: <T>(path: string, signal?: AbortSignal) => read<T>(path, signal),
   post: <T>(path: string, json: unknown = {}, options: { wait?: number; quiet?: boolean } = {}) =>
     data<T>("POST", path, { json, ...options }),

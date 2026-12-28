@@ -22,6 +22,7 @@ const account = {
 };
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   setLocal(null);
   await closeCopy();
@@ -116,15 +117,31 @@ describe("starting", () => {
     expect(asked).toEqual([]);
   });
 
-  it("no answer without a copy says so", async () => {
-    server("nothing");
-    expect(await start()).toMatchObject({ at: "failed" });
+  /** Starting with a server that never answers, and no copy to open instead. */
+  async function unanswered() {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const asked = server("nothing");
+    const pending = start();
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(10_000);
+    return pending;
+  }
+
+  it("no answer without a copy says so, after 10 s", async () => {
+    expect(await unanswered()).toMatchObject({ at: "failed", offline: true });
+    expect(link.get().state).toBe("offline");
   });
 
   it("an account without a complete copy does not count", async () => {
     await setMeta((await database())!, "account", account);
-    server("nothing");
-    expect(await start()).toMatchObject({ at: "failed" });
+    expect(await unanswered()).toMatchObject({ at: "failed" });
+  });
+
+  it("asks nothing without a copy either when the phone has no network", async () => {
+    const asked = server("nothing");
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(await start()).toMatchObject({ at: "failed", offline: true });
+    expect(asked).toEqual([]);
   });
 });
 
