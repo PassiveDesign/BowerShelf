@@ -1,8 +1,10 @@
 // Home, the collection on two tabs, a detail page, the add form and scanning, light and dark.
-import { expect, test } from "@playwright/test";
+// Then what a phone shows with no connection, backups and the file inputs.
+import { expect, test, type Page } from "@playwright/test";
 
 import { film } from "./bars";
-import { api, record, state } from "./helpers";
+import { api, record, state, url } from "./helpers";
+import { furnish, link, offline, SCREENS } from "./pages";
 import { png } from "./picture";
 import { comparison, searched } from "./pressings";
 
@@ -133,6 +135,78 @@ test("takes screenshots", async ({ page, request }) => {
       await expect(page.locator("mark").first()).toBeVisible();
       await shot("pressings-after");
       await page.setViewportSize({ width: width!, height: height! });
+    }
+  }
+});
+
+/** Screens of the accessibility run, photographed: the name of the file and of the screen. */
+const AGAIN = [
+  ["no-copy", "no copy"],
+  ["home-backup", "home with a failed backup"],
+  ["import", "import with a preview"],
+  ["photos", "title"],
+] as const;
+
+test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions, request }, info) => {
+  test.setTimeout(900_000);
+  const data = await furnish(request, info, "shots");
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    for (const scheme of ["light", "dark"] as const) {
+      const shot = async (name: string, signedOut: boolean, open: (page: Page) => Promise<void>) => {
+        const context = await browser.newContext({
+          ...contextOptions,
+          ...info.project.use,
+          baseURL: url("main"),
+          viewport: { width, height },
+          colorScheme: scheme,
+          storageState: signedOut ? undefined : state("main", "first"),
+        });
+        context.setDefaultTimeout(30_000);
+        const page = await context.newPage();
+        await open(page);
+        await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+        await context.close();
+      };
+      for (const [file, screen] of AGAIN) {
+        const found = SCREENS.find((item) => item.name === screen)!;
+        await shot(file, found.signedOut === true, async (page) => {
+          await found.open(page, data);
+          if (file === "photos") await page.getByLabel("Add photos").first().scrollIntoViewIfNeeded();
+        });
+      }
+      await shot("offline-scan", false, async (page) => {
+        await offline(page);
+        await link(page, "Add").click();
+        await page.getByRole("link", { name: /Scan/ }).first().click();
+        await page.getByLabel("Barcode").fill("4006381333931");
+        await page.getByRole("button", { name: "Look up", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Save for later" })).toBeVisible();
+      });
+      await shot("offline-add", false, async (page) => {
+        await offline(page);
+        await link(page, "Add").click();
+        await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+        await page.getByLabel("Title (required)").fill("Invented Sessions Two");
+        await page.getByLabel("Artists").fill("Artist One");
+        await expect(page.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
+        await page.getByRole("button", { name: "Search", exact: true }).scrollIntoViewIfNeeded();
+      });
+      await shot("settings", false, async (page) => {
+        await page.setViewportSize({ width, height: 2600 });
+        await page.goto("/settings");
+        const backups = page.getByRole("region", { name: "Backups" });
+        await backups.getByRole("button", { name: "Back up now" }).click();
+        await expect(backups.getByText(/· .* titles, .* pictures/)).toBeVisible({
+          timeout: 60_000,
+        });
+        await expect(page.getByRole("button", { name: /^Everything/ })).toBeVisible();
+      });
     }
   }
 });
