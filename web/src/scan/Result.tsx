@@ -131,7 +131,9 @@ function ByName({ title, choices, go }: { title: string; choices: ByTitle[]; go:
 
 function Shop({ code, first, go }: { code: string; first: ShopReply; go: Go }) {
   const label = useLabel();
-  const [answer, setAnswer] = useState(first);
+  // What was asked for here counts only until the page is given a newer reply.
+  const [later, setLater] = useState<{ after: ShopReply; answer: ShopReply }>();
+  const answer = later?.after === first ? later.answer : first;
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const choices = answer.by_title.filter((choice) => moduleFor(choice.category));
@@ -142,7 +144,8 @@ function Shop({ code, first, go }: { code: string; first: ShopReply; go: Go }) {
     setBusy(true);
     setProblem("");
     try {
-      setAnswer(await api.post<ShopReply>("/scan/shop", { code }, { quiet: true }));
+      const said = await api.post<ShopReply>("/scan/shop", { code }, { quiet: true });
+      setLater({ after: first, answer: said });
     } catch (error) {
       setProblem(messageOf(error));
     }
@@ -155,7 +158,7 @@ function Shop({ code, first, go }: { code: string; first: ShopReply; go: Go }) {
         <>
           <ErrorNote message={shop.problem?.message} />
           {shop.title ? <p className="muted">Shop title from {shop.label}.</p> : null}
-          <ByName title={shop.title} choices={choices} go={go} />
+          <ByName key={shop.title} title={shop.title} choices={choices} go={go} />
         </>
       ) : (
         <>

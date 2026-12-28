@@ -28,18 +28,19 @@ export type Asked = { reply: ScanReply } | { problem: string };
 
 export type Results = Record<string, Asked>; // by scan
 
-// Going on would only meet the same again.
-const STOPS = ["lookup_busy", "lookup_not_configured", "lookup_used_up"];
+// Going on would only meet the same again. A missing key or a spent allowance does not: it is
+// one service's, the server refuses it without a call, and other codes may not need it.
+const BUSY = "lookup_busy";
 
-function stopping(reply: ScanReply): string {
+function busy(reply: ScanReply): string {
   const said = [...reply.found, ...(reply.shop ? [reply.shop] : [])];
-  const one = said.find(({ problem }) => problem && STOPS.includes(problem.code));
+  const one = said.find(({ problem }) => problem?.code === BUSY);
   return one ? `${one.label}: ${one.problem!.message}` : "";
 }
 
 /**
- * Look barcodes up one after another. A service that is busy, used up or without a key stops
- * the run, and its sentence is returned.
+ * Look barcodes up one after another, and report what was said about each. A busy service
+ * stops the run, and its sentence is returned.
  */
 export async function lookUpInTurn(
   scans: readonly { id: string; code: string }[],
@@ -49,14 +50,11 @@ export async function lookUpInTurn(
   for (const scan of scans) {
     try {
       const reply = await ask(scan.code);
-      const sentence = stopping(reply);
-      // What another service did find is still shown.
-      if (!sentence || reply.found.some((one) => one.candidates.length)) {
-        report(scan.id, { reply });
-      }
+      report(scan.id, { reply });
+      const sentence = busy(reply);
       if (sentence) return sentence;
     } catch (error) {
-      if (error instanceof ApiError && STOPS.includes(error.code)) return error.message;
+      if (error instanceof ApiError && error.code === BUSY) return error.message;
       report(scan.id, { problem: messageOf(error) });
     }
   }
@@ -101,6 +99,8 @@ export function ScanItem({
 }) {
   const { users, categories } = useSession();
   const category = byHand(scan.code, categories);
+  // A busy service is worth asking again.
+  const again = !!asked && "reply" in asked && busy(asked.reply) !== "";
   return (
     <li className="block">
       <h3>{scan.code}</h3>
@@ -133,7 +133,7 @@ export function ScanItem({
         />
       ) : null}
       <div className="actions">
-        {online && !asked ? (
+        {online && (!asked || again) ? (
           <button type="button" onClick={onLookUp}>
             Look up
           </button>

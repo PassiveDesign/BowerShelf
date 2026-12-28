@@ -20,8 +20,13 @@ const CONDITIONS = options(["new", "very_good", "good", "acceptable", "poor"], {
   poor: "Poor",
 });
 
-const release = (details: Record<string, unknown>) =>
-  typeof details.igdb_id === "number" ? String(details.igdb_id) : null;
+// With the platform, so that a refresh gives that platform's date.
+const release = ({ igdb_id, platform }: Record<string, unknown>) => {
+  if (typeof igdb_id !== "number") return null;
+  return typeof platform === "string" && platform
+    ? `${igdb_id}:${platform.slice(0, 100)}`
+    : String(igdb_id);
+};
 
 const videoGame: CategoryModule = {
   key: "video_game",

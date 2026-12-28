@@ -40,14 +40,17 @@ class CopyDetails(Details):
 
 
 def _ref(details: dict[str, Any]) -> str | None:
-    number = details.get("igdb_id")
-    return str(number) if isinstance(number, int) else None
+    """With the platform, so that asking again gives that platform's date."""
+    number, platform = details.get("igdb_id"), details.get("platform")
+    if not isinstance(number, int):
+        return None
+    return f"{number}:{platform[:100]}" if platform else str(number)
 
 
 def _identities(details: dict[str, Any]) -> tuple[str, ...]:
     # The same game on two platforms is two different things.
-    number, platform = _ref(details), fold(str(details.get("platform") or "")).strip()
-    return (f"igdb:{number}:{platform}",) if number and platform else ()
+    number, platform = details.get("igdb_id"), fold(str(details.get("platform") or "")).strip()
+    return (f"igdb:{number}:{platform}",) if isinstance(number, int) and platform else ()
 
 
 _SUMMARY = ("name", "platform", "year", "region")

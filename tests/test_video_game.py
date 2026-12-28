@@ -83,6 +83,29 @@ def test_choosing_costs_no_call_and_fills_the_platform(
     assert len(vendors.calls) == 2
 
 
+def test_a_saved_game_is_refreshed_with_its_platform(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    answers(vendors, igdb_game())
+    saved = body("Quest One", details={"igdb_id": 1, "platform": "Console Two"})
+    add(client, {**saved, "barcodes": ["4006381333931"]})
+    remembered = client.post("/api/v1/scan", json={"code": "4006381333931"}).json()["remembered"]
+    assert [item["ref"] for item in remembered] == ["1:Console Two"]
+    ref = remembered[0]["ref"]
+    draft = client.post(FETCH, json={**GAME, "ref": ref, "fresh": True}).json()["draft"]
+    assert (draft["year"], draft["details"]["release_date"][:4]) == (2002, "2002")
+
+
+@pytest.mark.parametrize("platform", ["Console Three", "Typed by hand"])
+def test_no_other_platforms_year_is_offered(
+    platform: str, client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    consoles = [{"name": "Console One"}, {"name": "Console Three"}]
+    answers(vendors, igdb_game(platforms=consoles))
+    draft = client.post(FETCH, json={**GAME, "ref": f"1:{platform}"}).json()["draft"]
+    assert draft["year"] is None and "release_date" not in draft["details"]
+
+
 def test_the_token_is_asked_for_once_and_told_to_nobody(
     client: TestClient,
     account: Account,

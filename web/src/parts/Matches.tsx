@@ -261,14 +261,17 @@ function Comparing({
     });
   }
 
+  // A page may hand over the same matches in a new object each time it is drawn, so it is
+  // the matches themselves, not the object, that start and stop the loading.
+  const which = JSON.stringify(reply.candidates.map((candidate) => candidate.ref));
   useEffect(() => {
-    const refs = reply.candidates.map((candidate) => candidate.ref);
+    const refs = JSON.parse(which) as string[];
     if (refs.length <= AT_ONCE) start(refs);
     return () => {
       stop.current.abort();
       setRunning([]);
     };
-  }, [category, lookup, reply]);
+  }, [category, lookup, which]);
 
   return (
     <MatchList

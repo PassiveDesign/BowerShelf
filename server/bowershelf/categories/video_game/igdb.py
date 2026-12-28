@@ -39,7 +39,7 @@ _FIELDS = (
     "release_dates.platform.name,release_dates.y,release_dates.m,release_dates.d;"
 )
 _IMAGE_ID = re.compile(r"[a-z0-9_]+")
-_REF = re.compile(r"([1-9][0-9]{0,11})(?::(.{0,100}))?")
+_REF = re.compile(r"([1-9][0-9]{0,11})(?::(.{0,100}))?", re.DOTALL)
 # These would end the quoted words, or the statement.
 _UNSAFE = re.compile(r'["\\;\x00-\x1f\x7f-\x9f]')
 
@@ -257,6 +257,8 @@ class Igdb:
         if platform not in game.platforms:
             platform = ""
         released = dict(game.dates).get(platform, "")
+        # The game's first release anywhere is not the year of a platform that was named.
+        year = int(released[:4]) if released else None if asked[2] else game.year
         values: dict[str, Any] = {
             "platform": platform,
             "developer": game.developer,
@@ -269,7 +271,7 @@ class Igdb:
             ref=str(game.id),
             link=PAGE,
             name=game.name,
-            year=int(released[:4]) if released else game.year,
+            year=year,
             barcodes=[],
             details={key: value for key, value in values.items() if value not in ("", [])},
             image=_image(game),

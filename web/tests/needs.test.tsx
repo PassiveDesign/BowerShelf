@@ -87,19 +87,51 @@ describe("a saved barcode", () => {
     });
   });
 
-  it.each(["lookup_busy", "lookup_not_configured", "lookup_used_up"])(
-    "stops the run at %s",
-    async (code) => {
-      const ask = vi.fn(async (barcode: string) =>
-        answer([], barcode === "b" ? { code, message: "Not now", seconds: null } : null),
-      );
-      const reported: string[] = [];
-      const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
-      expect(await lookUpInTurn(scans, ask, (id) => reported.push(id))).toBe("Discogs: Not now");
-      expect(reported).toEqual(["a"]);
-      expect(ask).toHaveBeenCalledTimes(2);
-    },
-  );
+  const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
+  const shown = (asked: Asked) =>
+    renderToString(
+      createElement(ScanItem, {
+        scan,
+        asked,
+        owned: [],
+        online: true,
+        onLookUp: () => {},
+        onAgain: () => {},
+        onAddCopy: () => {},
+        onDismiss: () => {},
+      }),
+    ).replaceAll("<!-- -->", "");
+
+  it("stops the run at a busy service, and can be asked again", async () => {
+    const problem = { code: "lookup_busy", message: "Not now", seconds: 30 };
+    const ask = vi.fn(async (barcode: string) => answer([], barcode === "b" ? problem : null));
+    const reported: [string, Asked][] = [];
+    const sentence = await lookUpInTurn(scans, ask, (id, asked) => reported.push([id, asked]));
+    expect(sentence).toBe("Discogs: Not now");
+    expect(reported.map(([id]) => id)).toEqual(["a", "b"]);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(shown(reported[1]![1])).toContain(">Look up<");
+    expect(shown(reported[0]![1])).not.toContain(">Look up<");
+  });
+
+  const byTitle = [{ category: "vinyl", lookup: "discogs", label: "Discogs" }];
+  it.each([
+    ["lookup_not_configured", false, "Is it one of these?"],
+    ["lookup_used_up", true, 'type="search"'],
+  ])("goes on after %s, and keeps what was said", async (code, asked, offered) => {
+    const problem = { code, message: "Not now", seconds: null };
+    const shop = { asked, label: "UPCitemdb", title: "", problem: asked ? problem : null };
+    const ask = vi.fn(async () => ({
+      ...answer([], asked ? null : problem),
+      shop,
+      by_title: byTitle,
+    }));
+    const reported: Asked[] = [];
+    expect(await lookUpInTurn(scans, ask, (_, said) => reported.push(said))).toBe("");
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(reported).toHaveLength(3);
+    expect(shown(reported[0]!)).toContain(offered);
+  });
 
   it("goes on after any other failure", async () => {
     const ask = async (barcode: string) => {
