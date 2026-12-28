@@ -46,8 +46,9 @@ export async function lookUpInTurn(
   scans: readonly { id: string; code: string }[],
   ask: (code: string) => Promise<ScanReply>,
   report: (scan: string, asked: Asked) => void,
+  missed: (scans: string[]) => void = () => {},
 ): Promise<string> {
-  for (const scan of scans) {
+  for (const [index, scan] of scans.entries()) {
     try {
       const reply = await ask(scan.code);
       report(scan.id, { reply });
@@ -55,6 +56,11 @@ export async function lookUpInTurn(
       if (sentence) return sentence;
     } catch (error) {
       if (error instanceof ApiError && error.code === BUSY) return error.message;
+      // No answer says nothing about the code: it is asked again later.
+      if (error instanceof ApiError && error.status === 0) {
+        missed(scans.slice(index).map((left) => left.id));
+        return "";
+      }
       report(scan.id, { problem: messageOf(error) });
     }
   }
@@ -183,7 +189,10 @@ export function Needs() {
     const report = (scan: string, said: Asked) =>
       setResults((before) => ({ ...before, [scan]: said }));
     const ask = (code: string) => askScan(code, { shop, again });
-    setStopped(await lookUpInTurn(wanted, ask, report));
+    const missed = (ids: string[]) => {
+      for (const id of ids) started.current.delete(id);
+    };
+    setStopped(await lookUpInTurn(wanted, ask, report, missed));
   }, []);
 
   const items = scans.data?.items;

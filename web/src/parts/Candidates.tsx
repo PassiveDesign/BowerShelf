@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import type { Candidate, SearchReply } from "../api/types";
 import type { Badge } from "../categories/contract";
+import { ServerButton } from "./ServerButton";
 import { VendorBadge } from "./VendorBadge";
 
 export const NOT_FOUND = "Not found. Try another search or add it by hand";
@@ -31,15 +32,14 @@ export function CandidateRow({
 }) {
   const offered = choices?.(candidate) ?? [];
   const button = (words: string, choice?: string) => (
-    <button
+    <ServerButton
       key={choice ?? words}
-      type="button"
       disabled={busy}
       aria-label={`${words}: ${candidate.name}`}
       onClick={() => onUse(candidate, choice)}
     >
       {words}
-    </button>
+    </ServerButton>
   );
   return (
     <li className="candidate">

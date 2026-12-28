@@ -58,6 +58,11 @@ export async function add(entry: NewEntry): Promise<"added" | "waiting"> {
   }
   link.bump();
   const left = (await queued(db)).find((held) => held.id === entry.id);
+  // Refused again: it stays under "Waiting to upload", and the form says why.
+  if (left?.state === "refused" && left.problem) {
+    const { code, message, errors } = left.problem;
+    throw new ApiError(422, code, message, errors);
+  }
   return !left || left.state === "sent" ? "added" : "waiting";
 }
 

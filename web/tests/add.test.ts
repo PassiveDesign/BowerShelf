@@ -113,6 +113,16 @@ describe("adding", () => {
     expect(await kept()).toEqual([]);
   });
 
+  it("says why when a queued title is refused again, and keeps it", async () => {
+    await held();
+    server("refused");
+    link.set("offline");
+    await add(entry);
+    link.set("online");
+    await expect(add(entry)).rejects.toMatchObject({ code: "bad_barcode", status: 422 });
+    expect(await kept()).toEqual(["t1:refused"]);
+  });
+
   it("queues when only that reply is missing, and sends it again at once", async () => {
     await held();
     let lose = true;

@@ -14,6 +14,7 @@ import { moduleFor } from "../categories";
 import { Candidates } from "../parts/Candidates";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Matches } from "../parts/Matches";
+import { ServerButton } from "../parts/ServerButton";
 import { Link } from "../router";
 import { useSession } from "../session";
 
@@ -100,14 +101,13 @@ function ByName({ title, choices, go }: { title: string; choices: ByTitle[]; go:
       </label>
       <div className="actions">
         {choices.map((choice) => (
-          <button
+          <ServerButton
             key={choice.category}
-            type="button"
             disabled={busy || !text.trim()}
             onClick={() => void search(choice)}
           >
             {label(choice.category)}
-          </button>
+          </ServerButton>
         ))}
       </div>
       <ErrorNote message={problem} />
@@ -165,9 +165,9 @@ function Shop({ code, first, go }: { code: string; first: ShopReply; go: Go }) {
           <h3>Is it one of these?</h3>
           <div className="actions">
             {choices.map((choice) => (
-              <button key={choice.category} type="button" disabled={busy} onClick={() => void ask()}>
+              <ServerButton key={choice.category} disabled={busy} onClick={() => void ask()}>
                 {label(choice.category)}
-              </button>
+              </ServerButton>
             ))}
           </div>
         </>
@@ -215,9 +215,7 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
           ))}
         </ul>
         <div>
-          <button type="button" onClick={onAgain}>
-            Look it up again
-          </button>
+          <ServerButton onClick={onAgain}>Look it up again</ServerButton>
         </div>
       </section>
     );

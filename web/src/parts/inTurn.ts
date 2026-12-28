@@ -46,6 +46,8 @@ export async function inTurn(turn: Turn): Promise<"done" | "stopped" | "gave-up"
         turn.report(ref, result);
       } catch (error) {
         if (signal.aborted) return "stopped";
+        // No answer: it stops here, and the rest can be asked for later.
+        if (error instanceof ApiError && error.status === 0) return "gave-up";
         const code = error instanceof ApiError ? error.code : "";
         if (error instanceof ApiError && code === "lookup_busy") {
           if (pauses === PAUSES) return "gave-up";

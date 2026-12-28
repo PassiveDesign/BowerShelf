@@ -1,4 +1,6 @@
-// What the person should know about the connection, above every page.
+// What the person should know about the connection, in the top bar of every page.
+import type { ReactNode } from "react";
+
 import { useLink } from "../local/link";
 import { useSync } from "../local/sync";
 import { Link } from "../router";
@@ -16,50 +18,50 @@ export function when(moment: string): string {
   return today ? clock.format(then) : `${date.format(then)}, ${clock.format(then)}`;
 }
 
+/** One notice in the top bar, the first that applies, so that nothing on the page moves. */
 export function SyncBanner() {
   const { signInAgain } = useSession();
   const { state } = useLink();
   const { progress, refused, syncedAt } = useSync();
   const update = useUpdate();
+
+  let words: ReactNode = null;
+  let action: ReactNode = null;
+  if (state === "expired") {
+    words = "Your session has ended";
+    action = (
+      <button type="button" onClick={signInAgain}>
+        Sign in
+      </button>
+    );
+  } else if (state === "offline") {
+    words = syncedAt
+      ? `Offline. Showing the copy from ${when(syncedAt)}`
+      : "Offline. This phone has no copy yet";
+  } else if (progress) {
+    words =
+      `Copying the collection to this phone: ${number.format(progress.done)} of ` +
+      number.format(progress.total);
+    action = <progress value={progress.done} max={progress.total} aria-label="Copying" />;
+  } else if (refused) {
+    words = (
+      <Link to="/waiting">
+        {refused} {refused === 1 ? "addition was" : "additions were"} not accepted
+      </Link>
+    );
+  } else if (update) {
+    words = "A new version is ready";
+    action = (
+      <button type="button" onClick={update}>
+        Reload
+      </button>
+    );
+  }
+  if (!words) return null;
   return (
-    <>
-      {progress ? (
-        <div className="banner progress" role="status">
-          <progress value={progress.done} max={progress.total} />
-          <span>
-            Copying the collection to this phone: {number.format(progress.done)} of{" "}
-            {number.format(progress.total)}
-          </span>
-        </div>
-      ) : null}
-      {state === "offline" ? (
-        <p className="banner" role="status">
-          Offline. Showing the copy{syncedAt ? ` from ${when(syncedAt)}` : ""}
-        </p>
-      ) : null}
-      {state === "expired" ? (
-        <p className="banner" role="status">
-          Your session has ended{" "}
-          <button type="button" onClick={signInAgain}>
-            Sign in
-          </button>
-        </p>
-      ) : null}
-      {refused ? (
-        <p className="banner" role="status">
-          <Link to="/waiting">
-            {refused} {refused === 1 ? "addition was" : "additions were"} not accepted
-          </Link>
-        </p>
-      ) : null}
-      {update ? (
-        <p className="banner" role="status">
-          A new version is ready{" "}
-          <button type="button" onClick={update}>
-            Reload
-          </button>
-        </p>
-      ) : null}
-    </>
+    <div className="notice" role="status">
+      <span>{words}</span>
+      {action}
+    </div>
   );
 }

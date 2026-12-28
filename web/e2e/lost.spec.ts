@@ -103,7 +103,7 @@ async function observed(page: Page, what: string): Promise<void> {
   const read = async (selector: string) =>
     (await page.locator(selector).allInnerTexts()).join(" / ").replace(/\s+/g, " ").trim();
   console.log(
-    `OBSERVED ${what}: heading [${await read("main h1")}]` +
+    `OBSERVED ${what}: heading [${await read("main h1, main h2")}]` +
       ` notice [${await read(".banners, header .notice")}]` +
       ` status [${await read('main [role="status"], .toast')}]` +
       ` alert [${await read('[role="alert"]')}]`,
@@ -229,6 +229,7 @@ test("a lookup already running ends the same way", async ({ page, wire }) => {
   await expect(page.getByText("Looking it up…")).toBeVisible();
   await wire.cut();
   await cannotLookUp(page, 20_000);
+  await expect(page.getByText("Looking it up…")).toHaveCount(0);
   await observed(page, "a lookup already running");
   await noticeAfterwards("silent", page);
   await page.unrouteAll({ behavior: "ignoreErrors" });

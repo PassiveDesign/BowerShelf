@@ -7,6 +7,7 @@ import type { CategoryModule, LookupModule } from "../categories/contract";
 import { applied, differences, type Difference } from "../forms/differences";
 import { titleValues, type TitleDraft } from "../forms/drafts";
 import { Field } from "../forms/Field";
+import { link, useLink } from "../local/link";
 import { NOT_FOUND } from "./Candidates";
 import { Differences } from "./Differences";
 import { ErrorNote } from "./ErrorNote";
@@ -45,6 +46,7 @@ export function Lookup({
   const [busy, setBusy] = useState(false);
   const [offered, setOffered] = useState<Difference[] | null>(null);
   // The form as it is when a reply arrives, not as it was when it was asked for.
+  const offline = useLink().state !== "online";
   const latest = useRef(draft);
   latest.current = draft;
   const asked = { category: module.key, lookup: lookup.key };
@@ -56,7 +58,11 @@ export function Lookup({
     try {
       await work();
     } catch (error) {
-      setProblem(problemWords(error, lookup.label));
+      // A lost connection is said by the page, not as something that went wrong here.
+      const gone = error instanceof ApiError && error.status === 0;
+      if (!(gone && link.get().state === "offline")) {
+        setProblem(problemWords(error, lookup.label));
+      }
     } finally {
       setBusy(false);
     }
@@ -64,7 +70,7 @@ export function Lookup({
 
   function search(event: FormEvent) {
     event.preventDefault();
-    if (!text.trim() || busy) return;
+    if (offline || !text.trim() || busy) return;
     setReply(null);
     void run(async () => {
       setReply(await api.post<SearchReply>("/lookups/search", { ...asked, by, text }));
@@ -120,14 +126,14 @@ export function Lookup({
             />
           )}
         </Field>
-        <div>
+        <div className="actions">
           <ServerButton type="submit" disabled={busy}>
             Search
           </ServerButton>
+          <NeedsConnection />
         </div>
       </form>
-      <NeedsConnection />
-      <ErrorNote message={problem} />
+      <ErrorNote message={offline ? "" : problem} />
       {reply ? (
         <Matches
           category={module.key}

@@ -39,14 +39,14 @@ function Links({ path }: { path: string }) {
   ));
 }
 
-/** The four rows of the page: top bar, banners, the view and the bottom tabs. */
+/** The three rows of the page: top bar with its notice, the view and the bottom tabs. */
 export function Frame({
   path,
-  banners,
+  notice,
   children,
 }: {
   path?: string;
-  banners?: ReactNode;
+  notice?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -60,8 +60,8 @@ export function Frame({
             <Links path={path} />
           </nav>
         )}
+        {notice}
       </header>
-      <div className="banners">{banners}</div>
       <main>{children}</main>
       {path === undefined ? null : (
         <nav className="bottom-tabs" aria-label="Pages">
@@ -102,7 +102,18 @@ function SignedOut({ gate }: { gate: Gate }) {
   return (
     <Frame>
       {state.at === "loading" ? <Empty title="Loading…" /> : null}
-      {state.at === "failed" ? (
+      {state.at === "failed" && state.offline ? (
+        <Empty title="This phone has no copy yet">
+          <p>
+            BowerShelf cannot be reached. Connect once, sign in, and keep the app open until Home
+            says <b>Up to date</b>. After that it opens without a connection.
+          </p>
+          <button type="button" onClick={gate.retry}>
+            Try again
+          </button>
+        </Empty>
+      ) : null}
+      {state.at === "failed" && !state.offline ? (
         <Empty title="BowerShelf did not answer">
           <p>{state.message}</p>
           <button type="button" onClick={gate.retry}>
@@ -119,7 +130,7 @@ function SignedOut({ gate }: { gate: Gate }) {
 function Pages() {
   const route = useRoute();
   return (
-    <Frame path={route.path} banners={<SyncBanner />}>
+    <Frame path={route.path} notice={<SyncBanner />}>
       {screen(route)}
     </Frame>
   );

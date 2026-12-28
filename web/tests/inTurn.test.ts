@@ -51,6 +51,15 @@ describe("asking in turn", () => {
     expect(second.reported).toEqual(["c", "d"]);
   });
 
+  it("stops at no answer, with nothing said about that one", async () => {
+    const run = turn(["a", "b", "c"], async (ref) => {
+      if (ref === "b") throw new ApiError(0, "offline", "Gone");
+      return reply(ref);
+    });
+    expect(await run.done).toBe("gave-up");
+    expect(run.reported).toEqual(["a"]);
+  });
+
   it("pauses when busy and asks for the same one again", async () => {
     const load = vi.fn(async (ref: string) => {
       if (load.mock.calls.length === 2) throw busy();

@@ -10,6 +10,7 @@ import { CandidateRow, Candidates, type Choosing, type Use } from "./Candidates"
 import { isComparison, matching, narrows, sorted, type Loaded } from "./codes";
 import { Field } from "../forms/Field";
 import { AT_ONCE, inTurn, pause } from "./inTurn";
+import { ServerButton } from "./ServerButton";
 import { VendorBadge } from "./VendorBadge";
 
 const FOLDED_CODES = 4;
@@ -115,25 +116,23 @@ export function MatchList({
         ) : held ? (
           <div className="about">
             <p className="field-error">{held.problem}</p>
-            <button
-              type="button"
+            <ServerButton
               disabled={asked}
               aria-label={`Try again: ${candidate.name}`}
               onClick={() => onShow(candidate.ref)}
             >
               Try again
-            </button>
+            </ServerButton>
           </div>
         ) : !automatic ? (
           <div className="about">
-            <button
-              type="button"
+            <ServerButton
               disabled={asked}
               aria-label={`Show details: ${candidate.name}`}
               onClick={() => onShow(candidate.ref)}
             >
               Show details
-            </button>
+            </ServerButton>
           </div>
         ) : null}
       </CandidateRow>
@@ -181,9 +180,7 @@ export function MatchList({
       {waiting ? <p role="status">Busy. Going on in {waiting} seconds</p> : null}
       {gaveUp && unloaded ? (
         <div>
-          <button type="button" onClick={onRest}>
-            Load the rest
-          </button>
+          <ServerButton onClick={onRest}>Load the rest</ServerButton>
         </div>
       ) : null}
       {groups ? (

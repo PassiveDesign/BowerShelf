@@ -133,6 +133,19 @@ describe("a saved barcode", () => {
     expect(shown(reported[0]!)).toContain(offered);
   });
 
+  it("ends at no answer, with nothing said, and hands back what was not asked", async () => {
+    const ask = async (barcode: string) => {
+      if (barcode === "b") throw new ApiError(0, "offline", "Could not reach BowerShelf");
+      return answer([]);
+    };
+    const reported: string[] = [];
+    const missed: string[] = [];
+    const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
+    const report = (id: string) => reported.push(id);
+    expect(await lookUpInTurn(scans, ask, report, (ids) => missed.push(...ids))).toBe("");
+    expect([reported, missed]).toEqual([["a"], ["b", "c"]]);
+  });
+
   it("goes on after any other failure", async () => {
     const ask = async (barcode: string) => {
       if (barcode === "a") throw new ApiError(502, "lookup_failed", "Odd reply");

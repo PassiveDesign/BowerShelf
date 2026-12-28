@@ -76,7 +76,17 @@ describe("what a scan says", () => {
     for (const words of ["Save for later", "Add by hand", "Owner", "Note"]) {
       expect(page).toContain(words);
     }
+    expect(page).toContain("is not in the collection on this phone, and it cannot be looked up now");
+    expect(page).toContain('class="primary"');
+    expect(page).not.toContain("Not sure what it is?");
+    expect(page).not.toContain('role="alert"');
     expect(page).not.toContain("Looking it up");
+  });
+
+  it("says when it cannot tell, offline with no copy", () => {
+    const page = show(knownAbout(CODE, undefined));
+    expect(page).toContain("This phone has no copy yet, so it cannot say whether you own this.");
+    expect(page).not.toContain("is not in the collection");
   });
 
   it("never says you do not own it when there is no copy", () => {

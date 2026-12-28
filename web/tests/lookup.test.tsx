@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Candidate } from "../src/api/types";
 import { moduleFor } from "../src/categories";
 import { titleDraft } from "../src/forms/drafts";
+import { link } from "../src/local/link";
 import { Candidates, Lookup } from "../src/parts/Lookup";
 
 const module = moduleFor("vinyl")!;
@@ -74,5 +75,22 @@ describe("a lookup", () => {
     expect(html).toContain("Release address");
     expect(html).not.toContain("Use this");
     expect(onFill).not.toHaveBeenCalled();
+  });
+
+  it("waits for a connection, offline, and keeps its form", () => {
+    link.set("offline");
+    const html = renderToString(
+      createElement(Lookup, {
+        module,
+        lookup: module.lookups![0]!,
+        draft: titleDraft(module),
+        onFill: () => {},
+      }),
+    );
+    link.reset();
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Search</);
+    expect(html).toContain("Needs a connection");
+    expect(html).toContain("Release address");
+    expect(html).not.toContain('role="alert"');
   });
 });

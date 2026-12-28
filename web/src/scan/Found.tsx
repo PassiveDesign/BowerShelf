@@ -66,6 +66,7 @@ function Scanned({ code }: { code: string }) {
   const [answer, setAnswer] = useState<{ reply: ScanReply; again: boolean }>();
   const [problem, setProblem] = useState("");
   const [again, setAgain] = useState(false);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     let left = false;
     setProblem("");
@@ -76,9 +77,20 @@ function Scanned({ code }: { code: string }) {
     return () => {
       left = true;
     };
-  }, [code, again]);
+  }, [code, again, turn]);
 
-  if (problem) return <ErrorNote message={problem} />;
+  if (problem) {
+    return (
+      <>
+        <ErrorNote message={problem} />
+        <div>
+          <button type="button" onClick={() => setTurn((value) => value + 1)}>
+            Try again
+          </button>
+        </div>
+      </>
+    );
+  }
   if (!answer || answer.again !== again) return <p role="status">Looking it up…</p>;
   return (
     <Result
@@ -90,7 +102,7 @@ function Scanned({ code }: { code: string }) {
   );
 }
 
-function SaveForLater({ code }: { code: string }) {
+function SaveForLater({ code, offline }: { code: string; offline: boolean }) {
   const { user, users, categories } = useSession();
   const toast = useToast();
   const [id] = useState(newId);
@@ -116,7 +128,7 @@ function SaveForLater({ code }: { code: string }) {
 
   return (
     <section className="block">
-      <h3>Not sure what it is?</h3>
+      {offline ? null : <h3>Not sure what it is?</h3>}
       <div className="field">
         <label htmlFor="scan-owner">Owner</label>
         <select id="scan-owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
@@ -134,7 +146,12 @@ function SaveForLater({ code }: { code: string }) {
       </div>
       <ErrorNote message={problem} />
       <div className="actions">
-        <button type="button" disabled={busy || saved} onClick={() => void save()}>
+        <button
+          type="button"
+          className={offline ? "primary" : undefined}
+          disabled={busy || saved}
+          onClick={() => void save()}
+        >
           Save for later
         </button>
         <Link
@@ -174,7 +191,7 @@ export function FoundView({
   return (
     <section className="block" aria-label="Result">
       <p className="muted">Barcode {code}</p>
-      {titles === null ? <p role="status">This phone has no copy yet</p> : null}
+      {titles === null && online ? <p role="status">This phone has no copy yet</p> : null}
       {savedForLater ? <p role="status">This barcode is already saved for later</p> : null}
       {owned.length ? (
         <>
@@ -206,8 +223,17 @@ export function FoundView({
       ))}
       {!owned.length && !wanted.length ? (
         <>
-          {online && titles !== null ? <Scanned key={code} code={code} /> : null}
-          <SaveForLater key={code} code={code} />
+          {/* Keys of their own: two siblings with one key can leave the first one behind. */}
+          {online && titles !== null ? <Scanned key={`ask ${code}`} code={code} /> : null}
+          {online ? null : (
+            <p role="status">
+              {titles === null
+                ? "This phone has no copy yet, so it cannot say whether you own this."
+                : "This barcode is not in the collection on this phone, and it cannot be looked " +
+                  "up now. Save it for later, or add it by hand."}
+            </p>
+          )}
+          <SaveForLater key={`save ${code}`} code={code} offline={!online} />
         </>
       ) : null}
     </section>
