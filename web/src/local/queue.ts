@@ -65,6 +65,18 @@ export async function discard(db: Db, id: string): Promise<void> {
   await tx.done;
 }
 
+/**
+ * After the server says to start again, it may be a restored one, without what was sent
+ * since its backup. Sending again is safe: the server knows each by its ID.
+ */
+export async function resend(db: Db): Promise<boolean> {
+  const tx = db.transaction("queue", "readwrite");
+  const sent = (await tx.store.getAll()).filter((entry) => entry.state === "sent");
+  for (const entry of sent) await tx.store.put({ ...entry, state: "waiting" });
+  await tx.done;
+  return sent.length > 0;
+}
+
 /** Call only after a download that started once these were confirmed has finished. */
 export async function forgetSent(db: Db, ids: readonly string[]): Promise<void> {
   const tx = db.transaction("queue", "readwrite");

@@ -454,13 +454,13 @@ class Backups:
     def _make(self, kind: Kind, copy: Path, making: Path) -> Backup:
         store = self.folder / STORE
         _folder(store)
+        _folder(making)
         # Nothing the copy names may be removed while its pictures are read.
         with FILES_LOCK:
             copy_database(self._config / DATABASE, copy)
             _private(copy, 0o600)
             schema, counts = examine(copy)
             pictures, gone, written = self._store(copy, store)
-        _folder(making)
         database_hash = digest(copy)
         if copy_private(copy, making / DATABASE) != database_hash or (
             digest(making / DATABASE) != database_hash

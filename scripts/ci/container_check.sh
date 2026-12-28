@@ -153,6 +153,10 @@ for file in $reader; do
 done
 pass "13 the barcode reader is served from here and is not in the app's own list"
 
+docker exec "$name" python -c 'import zoneinfo; zoneinfo.ZoneInfo("Australia/Sydney")' ||
+    fail "14 the image knows no time zones"
+pass "14 time zone names are known"
+
 docker stop "$name" >/dev/null
 exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$name")"
 [ "$exit_code" = 0 ] || [ "$exit_code" = 143 ] || fail "7 stop ended with $exit_code"

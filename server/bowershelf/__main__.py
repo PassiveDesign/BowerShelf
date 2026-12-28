@@ -4,22 +4,59 @@ import argparse
 import logging
 import os
 import sys
+from datetime import UTC
 from pathlib import Path
 
 import uvicorn
 
-from bowershelf import running
+from bowershelf import restore, running
 from bowershelf.app import create_app
-from bowershelf.backups import BackupError
+from bowershelf.backups import Backup, BackupError, Backups, words_for_bytes
+from bowershelf.clock import SystemClock, format_time
 from bowershelf.config import ConfigError, load_settings
 
 WAIT_FOR_THE_OTHER = 10
 
 
+def _line(backup: Backup) -> str:
+    return (
+        f"{backup.name}  {format_time(backup.made_at)}  {words_for_bytes(backup.bytes)}"
+        f"  {backup.counts.get('titles', 0)} titles  {backup.picture_count} pictures"
+    )
+
+
+def list_backups(config_dir: Path) -> None:
+    """Safe while the server runs: it only reads."""
+    backups = Backups(config_dir, SystemClock(), UTC, "UTC")
+    good = backups.good()
+    print("\n".join(map(_line, good)) if good else "There is no good backup")
+    for name in backups.damaged():
+        print(f"{name}  damaged")
+
+
+def run_restore(config_dir: Path, which: str) -> None:
+    try:
+        print(restore.restore(config_dir, which, SystemClock()))
+    except restore.Refused as error:
+        print(f"{error}. Nothing was changed.", file=sys.stderr)
+        raise SystemExit(1) from None
+    except OSError as error:
+        print(f"The restore did not finish ({error}). Run it again.", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="bowershelf")
     parser.add_argument("--config-dir", type=Path, default=Path("/config"))
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("backups", help="list the backups")
+    restoring = commands.add_parser("restore", help="restore a backup, with the server stopped")
+    restoring.add_argument("which", help="latest, before-upgrade or the name of a backup")
     args = parser.parse_args()
+    if args.command == "backups":
+        return list_backups(args.config_dir)
+    if args.command == "restore":
+        return run_restore(args.config_dir, args.which)
     try:
         settings = load_settings(os.environ, args.config_dir)
     except ConfigError as error:
@@ -36,6 +73,9 @@ def main() -> None:
     except running.InUse:
         print("Another BowerShelf, or a restore, is using /config", file=sys.stderr)
         raise SystemExit(1) from None
+    if restore.unfinished(settings.config_dir):
+        print("A restore was not finished. Run it again", file=sys.stderr)
+        raise SystemExit(1)
     try:
         app = create_app(settings)
     except BackupError as error:

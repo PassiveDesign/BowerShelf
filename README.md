@@ -12,6 +12,7 @@ See [BRIEF.md](BRIEF.md) for the plan.
 
 With `docker-compose.yml` from this repository in an empty folder:
 
+<!-- check: compose -->
 ```sh
 docker compose up -d
 docker logs bowershelf

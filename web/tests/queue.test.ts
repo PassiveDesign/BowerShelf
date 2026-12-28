@@ -12,6 +12,7 @@ import {
   forgetSent,
   MAX_ENTRIES,
   queued,
+  resend,
   retry,
   send,
   type Post,
@@ -186,5 +187,21 @@ describe("the queue", () => {
     await add("a");
     await expect(send(db, "me", failing(new ApiError(404, "not_found", "No")))).rejects.toThrow();
     expect(await states()).toEqual(["a:waiting"]);
+  });
+});
+
+describe("after being told to start again", () => {
+  it("sends once more what was sent, and leaves the rest alone", async () => {
+    await add("a");
+    await add("b");
+    await send(db, "me", server({ b: "refused" }).post);
+    expect(await resend(db)).toBe(true);
+    expect(await states()).toEqual(["a:waiting", "b:refused"]);
+    const again = server({ a: "already" });
+    await send(db, "me", again.post);
+    expect(again.requests).toEqual([["a"]]);
+    expect(await resend(db)).toBe(true);
+    await discard(db, "a");
+    expect(await resend(db)).toBe(false);
   });
 });

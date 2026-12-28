@@ -111,4 +111,44 @@ describe("sync", () => {
     expect(asked.filter((line) => line.startsWith("/sync/additions"))).toHaveLength(2);
     expect(await states()).toEqual([]);
   });
+
+  it("reaches a restored server exactly once", async () => {
+    server();
+    await run(); // a copy is held from here
+    await add("a");
+    // The server has it, and then is put back to before: its cursor is refused once.
+    const held = new Set<string>();
+    let restored = false;
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    const posted: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/api/v1", "").split("?")[0]!;
+      if (path === "/api/health") return json({ status: "ok" });
+      if (path === "/session") return json({ user, csrf_token: "c" });
+      if (path === "/sync/additions") {
+        const { entries } = JSON.parse(String(init!.body)) as { entries: { id: string }[] };
+        const results = entries.map(({ id }) => {
+          const status = held.has(id) ? "already" : "added";
+          held.add(id);
+          posted.push(`${id} ${status}`);
+          return { id, status };
+        });
+        return json({ results });
+      }
+      if (path === "/sync") {
+        if (!restored) {
+          restored = true;
+          held.clear(); // the backup was from before the addition
+          return json({ detail: { code: "resync_required", message: "Start again" } }, 410);
+        }
+        const change = { seq: 1, type: "user", id: user.id, op: "upsert", version: 1, data: user };
+        return json({ changes: [change], next: "b:1", has_more: false, remaining: 0 });
+      }
+      return json(path === "/categories" ? [] : { currency: "AUD" });
+    });
+    await run();
+    expect(posted).toEqual(["a added", "a added"]);
+    expect([...held]).toEqual(["a"]);
+    expect(await states()).toEqual([]);
+  });
 });

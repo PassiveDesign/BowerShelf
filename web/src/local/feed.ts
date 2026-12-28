@@ -127,6 +127,7 @@ export async function download(
   fetchPage: FetchPage,
   userId: string,
   onProgress: Progress = () => {},
+  onRestart: () => Promise<void> = async () => {},
 ): Promise<boolean> {
   let restarted = false;
   for (;;) {
@@ -148,6 +149,7 @@ export async function download(
         if (restarted) throw error;
         restarted = true;
       }
+      await onRestart();
       // The current copy is left alone while a new one is downloaded.
       await startStaging(db);
       continue;

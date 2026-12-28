@@ -9,7 +9,7 @@ import { meta } from "./db";
 import { download } from "./feed";
 import { link } from "./link";
 import { keepPictures } from "./pictures";
-import { forgetSent, queued, send } from "./queue";
+import { forgetSent, queued, resend, send } from "./queue";
 import { cameBack, reachable, watch } from "./reach";
 import { keepReader } from "./reader";
 
@@ -100,6 +100,10 @@ async function once(): Promise<void> {
     (since) => api.fetch(`/sync?since=${encodeURIComponent(since)}&limit=500`, undefined, 30_000),
     user.id,
     (done, remaining) => report({ progress: { done, total: done + remaining } }),
+    async () => {
+      // What was sent may be missing from the server now: it goes again in another run.
+      if (await resend(db)) again = true;
+    },
   );
   report({ progress: null });
   if (!complete) return;
