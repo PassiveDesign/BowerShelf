@@ -157,3 +157,6 @@ mark { background: var(--hi); color: var(--text); font-weight: 600; outline: 2px
 
 /* White on the dark ground's --bad is too faint, so the light ground's red is used in both. */
 :root button.danger { background: #b0182a; border-color: #b0182a; }
+
+/* A download says how much it holds, which is longer than a narrow phone. */
+.actions.wraps > button { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }

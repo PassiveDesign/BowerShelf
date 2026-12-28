@@ -247,7 +247,8 @@ for backup in backups.good():
     verify(backups.folder / backup.name, backup)' || fail "8 one does not pass its check"
     pass "8 the fifteenth backup removed the oldest, and all 14 pass the full check"
 
-    # As the root that Unraid's terminal is.
+    # As the root that Unraid's terminal is. Into an empty folder: the run before left its own.
+    sudo rm -rf /mnt/user/backups/bowershelf
     sudo bash -c "set -euo pipefail; $(python3 "$repo/scripts/ci/doc_block.py" "$repo/docs/BACKUP.md" copy-out-unraid)"
     held="$(on_config "cd /config/backups && find . -type f -exec sha256sum {} + | sort -k 2 | sha256sum")"
     copied="$(sudo sh -c 'cd /mnt/user/backups/bowershelf && find . -type f -exec sha256sum {} + | sort -k 2 | sha256sum')"

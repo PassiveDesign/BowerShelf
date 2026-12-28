@@ -143,7 +143,8 @@ test("saves an unknown code offline and lists it with candidates", async ({
   await expect(item).toContainText("Seen in a shop");
   // Only the first few are looked up without being asked.
   const ask = item.getByRole("button", { name: "Look up" });
-  if (await ask.isVisible()) await ask.click();
+  // It may be asked by itself meanwhile, and the button goes: the matches are what counts.
+  if (await ask.isVisible()) await ask.click({ timeout: 10_000 }).catch(() => {});
   await expect(item.getByRole("button", { name: /^Use this/ })).toHaveCount(2);
   expect((await server.get(`/titles?barcode=${code}`)).total).toBe(0);
 

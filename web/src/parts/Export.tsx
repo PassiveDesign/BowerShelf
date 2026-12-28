@@ -20,7 +20,7 @@ function follow(path: string): void {
 
 export function ExportView({ info, onPick }: { info: ExportInfo; onPick: (path: string) => void }) {
   return (
-    <div className="actions">
+    <div className="actions wraps">
       <ServerButton onClick={() => onPick("/api/v1/export/everything.zip")}>
         Everything (JSON and photos): {number.format(info.titles)} titles,{" "}
         {number.format(info.photos)} photos, {size(info.bytes)}
