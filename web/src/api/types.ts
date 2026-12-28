@@ -331,6 +331,14 @@ export interface BackupStatus {
   time_zone: string;
 }
 
+export interface ExportInfo {
+  titles: number;
+  photos: number;
+  bytes: number;
+  busy: boolean;
+  categories: { key: string; label: string; titles: number }[];
+}
+
 export interface Home {
   recent: ListItem[];
   counts: { category: string; titles: number; quantity: number }[];

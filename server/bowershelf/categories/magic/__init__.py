@@ -134,6 +134,11 @@ CATEGORY = Category(
         SortSpec("set", "Set", "set_code"),
         SortSpec("collector_number", "Collector number", "collector_number"),
     ),
+    column_names={
+        "set_name": "Set",
+        "type_line": "Type",
+        "scryfall_id": "Scryfall ID",
+    },
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

@@ -108,6 +108,13 @@ CATEGORY = Category(
         SortSpec("players", "Most players", "max_players"),
     ),
     people=("designers",),
+    column_names={
+        "min_players": "Fewest players",
+        "max_players": "Most players",
+        "play_time": "Play time (minutes)",
+        "min_age": "Minimum age",
+        "bgg_id": "BGG ID",
+    },
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

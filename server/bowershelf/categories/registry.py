@@ -58,6 +58,29 @@ def _unbounded(node: Any) -> bool:
     return any(_unbounded(item) for item in node.values())
 
 
+Columns = list[tuple[str, str]]  # each a field and the name of its column
+
+
+def export_columns(category: Category) -> tuple[Columns, Columns]:
+    """The category's own columns of an export, for the title and for a copy.
+
+    The core's fields have columns of their own. Order as in the views.
+    """
+
+    def named(fields: tuple[str, ...], known: Iterable[str]) -> Columns:
+        own = set(known)
+        return [
+            (key, category.column_names.get(key, key.replace("_", " ").capitalize()))
+            for key in fields
+            if key in own
+        ]
+
+    return (
+        named(category.views.detail_fields, category.title_details.model_fields),
+        named(category.views.copy_fields, category.copy_details.model_fields),
+    )
+
+
 def _check(category: Category) -> None:
     if not _KEY.fullmatch(category.key):
         raise RegistryError(f"Bad category key: {category.key!r}")
@@ -93,6 +116,12 @@ def _check(category: Category) -> None:
             continue
         if provider.vendor not in category.vendors:
             raise RegistryError(f"{category.key}: lookup {lookup.key} uses an unlisted service")
+    if set(category.column_names) - title - copy:
+        raise RegistryError(f"{category.key}: column names are given to unknown fields")
+    title_columns, copy_columns = export_columns(category)
+    headings = [name for _, name in (*title_columns, *copy_columns)]
+    if len(headings) != len(set(headings)):
+        raise RegistryError(f"{category.key}: two export columns have one name")
     if set(category.people) - title:
         raise RegistryError(f"{category.key}: people names unknown fields")
     for model in (category.title_details, category.copy_details):

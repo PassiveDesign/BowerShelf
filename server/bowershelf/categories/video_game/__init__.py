@@ -102,6 +102,9 @@ CATEGORY = Category(
         SortSpec("developer", "Developer", "developer"),
     ),
     people=("developer",),
+    column_names={
+        "igdb_id": "IGDB ID",
+    },
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

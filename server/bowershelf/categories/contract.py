@@ -1,6 +1,6 @@
 """What a category module provides. Core code knows categories only through this."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -124,3 +124,5 @@ class Category:
     imports: tuple[ImportSpec, ...] = ()
     # What makes two titles the same, going by their details. See duplicates.py.
     identities: Callable[[dict[str, Any]], tuple[str, ...]] | None = None
+    # Names of export columns, where the field's key with spaces is not good enough.
+    column_names: Mapping[str, str] = field(default_factory=dict)

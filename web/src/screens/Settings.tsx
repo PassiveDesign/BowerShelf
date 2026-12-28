@@ -10,6 +10,7 @@ import { useSync } from "../local/sync";
 import { queued } from "../local/queue";
 import { Backups } from "../parts/Backups";
 import { Confirm } from "../parts/Confirm";
+import { Export } from "../parts/Export";
 import { ErrorNote } from "../parts/ErrorNote";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { when } from "../parts/SyncBanner";
@@ -212,6 +213,7 @@ export function Settings() {
       <NeedsConnection />
       <Lookups />
       <Backups />
+      <Export />
       <ThisPhone />
       <section className="block">
         <h2>About</h2>

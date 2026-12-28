@@ -90,6 +90,10 @@ def main(server: Path, config_dir: Path) -> None:
     sent = client.post("/api/v1/sync/additions", json=additions)
     check(sent.json()["results"][0]["status"] == "added", sent.text)
 
+    table = client.get("/api/v1/export/stamps.csv")
+    check(table.status_code == 200 and '"Stamp Two"' in table.text, "export")
+    check(table.text.count("\r\n") == 4, table.text)  # the header and three copies
+
     check(client.delete(f"{path}?version=2").status_code == 204, "delete")
     check(client.get(path).status_code == 404, "deleted")
 

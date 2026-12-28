@@ -79,6 +79,11 @@ CATEGORY = Category(
     ),
     sorts=(SortSpec("artist", "Artist", "artists[0]"), SortSpec("label", "Label", "label")),
     people=("artists",),
+    column_names={
+        "format_text": "Format",
+        "discogs_id": "Discogs ID",
+        "matrix_runout": "Matrix / runout",
+    },
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

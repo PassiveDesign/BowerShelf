@@ -1,4 +1,6 @@
 // The rest of the unit's scope, at both widths.
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
 
 import { api, dialog, named, record, state } from "./helpers";
@@ -36,6 +38,24 @@ test.describe("signed in", () => {
     });
     await expect(backups.getByText(/· .* titles, .* pictures/)).toBeVisible();
     await expect(backups.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("downloads an export", async ({ page }) => {
+    await page.goto("/settings");
+    const exports = page.getByRole("region", { name: "Export" });
+    const fetched = async (button: RegExp) => {
+      const download = page.waitForEvent("download");
+      await exports.getByRole("button", { name: button }).click();
+      const file = await download;
+      return { name: file.suggestedFilename(), data: await readFile(await file.path()) };
+    };
+    const zip = await fetched(/^Everything \(JSON and photos\): /);
+    expect(zip.name).toMatch(/^bowershelf-\d{4}-\d\d-\d\d\.zip$/);
+    expect(zip.data.subarray(0, 2).toString()).toBe("PK");
+    const csv = await fetched(/^Vinyl \(CSV\): /);
+    expect(csv.name).toMatch(/^bowershelf-vinyl-.*\.csv$/);
+    expect(csv.data.toString()).toContain('"Title","Year","Barcodes","Artists"');
+    await expect(exports.getByRole("alert")).toHaveCount(0);
   });
 
   test("photo upload and cover", async ({ page, request }, info) => {

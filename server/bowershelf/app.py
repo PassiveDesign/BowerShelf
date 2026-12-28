@@ -11,7 +11,7 @@ import argon2
 import httpx2
 from fastapi import FastAPI
 
-from bowershelf import __version__, duplicates, memory, search
+from bowershelf import __version__, duplicates, export, memory, search
 from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
@@ -31,6 +31,7 @@ from bowershelf.api import (
     wishlist,
 )
 from bowershelf.api import bin as bin_api
+from bowershelf.api import export as export_api
 from bowershelf.backups import Backups
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.clock import Clock, SystemClock
@@ -148,6 +149,8 @@ def create_app(
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     (settings.config_dir / "photos").mkdir(exist_ok=True)
     app.state.photos = PhotoStore(settings.config_dir / "photos")
+    export.clean_up(settings.config_dir)
+    app.state.exports = export.Places()
     database = Database(settings.config_dir / "bowershelf.db")
     app.state.clock = clock or SystemClock()
     app.state.backups = Backups(
@@ -187,6 +190,7 @@ def create_app(
     app.include_router(covers.router)
     app.include_router(imports.router)
     app.include_router(backups.router)
+    app.include_router(export_api.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR

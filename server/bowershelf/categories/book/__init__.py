@@ -115,6 +115,10 @@ CATEGORY = Category(
         SortSpec("publisher", "Publisher", "publisher"),
     ),
     people=("authors",),
+    column_names={
+        "isbn": "ISBN",
+        "open_library_id": "Open Library ID",
+    },
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,
