@@ -165,7 +165,8 @@ def household(client: TestClient, app: FastAPI, account: Account) -> dict[str, A
             ],
         ),
     )
-    photo = upload(client, priced["copies"][0]["id"], picture()).json()
+    shared = next(held for held in priced["copies"] if held["owner"] == "shared")
+    photo = upload(client, shared["id"], picture()).json()
     wish = add(
         client,
         record_body(
