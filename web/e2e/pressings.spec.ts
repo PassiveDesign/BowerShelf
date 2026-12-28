@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 
 import { ean13 } from "./bars";
 import { api, named, state } from "./helpers";
-import { upToDate } from "./offline";
+import { copied, upToDate } from "./offline";
 import { comparison, pressing, searched } from "./pressings";
 
 test.use({ storageState: state("main", "first") });
@@ -47,7 +47,7 @@ async function vendor(
 }
 
 async function search(page: Page): Promise<void> {
-  await page.goto("/add");
+  await copied(page, "/add");
   await page.getByLabel("Category").selectOption({ label: "Vinyl" });
   await page.getByLabel("Look for").fill("album");
   await page.getByLabel("Look for").press("Enter");
@@ -235,7 +235,7 @@ test("pressings are offered on Needs details too", async ({ page }) => {
       },
     }),
   );
-  await page.goto("/needs");
+  await copied(page, "/needs");
   await expect(page.getByText("Details for 9 of 9")).toBeVisible();
   await box(page).fill("INV-1002");
   await page.getByRole("button", { name: "Use this: Pressing 2", exact: true }).click();

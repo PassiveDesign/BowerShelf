@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { bars, ean13 as barcode, film, isbn, READER } from "./bars";
 import { api, named, record, state } from "./helpers";
-import { upToDate } from "./offline";
+import { copied, upToDate } from "./offline";
 
 test.use({ storageState: state("main", "first") });
 test.setTimeout(120_000);
@@ -202,7 +202,7 @@ test("falls back to typing when there is no camera", async ({ page, request }, i
   const name = named("No Camera", info);
   await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
   await pretend(page, code, "NotFoundError");
-  await page.goto("/scan");
+  await copied(page, "/scan");
   await expect(page.getByText("No camera was found")).toBeVisible();
   await typed(page, code);
   await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
@@ -259,7 +259,7 @@ test("falls back to typing when the camera is refused", async ({ page, request }
   const name = named("Refused Camera", info);
   await server.post("/titles", record(name, [{ owner: "shared" }], { barcodes: [code] }));
   await pretend(page, code, "NotAllowedError");
-  await page.goto("/scan");
+  await copied(page, "/scan");
   await expect(page.getByText("The camera was not allowed")).toBeVisible();
   await typed(page, code);
   await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible();
@@ -279,7 +279,7 @@ test("a remembered barcode asks nobody", async ({ page, request }, info) => {
     if (sent.url().includes("/api/v1/lookups/")) asked.push(sent.url());
   });
   await pretend(page, code);
-  await page.goto("/scan");
+  await copied(page, "/scan");
   const remembered = page.getByRole("region", { name: "Remembered" });
   await expect(remembered).toContainText("You have had this before");
   await expect(remembered).toContainText(name);
@@ -308,7 +308,7 @@ test("says when the allowance is used up", async ({ page }) => {
     }),
   );
   await pretend(page, code);
-  await page.goto("/scan");
+  await copied(page, "/scan");
   await expect(page.getByText(message)).toBeVisible();
   await expect(page.getByLabel("Search for")).toBeVisible();
 });
@@ -370,7 +370,7 @@ async function answered(page: Page, code: string, lookup: string, categories: st
     }),
   );
   await pretend(page, code);
-  await page.goto("/scan");
+  await copied(page, "/scan");
   await page.getByRole("button", { name: `Use this: ${name}`, exact: true }).click();
   await expect(page.getByLabel("Title (required)")).toHaveValue(name);
 }
@@ -406,7 +406,7 @@ test("a shop title can be edited before searching", async ({ page }) => {
     return route.fulfill({ json: { candidates: [one("13", "Invented Towers", [])], more: false } });
   });
   await pretend(page, code);
-  await page.goto("/scan");
+  await copied(page, "/scan");
   const box = page.getByLabel("Search for");
   await expect(box).toHaveValue("Invented Quest");
   expect(searched).toEqual([]);

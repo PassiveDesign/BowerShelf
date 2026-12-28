@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { api, named, state } from "./helpers";
-import { upToDate } from "./offline";
+import { copied, upToDate } from "./offline";
 import { png } from "./picture";
 
 test.use({ storageState: state("main", "first") });
@@ -103,7 +103,7 @@ for (const kind of KINDS) {
   test(`adds ${kind.label} by hand`, async ({ page, request }, info) => {
     const server = await api(request);
     const name = named(`By Hand ${kind.key}`, info);
-    await page.goto("/add");
+    await copied(page, "/add");
     await fill(page, kind, name);
     const found = await server.get(`/titles?q=${encodeURIComponent(name)}`);
     const title = await server.get(`/titles/${found.items[0].id}`);

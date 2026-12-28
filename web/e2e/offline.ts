@@ -42,6 +42,16 @@ export async function upToDate(page: Page): Promise<void> {
   await expect(page.getByText("Up to date", { exact: true })).toBeVisible({ timeout: 60_000 });
 }
 
+/**
+ * Open a page once the phone's first copy is made. Its progress line appears above the page and
+ * moves everything down, so that a click already on its way can miss its button.
+ */
+export async function copied(page: Page, path: string): Promise<void> {
+  await page.goto("/");
+  await upToDate(page);
+  await page.goto(path);
+}
+
 /** On the home page, synced, and with the worker in charge. */
 export async function settled(page: Page): Promise<void> {
   await page.goto("/");
