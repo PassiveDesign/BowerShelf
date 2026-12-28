@@ -48,7 +48,7 @@ test("browses and adds offline, and uploads each thing once", async ({}, info) =
   let page = await device.start();
   await settled(page);
 
-  await device.context().setOffline(true);
+  await device.line.cut();
   await page.reload();
   await expect(page.getByText(/^Offline\. Showing the copy/)).toBeVisible();
   await page.goto(`/collection?q=${encodeURIComponent(name)}`);
@@ -81,14 +81,14 @@ test("browses and adds offline, and uploads each thing once", async ({}, info) =
   await expect(page.getByRole("heading", { level: 3 })).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "Wanted by" })).toBeVisible();
 
-  await device.context().setOffline(false);
+  await device.line.mend();
   await page.goto("/");
   await upToDate(page);
   await expect(page.getByText(/waiting to upload/)).toHaveCount(0);
   expect(await count(home, added)).toBe(1);
   expect((await held()).copies).toHaveLength(2);
   expect((await held()).wishlist).toHaveLength(1);
-  await device.close();
+  await device.done();
 });
 
 test("a queue sent twice adds nothing twice", async ({ page, context }, info) => {
@@ -196,7 +196,7 @@ test("opens offline with an expired session", async ({}, info) => {
   const page = await device.start();
   await settled(page);
   await device.context().clearCookies();
-  await device.context().setOffline(true);
+  await device.line.cut();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await page.goto(`/collection?q=${encodeURIComponent(name)}`);
@@ -204,7 +204,7 @@ test("opens offline with an expired session", async ({}, info) => {
   await link(page, "Add").click();
   await addRecord(page, added);
 
-  await device.context().setOffline(false);
+  await device.line.mend();
   await expect(page.getByText("Your session has ended")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1, name: added })).toBeVisible();
   expect(await count(home, added)).toBe(0);
@@ -217,7 +217,7 @@ test("opens offline with an expired session", async ({}, info) => {
   await link(page, "Home").click();
   await upToDate(page);
   expect(await count(home, added)).toBe(1);
-  await device.close();
+  await device.done();
 });
 
 test("shows what needs a connection", async ({ page, context }, info) => {
@@ -283,5 +283,5 @@ test("scans offline without having opened Scan before", async ({}, info) => {
     timeout: 60_000,
   });
   await expect(page.getByRole("region", { name: "Result" }).getByRole("link", { name })).toBeVisible();
-  await device.close();
+  await device.done();
 });

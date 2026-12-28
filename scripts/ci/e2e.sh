@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Run the browser tests against the built image.
-# Usage: scripts/ci/e2e.sh <image>   (run from the repository root)
+# Usage: scripts/ci/e2e.sh <image> [playwright arguments]   (run from the repository root)
+# E2E_SOURCE: the source tree that matches the image, by default this one.
 set -euo pipefail
 
-image="${1:?usage: e2e.sh <image>}"
+image="${1:?usage: e2e.sh <image> [playwright arguments]}"
+shift
+source_tree="${E2E_SOURCE:-$PWD}"
 run="bowershelf-e2e-$$"
 work="$(mktemp -d)"
 servers="main unknown big"
@@ -47,7 +50,7 @@ setup_code() {
 }
 
 # The server, and only the server, is given the invented category.
-registry=server/bowershelf/categories/registry.py
+registry="$source_tree/server/bowershelf/categories/registry.py"
 anchor='    "bowershelf.categories.vinyl",'
 sed "s/^$anchor\$/&\n    \"bowershelf.categories.stamps\",/" "$registry" >"$work/registry.py"
 grep -q 'bowershelf.categories.stamps' "$work/registry.py" || fail "the category line was not added"
@@ -60,13 +63,14 @@ export E2E_MAIN_URL=http://127.0.0.1:9100
 export E2E_UNKNOWN_URL=http://127.0.0.1:9101
 export E2E_BIG_URL=http://127.0.0.1:9102
 export E2E_BIG_CONTAINER="$run-big"
+export E2E_MAIN_CONTAINER="$run-main"
 
 # Three new servers with empty data, and their setup codes. Run from the repository root.
 start_all() {
     local code
     start main 9100
     start unknown 9101 \
-        -v "$PWD/tests/dummy_category/stamps:/app/server/bowershelf/categories/stamps:ro" \
+        -v "$source_tree/tests/dummy_category/stamps:/app/server/bowershelf/categories/stamps:ro" \
         -v "$work/registry.py:/app/server/bowershelf/categories/registry.py:ro"
     start big 9102
     E2E_MAIN_CODE="$(setup_code main)"
@@ -79,22 +83,6 @@ start_all() {
     export E2E_MAIN_CODE E2E_UNKNOWN_CODE E2E_BIG_CODE
 }
 
-remove_all() {
-    local server
-    for server in $servers; do
-        docker rm -f "$run-$server" >/dev/null
-        docker volume rm "$run-$server" >/dev/null
-    done
-}
-
 start_all
-(cd web && npx playwright test)
-
-if [ "${E2E_REPEAT:-0}" -gt 1 ]; then
-    # Global setup makes the first person again, so it needs servers nobody has used.
-    remove_all
-    start_all
-    echo "REPEAT the two repaired tests $E2E_REPEAT times"
-    (cd web && npx playwright test --project phone --project desktop --repeat-each "$E2E_REPEAT" \
-        --grep 'eight categories fit without scrolling the page|a queue sent twice adds nothing twice')
-fi
+cd web
+npx playwright test "$@"

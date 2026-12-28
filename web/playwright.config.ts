@@ -6,7 +6,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
-  globalTimeout: 40 * 60 * 1000,
+  globalTimeout: 70 * 60 * 1000,
   globalSetup: "./e2e/global-setup.ts",
   reporter: [["list"]],
   // Routed requests are not seen once a worker handles them. offline.spec.ts allows it.
@@ -23,16 +23,16 @@ export default defineConfig({
     },
     { name: "desktop", testIgnore: /shots/, use: { viewport: { width: 1280, height: 800 } } },
     { name: "shots", testMatch: /shots\.spec\.ts/ },
-    // The owner's browser, where scanning is involved: Playwright sees service workers in
-    // Chromium alone, so the tests that need one stay there.
+    // The owner's browser, where scanning or losing the connection is involved. The
+    // connection is taken away by a relay, which needs nothing from the service worker.
     {
       name: "firefox",
-      testMatch: /(reader|scan|pressings)\.spec\.ts/,
+      testMatch: /(reader|scan|pressings|lost|offline|still)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
     },
     {
       name: "firefox-wide",
-      testMatch: /(reader|scan|pressings)\.spec\.ts/,
+      testMatch: /(reader|scan|pressings|lost|still)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
     },
   ],

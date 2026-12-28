@@ -5,34 +5,46 @@ import { join } from "node:path";
 import {
   chromium,
   expect,
+  firefox,
   type BrowserContext,
   type Page,
   type TestInfo,
 } from "@playwright/test";
 
-import { state } from "./helpers";
+import { state, url } from "./helpers";
+import { line } from "./line";
 
 export async function phone(info: TestInfo) {
   const folder = mkdtempSync(join(tmpdir(), "bowershelf-phone-"));
   const { cookies } = JSON.parse(readFileSync(state("main", "first"), "utf8"));
+  const engine = info.project.use.browserName === "firefox" ? firefox : chromium;
+  // The phone's own way to the server, which the test can take away.
+  const wire = await line(url("main"));
   let context: BrowserContext | undefined;
   return {
+    line: wire,
     /** Open the browser on the same folder. */
     async start(options: { offline?: boolean } = {}): Promise<Page> {
-      context = await chromium.launchPersistentContext(folder, {
-        baseURL: info.project.use.baseURL,
+      if (options.offline) await wire.cut();
+      context = await engine.launchPersistentContext(folder, {
+        baseURL: wire.url,
         viewport: info.project.use.viewport,
         hasTouch: info.project.use.hasTouch,
         serviceWorkers: "allow",
       });
       await context.addCookies(cookies);
-      if (options.offline) await context.setOffline(true);
       return context.pages()[0] ?? context.newPage();
     },
     context: () => context!,
+    /** Close the browser. The line stays as it is. */
     async close(): Promise<void> {
       await context?.close();
       context = undefined;
+    },
+    async done(): Promise<void> {
+      await context?.close();
+      context = undefined;
+      await wire.close();
     },
   };
 }
