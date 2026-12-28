@@ -1,7 +1,7 @@
-# API, version 0.4.1
+# API, version 0.5.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.4.1"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "0.5.0"}`.
 
 ## Accounts and sessions
 
@@ -124,20 +124,37 @@ Lookups only suggest. None of these writes a record.
 | Request | Body | Result |
 |---|---|---|
 | `POST /api/v1/lookups/search` | `category`, `lookup`, `by`, `text` | `{candidates: [{ref, name, detail, link, image}], more}` |
+| `POST /api/v1/lookups/details` | `category`, `lookup`, `ref` | `{ref, year, date, country, format, companies: [[role, name]], codes: [{text, where, kind}], notes}`, one release for each call; `422 bad_lookup` if that lookup cannot be compared |
 | `POST /api/v1/lookups/fetch` | `category`, `lookup`, `ref`, `fresh?` | `{ref, link, draft: {name, year, barcodes, details}, image}`; `fresh` skips the cache |
-| `GET /api/v1/lookups` | | One per service: `{key, label, needs, configured, state, notice}` |
+| `POST /api/v1/scan` | `code`, `again?`, `shop?` | `{code, remembered, found, shop, by_title}`; see Scanning below |
+| `POST /api/v1/scan/shop` | `code` | `{shop, by_title}`: asks only the shop list |
+| `GET /api/v1/lookups` | | One per service: `{key, label, needs, configured, state, notice, page}` |
 | `POST /api/v1/lookups/{service}/check` | | Calls the service once and returns the same item |
 | `GET /api/v1/titles/{id}/live-image` | | `{url, link}` or `null`: a vendor picture to show while online |
 
-- `category` is `vinyl` with `lookup` `discogs` (`by`: `barcode`, `text`, `release_url`), or `magic` with
-  `scryfall` (`text`, `set_number`, such as `isd 51`).
+- `category` is `vinyl` or `cd` with `lookup` `discogs` (`by`: `barcode`, `text`, `release_url`), `book` with
+  `openlibrary` (`isbn`, `text`), `video_game` with `igdb` (`text`), `board_game` with `bgg` (`text`), or
+  `magic` with `scryfall` (`text`, `set_number`, such as `isd 51`).
 - `needs` names environment variables, never their values. `state` is `no_key`, `unused`, `ok`, `busy`,
   `refused` or `failed`.
 - Errors: 409 `lookup_not_configured` (names the variable), 422 `bad_lookup`, `unknown_lookup` or
   `unknown_category`, 404 `not_found`, 503 `lookup_busy` with `Retry-After` in seconds, 502 `lookup_refused`
-  or `lookup_failed`.
-- Replies are cached without prices: Discogs for 5 hours, others for 24. Each service is paced, and after a
+  or `lookup_failed`. 503 `lookup_used_up` is a daily allowance that has run out; `Retry-After` says when
+  it starts again.
+- Replies are cached without prices: Discogs for 5 hours, others for 24. UPCitemdb replies are not kept. Each service is paced, and after a
   429 or 503 it is left alone for 30 seconds, doubling to 15 minutes, or longer if it asks.
+
+### Scanning
+
+A scan asks each service at most once. `code` is a barcode; a bad one is `422 bad_barcode`.
+
+- `remembered` lists what this barcode was confirmed as before. If there is any, nobody is asked, unless
+  `again` is true.
+- `found` has one entry for each service asked: `{lookup, label, categories, candidates, more, problem}`.
+  Each candidate says which `categories` it fits. `problem` is `{code, message, seconds}` or `null`.
+- A code from 978 or 979 goes to books only. For any other, `shop` is `{asked, label, title, problem}` and
+  `by_title` lists the categories that are searched by name (`{category, lookup, label}`). The shop list is
+  asked only when nothing was found and `shop` in the request is true.
 
 ## Covers
 

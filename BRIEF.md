@@ -28,6 +28,7 @@ close-out) in workspace `/mnt/code/bowershelf`. Titles read `RESEARCH · BS-n ·
    then complete the close-out. If the verdict is BLOCKED, create nothing.
 3. **Owner checkpoint: never create BS-5 from the BS-4 close-out.** Finish with "waiting for the owner to try v0.4.0". The owner
    must use it on a phone and say to continue, because four more categories are about to be built on that structure.
+   Lifted by the owner on 2026-12-28, after trying v0.4.1.
 4. Every card body names its unit, tells the seat to read `/mnt/code/bowershelf/BRIEF.md` in full, and quotes that unit's acceptance
    block unchanged. Close-out cards also give the ID of this brief card, so you can read it again with `kanban_show`.
 5. Each unit writes its plan to `plan-bs-n.md` and its research to `research/bs-n.md`. Both stay untracked.
@@ -56,7 +57,7 @@ branches, `main` and version tags to it, and publishing its container image. Not
 | 3 | Offline: browse everything and add new things. Changing or deleting something that exists needs the server |
 | 4 | A title's details are stored once. Each copy has its own condition, owner, location, price, date, photos and notes. Identical cards are one stack with a quantity |
 | 5 | Categories are code modules, not user-defined. Each has its own fields, screens and lookups |
-| 6 | All six categories ship in 1.0. Vinyl and Magic are built first to prove the structure |
+| 6 | All six categories ship in 1.0. Vinyl and MTG are built first to prove the structure |
 | 7 | Name: BowerShelf |
 
 ## Verified facts (2026-12-26)
@@ -75,10 +76,10 @@ have: research must confirm those field names, and the live check happens after 
 | Cover Art Archive (docs) | `https://coverartarchive.org/release/{mbid}/front-500`, 404 when there is none. It needs a MusicBrainz release ID. MusicBrainz answered 503 "busy" to most calls today, so retry gently. How many of the owner's records it covers is not measured |
 | Open Library (probed) | No key. `GET /api/books?bibkeys=ISBN:…&format=json&jscmd=data`, `GET /isbn/{isbn}.json`, `GET /search.json`. **One ISBN can give two editions**: for 9780261103573 the first two calls returned different editions, years and page counts. A made-up ISBN returned a real-looking wrong book, so check digits must be validated and a person must confirm |
 | Open Library covers | Probed: `https://covers.openlibrary.org/b/isbn/{isbn}-M.jpg?default=false` returns 404 when missing. Docs: lookups by ISBN are limited to 100 per 5 minutes, lookups by cover ID are not |
-| Open Library rules (docs) | 1 request a second, or 3 with an app name and contact email in `User-Agent` |
-| IGDB (docs) | Free Twitch app, non-commercial. `POST https://api.igdb.com/v4/games` with `Client-ID` and a bearer token from Twitch. 4 requests a second. Useful fields: `name`, `platforms`, `first_release_date`, `genres`, `involved_companies` (with `developer` and `publisher` flags), `cover` (`image_id`), `release_dates` (`platform`, `release_region`). No barcode field is documented on `games` |
+| Open Library rules (docs) | 1 request a second, or 3 with an app name and contact email in `User-Agent`. Found for BS-5: storing covers is not clearly allowed, so they are shown live |
+| IGDB (docs) | Free Twitch app, non-commercial. `POST https://api.igdb.com/v4/games` with `Client-ID` and a bearer token from Twitch. 4 requests a second. Useful fields: `name`, `platforms`, `first_release_date`, `genres`, `involved_companies` (with `developer` and `publisher` flags), `cover` (`image_id`), `release_dates` (`platform`, `release_region`). No barcode field is documented on `games`. Found for BS-5: its FAQ invites storing data while Twitch's agreement speaks of 24 hours; game facts are kept, pictures never |
 | BoardGameGeek (docs) | A registered token is required (probed: 401 without one). Use `boardgamegeek.com`, never `www`. `GET /xmlapi2/search?query=&type=boardgame`, `GET /xmlapi2/thing?id=&versions=1`, at most 20 ids. Wait 5 seconds between calls. Credit BGG by name, use the "Powered by BGG" logo linked to the site, and do not alter their data. **There is no barcode lookup** |
-| UPCitemdb (probed) | No key, 100 lookups a day. Coverage is patchy: a PlayStation 5 game barcode returned nothing. Titles are shop listings: Ticket to Ride came back as "Buy Ticket to Ride and Get Ticket to Ride London for FREE Board Games" |
+| UPCitemdb (probed) | No key, 100 lookups a day. Coverage is patchy: a PlayStation 5 game barcode returned nothing. Titles are shop listings: Ticket to Ride came back as "Buy Ticket to Ride and Get Ticket to Ride London for FREE Board Games". Found for BS-5: the free path is `GET https://api.upcitemdb.com/prod/trial/lookup?upc=`, 100 a day and 6 a minute; its terms do not address storing, so no reply or title of its is written to disk |
 | Browser (docs) | Offline pages and camera scanning work only over HTTPS or `localhost`. `BarcodeDetector` works in Chrome on Android (83 and later) but not on desktop Windows or Linux. Browser storage can be cleared under pressure unless `navigator.storage.persist()` is granted |
 | Moxfield export (probed) | CSV columns: `Count`, `Tradelist Count`, `Name`, `Edition`, `Condition`, `Language`, `Foil`, `Tags`, `Last Modified`, `Collector Number`, `Alter`, `Proxy`, `Purchase Price`. `Edition` is the Scryfall set code. `Foil` is empty, `foil` or `etched`. Collector numbers can hold letters and symbols (`7d`, `149★`). The same card, finish and condition can appear twice with different prices |
 | Build host | 2 CPUs and 3 GB RAM, Python 3.13, Node 20.19. No Docker and no browser. Container and browser tests run in GitHub Actions |
@@ -140,9 +141,9 @@ have: research must confirm those field names, and the live check happens after 
 | Video game | platform, region, developer, publisher, release date, genres, IGDB ID | completeness (loose, boxed, complete, sealed), condition | IGDB by name; barcode helper |
 | Book | authors, publisher, ISBN, format, pages, language, series and number, publish date | condition, signed | Open Library by ISBN or name |
 | Board game | designers, publishers, players min/max, play time, minimum age, edition, expansion of, BGG ID | condition, complete, sleeved | BGG by name; barcode helper |
-| Magic card | name, set, collector no., rarity, mana cost, type, colours, card faces, Scryfall ID. One title is one printing | finish (nonfoil, foil, etched), language, condition. Stacks allowed | Scryfall by name, or set and number |
+| MTG (Magic card) | name, set, collector no., rarity, mana cost, type, colours, card faces, Scryfall ID. One title is one printing | finish (nonfoil, foil, etched), language, condition. Stacks allowed | Scryfall by name, or set and number |
 
-**Magic import**
+**MTG import**
 - Upload a Moxfield CSV, see a preview, then confirm. Match on `Edition` and `Collector Number`, never on name alone.
 - Each row becomes one stack. Rows that differ only by price stay separate. The importer asks for the owner and location once.
 - Importing the same file again adds nothing. For a newer export, new rows are offered, changed counts are listed for approval, and

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+Four new categories, and telling one pressing from another.
+
+- Magic cards are shown as **MTG**. Nothing stored changes, and old links keep working.
+- Discogs matches now show runout and matrix codes, the full date, country, who pressed, mastered or cut the
+  record, the format and the notes. Type what is etched near the label to narrow the list. Nothing is ever
+  chosen for you.
+- A record or CD copy has a **Matrix / runout** field, filled by you and never from Discogs.
+- New categories: **CDs** (Discogs), **Books** (Open Library), **Video games** (IGDB) and **Board games**
+  (BoardGameGeek). Each works by hand with no key. Pictures from Open Library, IGDB, BoardGameGeek and shop
+  lists are shown live and never stored.
+- One scan asks each service at most once. An ISBN goes to Open Library only, any other code to Discogs, and
+  to a shop list (UPCitemdb, 100 a day) only when Discogs finds nothing or you say it is a game. A barcode you
+  have confirmed is remembered and asks nobody.
+- The Unraid template gains the IGDB and BoardGameGeek settings.
+- **Upgrading:** the database gains one table. 0.4.1 cannot open it afterwards, so copy `/config` first.
+
 ## 0.4.1
 
 Scanning in every browser, and categories as tabs.

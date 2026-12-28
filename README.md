@@ -1,10 +1,10 @@
 # BowerShelf
 
-A self-hosted catalogue for a household's collections: vinyl, CDs, video games, books, board games and Magic cards.
+A self-hosted catalogue for a household's collections: vinyl, CDs, books, video games, board games and MTG (Magic: The Gathering).
 One container, with a web app that installs on a phone and works offline.
 
-**Status:** 0.4.1. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
-and a bin; records looked up on Discogs, cards on Scryfall, covers, and a Moxfield import; an app that
+**Status:** 0.5.0. Sign in, browse, search and filter, add and edit, photos, locations, wishlists
+and a bin; six categories with lookups, covers, and a Moxfield import; an app that
 installs on a phone, works offline for browsing and adding, and scans barcodes.
 See [BRIEF.md](BRIEF.md) for the plan.
 
@@ -42,9 +42,10 @@ Set these in the environment, or copy `.env.example` to `.env` beside `docker-co
 | `BOWERSHELF_CURRENCY` | `AUD` | Currency of a price given without one |
 | `BOWERSHELF_TRUSTED_PROXIES` | none | Addresses or networks of your reverse proxies, comma-separated |
 | `BOWERSHELF_DISCOGS_TOKEN` | none | Your Discogs token. Without it only the Discogs lookup is off |
-| `BOWERSHELF_CONTACT_EMAIL` | none | Told to MusicBrainz and the Cover Art Archive, which ask for a contact |
-
-The IGDB and BGG names in `.env.example` are for 0.5.0.
+| `BOWERSHELF_IGDB_CLIENT_ID` | none | The client ID of your Twitch application, for video games |
+| `BOWERSHELF_IGDB_CLIENT_SECRET` | none | The secret of the same application |
+| `BOWERSHELF_BGG_TOKEN` | none | Your BoardGameGeek token, for board games |
+| `BOWERSHELF_CONTACT_EMAIL` | none | Told to Open Library, MusicBrainz and the Cover Art Archive, which ask for a contact |
 
 Behind a reverse proxy, set `BOWERSHELF_TRUSTED_PROXIES` to the proxy's address. Without it, everyone shares one
 sign-in limit and the session cookie is not marked `Secure`.
@@ -54,11 +55,19 @@ sign-in limit and the session cookie is not marked `Secure`.
 Looking something up only offers candidates: you choose, and nothing you typed is replaced without
 being shown first. Adding by hand always works.
 
-- **Records:** Discogs. Make a personal access token under Settings, Developers, on discogs.com
+- **Records and CDs:** Discogs. Make a personal access token under Settings, Developers, on discogs.com
   (<https://www.discogs.com/settings/developers>) and set `BOWERSHELF_DISCOGS_TOKEN`.
+- **Books:** Open Library. No key.
+- **Video games:** IGDB, for non-commercial use. With a Twitch account that has two-factor sign-in,
+  register an application at <https://dev.twitch.tv/console/apps/create>: redirect `localhost`, type
+  Confidential. Copy the client ID, make a secret, and set both IGDB variables.
+- **Board games:** BoardGameGeek. Register at <https://boardgamegeek.com/using_the_xml_api>. Approval may
+  take a week or more. Then copy the token into `BOWERSHELF_BGG_TOKEN`.
+- **Shop titles:** UPCitemdb, to name a game from its barcode. No key, 100 a day.
 - **Cards:** Scryfall. No key.
 - **Covers:** from the Cover Art Archive (found through MusicBrainz) and from Scryfall, fetched in the
-  background. Discogs pictures are never stored; one may be shown while you are online.
+  background. Pictures from Discogs, Open Library, IGDB, BoardGameGeek and shop lists are never stored; one
+  may be shown while you are online.
 
 To check that the server can reach each service, once it is deployed:
 
@@ -70,6 +79,7 @@ It prints one `PASS`, `FAIL` or `SKIP` line for each and no key.
 
 Data provided by Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or
 endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data and images from Scryfall.
+Book data from Open Library. Game data from IGDB.com and BoardGameGeek (Powered by BGG).
 
 ## On your phone
 
