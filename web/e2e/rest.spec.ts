@@ -40,7 +40,9 @@ test.describe("signed in", () => {
     await expect(backups.getByRole("alert")).toHaveCount(0);
   });
 
-  test("downloads an export", async ({ page }) => {
+  test("downloads an export", async ({ page, request }, info) => {
+    const server = await api(request);
+    await server.post("/titles", record(named("Exported", info)));
     await page.goto("/settings");
     const exports = page.getByRole("region", { name: "Export" });
     const fetched = async (button: RegExp) => {
