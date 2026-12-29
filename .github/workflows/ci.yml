@@ -80,6 +80,29 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Temporary (BS-9): where the time of a slow add goes.
+  measure:
+    if: github.ref == 'refs/heads/bs-9'
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the test image
+        run: docker build --target test -t bowershelf:test .
+      - name: Measure adds
+        run: |
+          for n in $(seq 10); do
+            echo "RUN disk $n"
+            docker run --rm --network none bowershelf:test pytest -q -s tests/test_measure_adds.py
+          done
+          for n in $(seq 10); do
+            echo "RUN memory $n"
+            docker run --rm --network none --tmpfs /tmp:size=2g bowershelf:test pytest -q -s tests/test_measure_adds.py
+          done
+
   browser:
     needs: image
     runs-on: ubuntu-24.04
