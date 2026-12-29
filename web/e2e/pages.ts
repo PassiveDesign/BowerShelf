@@ -227,7 +227,7 @@ async function gameScan(page: Page, title: string, shown: string): Promise<void>
   );
   await at(page, "/scan", page.getByLabel("Barcode"));
   await page.getByLabel("Barcode").fill(code);
-  await page.getByRole("button", { name: "Look up", exact: true }).click();
+  await page.getByLabel("Barcode").press("Enter");
   await expect(page.getByText(shown).first()).toBeVisible();
 }
 

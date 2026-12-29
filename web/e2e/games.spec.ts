@@ -28,8 +28,10 @@ const matches = (page: Page, name: string) =>
 
 async function scanned(page: Page, code: string): Promise<void> {
   await copied(page, "/scan");
-  await page.getByRole("textbox", { name: "Barcode" }).fill(code);
-  await page.getByRole("button", { name: "Look up" }).first().click();
+  const box = page.getByRole("textbox", { name: "Barcode" });
+  await box.fill(code);
+  // By Enter: the camera's line comes in above and can move the button from under a click.
+  await box.press("Enter");
 }
 
 test("a scan that names a video game shows its matches", async ({ page }, info) => {

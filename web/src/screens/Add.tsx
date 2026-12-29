@@ -198,8 +198,16 @@ export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams
   return (
     <div className="page">
       <h1>Add</h1>
-      <p>
+      {/* On one line, so that the form stays where it was. */}
+      <p className="actions">
         <Link to="/scan">Scan a barcode instead</Link>
+        {offered
+          .find((category) => category.key === chosen)
+          ?.accounts?.map((account) => (
+            <Link key={account.key} to={`/import?category=${chosen}`}>
+              Import from {account.label} instead
+            </Link>
+          ))}
       </p>
       <div className="field">
         <label htmlFor="category">Category</label>
@@ -216,13 +224,6 @@ export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams
           <Link to={`/import?category=${chosen}`}>Import a file instead</Link>
         </p>
       ) : null}
-      {offered
-        .find((category) => category.key === chosen)
-        ?.accounts?.map((account) => (
-          <p key={account.key}>
-            <Link to={`/import?category=${chosen}`}>Import from {account.label} instead</Link>
-          </p>
-        ))}
       {module && entry !== null ? (
         <NewTitle key={chosen} module={module} start={startFrom(query, entry)} />
       ) : null}
