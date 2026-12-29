@@ -414,7 +414,9 @@ def list_titles(
     owned: bool | None = None,
     wishlist: Literal["any"] | UUID | None = None,
 ) -> dict[str, Any]:
-    chosen = None if category is None else _category(registry, category)
+    chosen = None if category is None else registry.get(category)
+    # A category this server no longer knows is still listed, while something has it.
+    unknown = category is not None and chosen is None
     if barcode is not None:
         try:
             barcode = normalise(barcode)
@@ -428,7 +430,7 @@ def list_titles(
         if not colon:
             raise api_error(422, "bad_filter", "A filter is written key:value")
         if chosen is None:
-            raise api_error(422, "category_required", "That filter needs a category")
+            raise api_error(422, "category_required", "That filter needs a type")
         if key not in known:
             raise api_error(422, "unknown_filter", "There is no such filter")
         detail_filters.append(store.DetailFilter(known[key].scope, known[key].path, value))
@@ -456,6 +458,8 @@ def list_titles(
         wishlist=None if wishlist is None else str(wishlist),
     )
     with database.read() as connection:
+        if unknown and not store.category_used(connection, str(category)):
+            raise api_error(422, "unknown_category", "There is no such type")
         items, total = store.find_titles(connection, query)
         items = store.with_summaries(connection, items)
     return {"items": items, "total": total}

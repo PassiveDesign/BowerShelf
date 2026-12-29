@@ -535,6 +535,51 @@ def test_home_and_settings(
     assert settings["photo_max_bytes"] == 25 * 1024 * 1024
 
 
+def test_recent_is_one_category_by_newest_copy(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    wish = add(client, record_body("Got Later", copies=[], wishlist={"priority": 2}))
+    clock.advance(minutes=1)
+    for number in range(9):
+        add(client, record_body(f"Album {number}"))
+    clock.advance(minutes=1)
+    add(client, card_body())
+    clock.advance(minutes=1)
+    client.post("/api/v1/copies", json={"title_id": wish["id"], **copy()})
+    reply = client.get("/api/v1/recent?category=vinyl")
+    assert reply.status_code == 200, reply.text
+    names = [item["name"] for item in reply.json()["items"]]
+    assert len(names) == 8 and names[0] == "Got Later" and "Card One" not in names
+    assert reply.json()["items"][0]["summary"]["copies"] == 1
+    assert client.get("/api/v1/recent?category=nothing").json() == {"items": []}
+    assert client.get("/api/v1/recent").status_code == 422
+
+
+def test_a_category_the_server_no_longer_knows_is_listed(
+    client: TestClient, app: FastAPI, account: Account
+) -> None:
+    title = add(client, record_body("Left Behind"))
+    with app.state.database.write() as connection:
+        connection.execute("UPDATE titles SET category = 'zz' WHERE id = ?", (title["id"],))
+    reply = client.get("/api/v1/titles?category=zz")
+    assert reply.status_code == 200, reply.text
+    assert [item["name"] for item in reply.json()["items"]] == ["Left Behind"]
+    assert code(client.get("/api/v1/titles?category=zz&filter=genre:Jazz"), 422) == (
+        "category_required"
+    )
+    assert code(client.get("/api/v1/titles?category=zz&sort=label"), 422) == "unknown_sort"
+    client.delete(f"/api/v1/titles/{title['id']}?version=1")
+    assert code(client.get("/api/v1/titles?category=zz"), 422) == "unknown_category"
+
+
+def test_home_still_answers_an_older_app(client: TestClient, account: Account) -> None:
+    """1.2.0 left open against this server reads all three."""
+    add(client, record_body())
+    home = client.get("/api/v1/home").json()
+    assert sorted(home) == ["counts", "recent", "wanted"]
+    assert [item["name"] for item in home["recent"]] == ["Album One"]
+
+
 def move(client: TestClient, copies: list[tuple[str, int]], location_id: str | None) -> Any:
     body = {
         "copies": [{"id": copy_id, "version": version} for copy_id, version in copies],

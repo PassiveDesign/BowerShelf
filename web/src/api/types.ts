@@ -125,6 +125,7 @@ export interface Side {
   id: string;
   title_id: string;
   name: string;
+  category: string;
   owner: string | null;
 }
 
@@ -392,8 +393,20 @@ export interface BinItem {
   type: "title" | "copy" | "wishlist" | "photo" | "location" | "scan";
   name: string;
   detail: string;
+  /** Of the title it is about; null for a place or a saved barcode. */
+  category: string | null;
   deleted_at: string;
   expires_at: string;
+}
+
+/** What a search of every type finds: a few of each, with how many there are. */
+export interface SearchGroups {
+  groups: { category: string; total: number; items: ListItem[] }[];
+}
+
+/** The newest of one type. */
+export interface Recent {
+  items: ListItem[];
 }
 
 /** One item of the sync feed. */

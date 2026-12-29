@@ -251,3 +251,23 @@ def test_the_mark_never_reaches_the_lists_owner(
     assert not [url for url, text in after.items() if "marked" in text]
     assert other.user_id in other.client.get(f"/api/v1/wishlist?user={account.user_id}").text
     assert '"marked_by"' in other.client.get(f"/api/v1/wishlist?user={account.user_id}").text
+
+
+def test_no_answer_tells_the_owner_of_a_mark(
+    client: TestClient, account: Account, other: Other
+) -> None:
+    """The pages that cover every type, and a type's own."""
+    add(client, record_body("Held Too"))
+    title = add(client, record_body("Wanted Thing", copies=[], wishlist={"priority": 2}))
+    entry = client.get(f"/api/v1/titles/{title['id']}").json()["wishlist"][0]
+    urls = (
+        "/api/v1/home",
+        "/api/v1/search?q=wanted",
+        "/api/v1/search?q=held",
+        "/api/v1/recent?category=vinyl",
+        "/api/v1/titles?wishlist=any",
+        "/api/v1/wishlist",
+    )
+    before = [client.get(url).content for url in urls]
+    assert other.client.put(f"/api/v1/wishlist/{entry['id']}/mark").status_code == 204
+    assert [client.get(url).content for url in urls] == before

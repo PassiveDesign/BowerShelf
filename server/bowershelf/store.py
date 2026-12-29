@@ -461,15 +461,51 @@ def filter_values(
     return [dict(row) for row in rows]
 
 
-def recent_titles(connection: sqlite3.Connection, limit: int = 8) -> list[Record]:
-    """Titles by their newest live copy."""
+def recent_titles(
+    connection: sqlite3.Connection, category: str | None = None, limit: int = 8
+) -> list[Record]:
+    """Titles by their newest live copy, of one category or of all."""
+    only = "" if category is None else " AND t.category = ?"
+    values: list[Any] = [] if category is None else [category]
     rows = connection.execute(
-        "SELECT t.* FROM titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL"
-        " WHERE t.deleted_at IS NULL GROUP BY t.id"
+        "SELECT t.* FROM titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL"  # noqa: S608
+        f" WHERE t.deleted_at IS NULL{only} GROUP BY t.id"
         " ORDER BY MAX(c.created_at) DESC, MAX(c.rowid) DESC LIMIT ?",
-        (limit,),
+        [*values, limit],
     ).fetchall()
     return [_from_row(connection, "title", row) for row in rows]
+
+
+def category_used(connection: sqlite3.Connection, category: str) -> bool:
+    """Whether a live title is of this category, known to this server or not."""
+    row = connection.execute(
+        "SELECT 1 FROM titles WHERE category = ? AND deleted_at IS NULL LIMIT 1", (category,)
+    ).fetchone()
+    return row is not None
+
+
+def search_by_category(
+    connection: sqlite3.Connection, terms: tuple[str, ...], limit: int = 5
+) -> list[Record]:
+    """Owned titles that match, a few of each category, with how many there are."""
+    where, values = _where(TitleQuery(terms=terms, owned=True))
+    rows = connection.execute(
+        "WITH found AS (SELECT t.id, COUNT(*) OVER (PARTITION BY t.category) AS total,"  # noqa: S608
+        f" ROW_NUMBER() OVER (PARTITION BY t.category ORDER BY {_CORE_SORTS['name']}, t.id)"
+        f" AS place FROM titles t WHERE {where})"
+        " SELECT t.*, found.total FROM found JOIN titles t ON t.id = found.id"
+        " WHERE found.place <= ? ORDER BY t.category, found.place",
+        [*values, limit],
+    ).fetchall()
+    groups: dict[str, Record] = {}
+    for row in rows:
+        group = groups.setdefault(
+            row["category"], {"category": row["category"], "total": row["total"], "items": []}
+        )
+        group["items"].append(_from_row(connection, "title", row))
+    for group in groups.values():
+        group["items"] = with_summaries(connection, group["items"])
+    return list(groups.values())
 
 
 def counts_by_category(connection: sqlite3.Connection) -> list[Record]:

@@ -14,7 +14,7 @@ from bowershelf.categories.contract import Category
 from bowershelf.store import Record
 from bowershelf.writer import fresh
 from tests.conftest import Account, FakeClock
-from tests.records import EAN13, add, card_body, record_body
+from tests.records import EAN13, add, card_body, copy, record_body
 from tests.test_bin import delete, restore
 
 
@@ -181,3 +181,18 @@ def test_the_index_finds_what_reading_every_title_found(
     with app.state.database.read() as connection:
         left = connection.execute("SELECT COUNT(*) FROM title_keys WHERE title_id = ?", (gone,))
         assert left.fetchone()[0] == 0
+
+
+def test_both_sides_say_their_category(client: TestClient, app: FastAPI, account: Account) -> None:
+    first = add(client, record_body("Twice"))
+    entry = {
+        "type": "title",
+        "id": str(uuid4()),
+        "data": record_body("Twice", copies=[copy(id=str(uuid4()))]),
+    }
+    reply = client.post(
+        "/api/v1/sync/additions", json={"user_id": account.user_id, "entries": [entry]}
+    )
+    assert reply.json()["results"][0]["possible_duplicates"] == [first["id"]]
+    (flag,) = client.get("/api/v1/duplicates").json()["items"]
+    assert flag["first"]["category"] == flag["second"]["category"] == "vinyl"

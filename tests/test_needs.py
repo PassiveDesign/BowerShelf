@@ -48,6 +48,7 @@ def test_keep_both_takes_the_flag_and_touches_nothing_else(
         "id": theirs["id"],
         "title_id": theirs["id"],
         "name": "Album One",
+        "category": "vinyl",
         "owner": None,
     }
     assert by_kind["title"]["second"]["id"] == mine["id"]
@@ -55,6 +56,7 @@ def test_keep_both_takes_the_flag_and_touches_nothing_else(
         "id": queued["id"],
         "title_id": theirs["id"],
         "name": "Album One",
+        "category": "vinyl",
         "owner": "shared",
     }
     assert [item["type"] for item in feed(client)].count("duplicate") == 2

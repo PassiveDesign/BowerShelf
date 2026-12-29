@@ -343,6 +343,7 @@ def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:
     for category in categories:
         key = category["key"]
         paths.append(f"/titles?category={key}&limit=200")
+        paths.append(f"/recent?category={key}")
         for spec in category["sorts"]:
             paths += [
                 f"/titles?category={key}&sort={spec['key']}&order={order}&limit=200"
@@ -390,6 +391,17 @@ def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:
         "category=magic&q=card&sort=year&order=desc",
     ):
         paths.append(f"/titles?{query}")
+    for term in (
+        "cafe",
+        "strasse",
+        "12",
+        "twin",
+        f"{EAN13[:3]}-{EAN13[3:]}",
+        "second%20pressing",
+        "nothing-at-all",
+    ):
+        paths.append(f"/search?q={term}")
+    paths += ["/search", "/recent?category=nothing-here"]
     paths += [f"/wishlist?user={person}" for person in (me, them)]
     paths += ["/wishlist"]
     paths += [f"/copies?location_id={place['id']}" for place in location]

@@ -23,7 +23,7 @@ from bowershelf.lookups.contract import Found
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.writer import Writer
 from tests.conftest import Account, FakeClock
-from tests.records import copy, record_body
+from tests.records import card_body, copy, record_body
 
 MANY = 5000
 # Enough that one bad moment of a runner, a few adds in under half a second, cannot decide
@@ -89,6 +89,66 @@ def test_speed_with_5000_titles(
     timed("sync with nothing new", 5, sync)
     assert adding < 100
     assert searching < 300
+
+
+_OTHERS: dict[str, dict[str, Any]] = {
+    "vinyl": {"artists": ["Artist One"]},
+    "cd": {"artists": ["Artist One"]},
+    "book": {"authors": ["Writer One"]},
+    "video_game": {"platform": "Console One"},
+    "board_game": {},
+}
+
+
+def fill_every_type(app: FastAPI, account: Account, clock: FakeClock) -> None:
+    """5,000 cards and 50 of each other type, every name with one word in common."""
+    user = SignedInUser(account.user_id, "first", "First", True, 1, "")
+    registry = app.state.registry
+    with app.state.database.write() as connection:
+        writer = Writer(connection, user, clock.now(), registry)
+        for number in range(MANY):
+            details = {"set_code": "inv", "collector_number": str(number)}
+            body = card_body(f"Invented Card {number:05}", details=details)
+            write_title(writer, registry, NewTitle.model_validate(body), "AUD")
+        for category, details in _OTHERS.items():
+            for number in range(50):
+                body = record_body(
+                    f"Invented {category} {number:02}",
+                    category=category,
+                    details=details,
+                    copies=[copy()],
+                )
+                write_title(writer, registry, NewTitle.model_validate(body), "AUD")
+
+
+def test_speed_of_home_a_type_and_a_search(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    fill_every_type(app, account, clock)
+
+    def get(url: str) -> Any:
+        response = client.get(f"/api/v1{url}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def home(turn: int) -> None:
+        assert len(get("/home")["counts"]) == 6
+
+    def first_page(turn: int) -> None:
+        page = get("/titles?category=magic&owned=true&offset=0&limit=100")
+        assert page["total"] == MANY
+        assert len(get("/recent?category=magic")["items"]) == 8
+
+    def search(turn: int) -> None:
+        groups = get("/search?q=invented")["groups"]
+        assert sorted(group["total"] for group in groups) == [50] * 5 + [MANY]
+
+    measures = (
+        timed("home with 5,000 cards", 20, home),
+        timed("a type's first page", 20, first_page),
+        timed("a search of every type", 20, search),
+    )
+    assert all(taken < 300 for taken in measures), measures
 
 
 def test_an_add_is_one_write(

@@ -341,3 +341,17 @@ def test_paging(client: TestClient, account: Account, clock: FakeClock) -> None:
     page = client.get("/api/v1/bin?limit=2&offset=1").json()
     assert page["total"] == 3
     assert [item["name"] for item in page["items"]] == ["Shelf 1", "Shelf 0"]
+
+
+def test_the_bin_says_the_category(client: TestClient, account: Account) -> None:
+    title = add(client, record_body("Named", copies=[copy(), copy()]))
+    location = client.post("/api/v1/locations", json={"name": "Shelf"}).json()
+    delete(client, f"copies/{title['copies'][0]['id']}")
+    delete(client, f"locations/{location['id']}")
+    delete(client, f"titles/{title['id']}")
+    items = client.get("/api/v1/bin").json()["items"]
+    assert {(item["type"], item["category"]) for item in items} == {
+        ("title", "vinyl"),
+        ("copy", "vinyl"),
+        ("location", None),
+    }

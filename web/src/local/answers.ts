@@ -214,10 +214,16 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
   };
 }
 
-function home(held: Snapshot) {
-  const owned = [...held.titles.values()].filter((title) => copiesOf(held, title.id).length);
+const owned = (held: Snapshot) =>
+  [...held.titles.values()].filter((title) => copiesOf(held, title.id).length);
+
+/** The newest of one category, or of all. */
+function recent(held: Snapshot, category?: string) {
+  const found = owned(held).filter(
+    (title) => category === undefined || title.category === category,
+  );
   const newest = new Map(
-    owned.map((title) => {
+    found.map((title) => {
       const copies = copiesOf(held, title.id);
       return [
         title.id,
@@ -228,15 +234,19 @@ function home(held: Snapshot) {
       ];
     }),
   );
-  const recent = [...owned]
+  return found
     .sort((a, b) => {
       const left = newest.get(a.id)!;
       const right = newest.get(b.id)!;
       return compare(right.at, left.at) || right.first - left.first;
     })
-    .slice(0, RECENT);
+    .slice(0, RECENT)
+    .map((title) => item(held, title));
+}
+
+function home(held: Snapshot) {
   const counts = new Map<string, { category: string; titles: number; quantity: number }>();
-  for (const title of owned) {
+  for (const title of owned(held)) {
     const count = counts.get(title.category) ?? {
       category: title.category,
       titles: 0,
@@ -247,10 +257,30 @@ function home(held: Snapshot) {
     counts.set(title.category, count);
   }
   return {
-    recent: recent.map((title) => item(held, title)),
+    recent: recent(held),
     counts: [...counts.values()].sort((a, b) => compare(a.category, b.category)),
     wanted: held.entries.size,
   };
+}
+
+const SHOWN = 5;
+
+function searchByType(held: Snapshot, account: Account, query: URLSearchParams) {
+  const q = query.get("q") ?? "";
+  if (!terms(q).length) return { groups: [] };
+  const found = titles(
+    held,
+    account,
+    new URLSearchParams({ q, owned: "true", limit: String(held.titles.size) }),
+  ).items;
+  const groups = new Map<string, { category: string; total: number; items: typeof found }>();
+  for (const one of found) {
+    const group = groups.get(one.category) ?? { category: one.category, total: 0, items: [] };
+    group.total += 1;
+    if (group.items.length < SHOWN) group.items.push(one);
+    groups.set(one.category, group);
+  }
+  return { groups: [...groups.values()].sort((a, b) => compare(a.category, b.category)) };
 }
 
 function title(held: Snapshot, id: string) {
@@ -353,7 +383,8 @@ function duplicates(held: Snapshot) {
     const copy = kind === "copy" ? held.copies.get(id) : undefined;
     const found = held.titles.get(kind === "copy" ? (copy?.title_id ?? "") : id);
     if (!found || (kind === "copy" && !copy)) return undefined;
-    return { id, title_id: found.id, name: found.name, owner: copy?.owner ?? null };
+    const { name, category } = found;
+    return { id, title_id: found.id, name, category, owner: copy?.owner ?? null };
   };
   const items = held.duplicates.flatMap((flag) => {
     const first = side(flag.kind, flag.first_id);
@@ -371,6 +402,8 @@ export function answer(path: string, held: Snapshot, account: Account): unknown 
   const [first, second, third, fourth] = parts;
   if (parts.length === 1) {
     if (first === "home") return home(held);
+    if (first === "search") return searchByType(held, account, query);
+    if (first === "recent") return { items: recent(held, query.get("category") ?? "") };
     if (first === "users") return held.users;
     if (first === "locations") return locationsByName(held);
     if (first === "categories") return account.categories;

@@ -50,6 +50,7 @@ def _side(connection: sqlite3.Connection, kind: str, record_id: str) -> dict[str
         "id": record_id,
         "title_id": title["id"],
         "name": title["name"],
+        "category": title["category"],
         "owner": copy["owner"] if copy else None,
     }
 

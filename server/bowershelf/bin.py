@@ -71,9 +71,9 @@ def _count(number: int, one: str, many: str) -> str:
 def _describe(connection: sqlite3.Connection, group: list[tuple[Kind, Record]]) -> Record:
     kind, top = group[0]
     if kind == "location":
-        return {"type": kind, "name": top["name"], "detail": ""}
+        return {"type": kind, "name": top["name"], "detail": "", "category": None}
     if kind == "scan":
-        return {"type": kind, "name": top["code"], "detail": top["note"] or ""}
+        return {"type": kind, "name": top["code"], "detail": top["note"] or "", "category": None}
     detail = ""
     if kind == "title":
         kinds = [other for other, _ in group]
@@ -94,7 +94,7 @@ def _describe(connection: sqlite3.Connection, group: list[tuple[Kind, Record]]) 
         assert found is not None  # noqa: S101 - a child outlives its title only with it
         title = found
         detail = _person(connection, owned["user_id"] if kind == "wishlist" else owned["owner"])
-    return {"type": kind, "name": title["name"], "detail": detail}
+    return {"type": kind, "name": title["name"], "detail": detail, "category": title["category"]}
 
 
 def listing(connection: sqlite3.Connection, limit: int, offset: int) -> tuple[list[Record], int]:
