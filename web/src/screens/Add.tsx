@@ -216,6 +216,13 @@ export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams
           <Link to={`/import?category=${chosen}`}>Import a file instead</Link>
         </p>
       ) : null}
+      {offered
+        .find((category) => category.key === chosen)
+        ?.accounts?.map((account) => (
+          <p key={account.key}>
+            <Link to={`/import?category=${chosen}`}>Import from {account.label} instead</Link>
+          </p>
+        ))}
       {module && entry !== null ? (
         <NewTitle key={chosen} module={module} start={startFrom(query, entry)} />
       ) : null}

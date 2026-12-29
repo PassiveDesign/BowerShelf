@@ -1,16 +1,25 @@
-// Bring in a file from elsewhere: preview, tick, then import. Nothing is ever deleted.
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+// Bring in a file or an account from elsewhere: preview, tick, then import. Nothing is ever deleted.
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api, ApiError, messageOf } from "../api/client";
-import type { ImportDone, ImportPreview, Location, User } from "../api/types";
+import type {
+  CategoryInfo,
+  ImportDone,
+  ImportJob,
+  ImportPreview,
+  Location,
+  User,
+} from "../api/types";
 import { formatMoney } from "../forms/money";
 import { Field } from "../forms/Field";
+import { counted } from "../lib/words";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { personName } from "../people";
 import { Link } from "../router";
 import { useSession } from "../session";
+import { AccountImport, currentJob } from "./AccountImport";
 
 const FIRST = 100;
 
@@ -27,11 +36,29 @@ export interface Ticks {
   change: ReadonlySet<number>;
 }
 
-/** New rows are ticked, but not one that looks like an edited price. Nothing else is. */
-export const defaultTicks = (preview: ImportPreview): Ticks => ({
-  add: new Set(preview.new.filter((row) => !row.similar).map((row) => row.line)),
+/**
+ * New rows are ticked, but not one that looks like an edited price. Nothing else is. For an
+ * account, a game that may be here already is not ticked either.
+ */
+export const defaultTicks = (
+  preview: ImportPreview,
+  { skipHeld = false }: { skipHeld?: boolean } = {},
+): Ticks => ({
+  add: new Set(
+    preview.new
+      .filter((row) => !row.similar && !(skipHeld && (row.have || row.namesake)))
+      .map((row) => row.line),
+  ),
   change: new Set(),
 });
+
+/** What a preview says differently for an account than for a file. */
+export interface Words {
+  earlier: string;
+  missing: string;
+  /** Under "Not matched". */
+  again?: ReactNode;
+}
 
 export const confirmation = (
   asked: Asked,
@@ -106,12 +133,16 @@ export function Preview({
   ticks,
   onTicks,
   users,
+  words,
 }: {
   preview: ImportPreview;
   ticks: Ticks;
   onTicks: (ticks: Ticks) => void;
   users: readonly User[];
+  words?: Words; // an account's preview
 }) {
+  // An account's rows are one game each.
+  const times = (quantity: number) => (words ? "" : `×${quantity}`);
   const { counts } = preview;
   const tick = (kind: keyof Ticks, line: number, label: string, children: ReactNode) => (
     <label className="check-row">
@@ -132,13 +163,13 @@ export function Preview({
   return (
     <>
       <p role="status">
-        {counts.rows} rows, {counts.cards} items, {counts.titles} titles. {counts.new} new,{" "}
-        {counts.same} already here, {counts.changed} with another count, {counts.unmatched} not
-        matched.
+        {counted(counts.rows, "row")}, {counted(counts.cards, "item")},{" "}
+        {counted(counts.titles, "title")}. {counts.new} new, {counts.same} already here,{" "}
+        {counts.changed} with another count, {counts.unmatched} not matched.
       </p>
       {preview.earlier.length ? (
         <p className="form-error" role="alert">
-          This same file was already imported for{" "}
+          {words?.earlier ?? "This same file was already imported for"}{" "}
           {[...new Set(preview.earlier.map((item) => personName([...users], item.owner)))].join(
             " and ",
           )}
@@ -157,10 +188,11 @@ export function Preview({
               name={row.name}
               detail={row.detail}
               note={[
-                `×${row.quantity}`,
+                times(row.quantity),
                 row.price_cents === null ? "" : formatMoney(row.price_cents, preview.currency),
                 row.have ? `you have ${row.have}` : "",
                 row.similar ? "looks like a row imported before at another price" : "",
+                row.namesake ? "a game with this name is here without a BoardGameGeek ID" : "",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -189,25 +221,26 @@ export function Preview({
             "add",
             row.line,
             `Add row ${row.line} again: ${row.name}`,
-            <Named name={row.name} detail={row.detail} note={`×${row.quantity}`} />,
+            <Named name={row.name} detail={row.detail} note={times(row.quantity)} />,
           )
         }
       />
       <Rows
-        title="Not in this file"
+        title={words?.missing ?? "Not in this file"}
         note={<p className="muted">Imported before and missing now. Nothing is deleted.</p>}
         rows={preview.missing}
         show={(row) => (
-          <Named name={row.name} detail={row.detail} note={`×${row.quantity}`} />
+          <Named name={row.name} detail={row.detail} note={times(row.quantity)} />
         )}
       />
       <Rows
         title="Not matched"
         note={
-          <div>
+          <div className="actions">
             <button type="button" onClick={() => download(preview.unmatched_csv)}>
               Download as CSV
             </button>
+            {words?.again}
           </div>
         }
         rows={preview.unmatched}
@@ -219,17 +252,105 @@ export function Preview({
   );
 }
 
+type FileChoice = CategoryInfo["imports"][number] & { category: string };
+export type AccountChoice = NonNullable<CategoryInfo["accounts"]>[number] & { category: string };
+type Choice = ({ kind: "file" } & FileChoice) | ({ kind: "account" } & AccountChoice);
+
 export function Import({ query }: { query: URLSearchParams }) {
-  const { user, users, categories, settings, locations } = useSession();
-  const choices = categories.flatMap((category) =>
-    category.imports.map((spec) => ({ ...spec, category: category.key })),
-  );
+  const { categories } = useSession();
+  // Files first, so that what was the first choice stays the first choice.
+  const choices: Choice[] = [
+    ...categories.flatMap((category) =>
+      category.imports.map((spec) => ({ kind: "file" as const, ...spec, category: category.key })),
+    ),
+    ...categories.flatMap((category) =>
+      (category.accounts ?? []).map((spec) => ({
+        kind: "account" as const,
+        ...spec,
+        category: category.key,
+      })),
+    ),
+  ];
+  const wanted = query.get("category");
   const [choice, setChoice] = useState(() =>
     Math.max(
       0,
-      choices.findIndex((item) => item.category === query.get("category")),
+      choices.findIndex((item) => item.category === wanted),
     ),
   );
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<ImportJob | null>();
+  const picked = useRef(false);
+  const chosen = choices[choice];
+
+  // Coming back: the job that was left is shown again, unless the person has chosen already.
+  useEffect(() => {
+    if (!choices.some((item) => item.kind === "account")) return;
+    let left = false;
+    currentJob().then(
+      (found) => {
+        if (left) return;
+        setJob((now) => (now === undefined ? found : now));
+        if (!found || picked.current || (found.state === "done" && wanted)) return;
+        const index = choices.findIndex(
+          (item) =>
+            item.kind === "account" &&
+            item.category === found.category &&
+            item.key === found.importer,
+        );
+        if (index >= 0) setChoice(index);
+      },
+      () => {}, // asked again by the account's own page
+    );
+    return () => {
+      left = true;
+    };
+  }, []);
+
+  if (!chosen) return <Empty title="Nothing here can be imported" />;
+
+  return (
+    <div className="page">
+      <h1>Import</h1>
+      {choices.length > 1 ? (
+        <div className="block">
+          <Field label="Import from">
+            {(props) => (
+              <select
+                {...props}
+                value={choice}
+                disabled={busy}
+                onChange={(e) => {
+                  picked.current = true;
+                  setChoice(Number(e.target.value));
+                }}
+              >
+                {choices.map((item, index) => (
+                  <option key={`${item.category}/${item.key}`} value={index}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+      ) : null}
+      {chosen.kind === "file" ? (
+        <FileImport chosen={chosen} onBusy={setBusy} />
+      ) : (
+        <AccountImport
+          key={`${chosen.category}/${chosen.key}`}
+          spec={chosen}
+          job={job}
+          onJob={setJob}
+        />
+      )}
+    </div>
+  );
+}
+
+function FileImport({ chosen, onBusy }: { chosen: FileChoice; onBusy: (busy: boolean) => void }) {
+  const { user, users, settings, locations } = useSession();
   const [file, setFile] = useState<File | null>(null);
   const [owner, setOwner] = useState(user.id);
   const [location, setLocation] = useState("");
@@ -239,15 +360,16 @@ export function Import({ query }: { query: URLSearchParams }) {
   const [done, setDone] = useState<ImportDone | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const chosen = choices[choice];
   // A preview is of one file for one owner in one currency, so none of those can be changed
   // while one is being made: the reply would be shown beside choices it was not made with.
   useEffect(() => {
     setSeen(null);
     setDone(null);
-  }, [choice, file, owner, currency]);
-
-  if (!chosen) return <Empty title="Nothing here can be imported" />;
+  }, [chosen.category, chosen.key, file, owner, currency]);
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy]);
 
   async function look(asked: Asked) {
     const preview = await api.post<ImportPreview>("/imports/preview", asked);
@@ -273,8 +395,8 @@ export function Import({ query }: { query: URLSearchParams }) {
     setDone(null);
     void run(async () =>
       look({
-        category: chosen!.category,
-        importer: chosen!.key,
+        category: chosen.category,
+        importer: chosen.key,
         text: await file.text(),
         owner,
         currency: currency.trim().toUpperCase(),
@@ -299,27 +421,8 @@ export function Import({ query }: { query: URLSearchParams }) {
 
   const count = ticks.add.size + ticks.change.size;
   return (
-    <div className="page">
-      <h1>Import</h1>
+    <>
       <form className="block" onSubmit={preview} noValidate>
-        {choices.length > 1 ? (
-          <Field label="Kind of file">
-            {(props) => (
-              <select
-                {...props}
-                value={choice}
-                disabled={busy}
-                onChange={(e) => setChoice(Number(e.target.value))}
-              >
-                {choices.map((item, index) => (
-                  <option key={`${item.category}/${item.key}`} value={index}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        ) : null}
         <Field label={`${chosen.label} file`} hint={chosen.hint}>
           {(props) => (
             <input
@@ -396,7 +499,7 @@ export function Import({ query }: { query: URLSearchParams }) {
               disabled={busy || count === 0}
               onClick={bringIn}
             >
-              Import {count} {count === 1 ? "row" : "rows"}
+              Import {counted(count, "row")}
             </ServerButton>
           </div>
         </>
@@ -405,13 +508,13 @@ export function Import({ query }: { query: URLSearchParams }) {
         <section className="block" role="status">
           <h2>Imported</h2>
           <p>
-            {done.added} added, {done.changed} changed, {done.titles_added} new titles.
+            {done.added} added, {done.changed} changed, {counted(done.titles_added, "new title")}.
           </p>
           <p>
             <Link to="/collection">See the collection</Link>
           </p>
         </section>
       ) : null}
-    </div>
+    </>
   );
 }

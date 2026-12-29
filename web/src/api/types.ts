@@ -154,6 +154,14 @@ export interface CategoryInfo {
   /** Missing in an account kept by an older version. */
   stores_covers?: boolean;
   imports: { key: string; label: string; hint: string }[];
+  /** Collections asked for by name. Missing in an account kept by an older version. */
+  accounts?: {
+    key: string;
+    label: string;
+    hint: string;
+    service: string;
+    account_label: string;
+  }[];
 }
 
 export interface Candidate {
@@ -291,6 +299,8 @@ export interface ImportPreview {
     price_cents: number | null;
     have: number;
     similar: boolean;
+    /** An account's preview: a game of this name is here with no id to match. */
+    namesake?: boolean;
   })[];
   changed: (ImportRow & { from: number; to: number })[];
   removed: (ImportRow & { quantity: number })[];
@@ -305,6 +315,29 @@ export interface ImportDone {
   titles_added: number;
   added: number;
   changed: number;
+}
+
+/** An account's import, as the server works on it. */
+export interface ImportJob {
+  id: string;
+  category: string;
+  importer: string;
+  owner: string;
+  location_id: string | null;
+  state: "asking" | "details" | "ready" | "failed" | "done";
+  done: number;
+  total: number;
+  /** Seconds of a wait the service asked for. */
+  pause: number;
+  code: string;
+  message: string;
+  result: ImportDone | null;
+}
+
+export interface AccountPreview extends ImportPreview {
+  notes: string[];
+  /** Rows that asking again could pick up. */
+  again: number;
 }
 
 export interface Settings {

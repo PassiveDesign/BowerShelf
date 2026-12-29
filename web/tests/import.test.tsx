@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { ImportPreview } from "../src/api/types";
+import { counted } from "../src/lib/words";
 import { confirmation, defaultTicks, Preview } from "../src/screens/Import";
 
 const row = (line: number) => ({ line, name: `Card ${line}`, detail: "ABC 1" });
@@ -100,5 +101,38 @@ describe("the import screen", () => {
     expect(html).toContain("Card 109");
     expect(html).not.toContain("Card 110<");
     expect(html).toMatch(/Show all (<!-- -->)?150/);
+  });
+});
+
+describe("plurals on the import screen", () => {
+  it.each([
+    [0, "0 rows, 0 items, 0 titles."],
+    [1, "1 row, 1 item, 1 title."],
+    [2, "2 rows, 2 items, 2 titles."],
+  ])("counts %i", (n, words) => {
+    const counts = { ...preview.counts, rows: n, cards: n, titles: n };
+    const html = renderToString(
+      createElement(Preview, {
+        preview: { ...preview, counts },
+        ticks: defaultTicks(preview),
+        onTicks: () => {},
+        users: [],
+      }),
+    ).replaceAll("<!-- -->", "");
+    expect(html).toContain(words);
+    expect(counted(n, "new title")).toBe(`${n} new title${n === 1 ? "" : "s"}`);
+  });
+
+  it("leaves out what may be here already, for an account only", () => {
+    const held = {
+      ...preview,
+      new: [
+        { ...added(1, false), have: 1 },
+        { ...added(2, false), namesake: true },
+        added(3, false),
+      ],
+    };
+    expect([...defaultTicks(held).add]).toEqual([1, 2, 3]);
+    expect([...defaultTicks(held, { skipHeld: true }).add]).toEqual([3]);
   });
 });
