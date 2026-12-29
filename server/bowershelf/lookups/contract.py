@@ -57,6 +57,10 @@ class Unreadable(Failed):
     """A reply came and cannot be used."""
 
 
+class Trouble(Failed):
+    """The service answered that something went wrong on its side."""
+
+
 class Queued(LookupProblem):
     """The service has taken the question and has no answer yet."""
 

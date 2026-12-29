@@ -50,6 +50,8 @@ export function AccountImport({
   const [ticks, setTicks] = useState<Ticks>({ add: new Set(), change: new Set() });
   const [turn, setTurn] = useState(0); // asks for the preview again
   const [problem, setProblem] = useState("");
+  // The preview's own trouble, which is over once one has come.
+  const [lost, setLost] = useState("");
   const [busy, setBusy] = useState(false);
   const id = useRef<string | null>(null); // of the job being started, until a job answers
   const acted = useRef(0); // a reply asked for before something was done here is out of date
@@ -108,6 +110,7 @@ export function AccountImport({
   const ready = mine?.state === "ready" ? mine.id : "";
   useEffect(() => {
     setSeen(null);
+    setLost("");
     if (!ready) return;
     let left = false;
     api.fetch<AccountPreview>(`/imports/jobs/${ready}/preview`, undefined, 30_000).then(
@@ -116,7 +119,7 @@ export function AccountImport({
         setSeen({ id: ready, preview });
         setTicks(defaultTicks(preview, { skipHeld: true }));
       },
-      (error: unknown) => !left && setProblem(messageOf(error)),
+      (error: unknown) => !left && setLost(messageOf(error)),
     );
     return () => {
       left = true;
@@ -280,7 +283,7 @@ export function AccountImport({
         {credit}
         {whose}
         <NeedsConnection />
-        <ErrorNote message={problem} />
+        <ErrorNote message={problem || lost} />
         {preview ? (
           <>
             {preview.notes.map((note) => (

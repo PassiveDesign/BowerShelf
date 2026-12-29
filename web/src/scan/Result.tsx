@@ -184,12 +184,14 @@ interface Later {
 
 function Shop({
   reply,
+  turn,
   answer,
   said,
   onAnswer,
   go,
 }: {
   reply: ScanReply;
+  turn: number;
   answer: ShopReply;
   said?: string;
   onAnswer: (later: Later) => void;
@@ -228,9 +230,9 @@ function Shop({
         <h3>Is it one of these?</h3>
       )}
       {byName ? (
-        // A title that arrives later starts the search afresh.
+        // A title that arrives later, or a new answer, starts the search afresh.
         <ByName
-          key={shop.title}
+          key={`${turn} ${shop.title}`}
           code={reply.code}
           title={shop.title}
           choices={choices}
@@ -268,6 +270,9 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
   const label = useLabel();
   // What was asked for here counts only until the page is given a newer reply.
   const [later, setLater] = useState<Later>();
+  // Which reply this is. Drawing the same one again keeps the number.
+  const turn = useRef({ reply, number: 0 });
+  if (turn.current.reply !== reply) turn.current = { reply, number: turn.current.number + 1 };
   const fresh = later?.after === reply ? later : undefined;
   const answer: ShopReply = fresh?.answer ?? reply;
   const { remembered, found } = reply;
@@ -328,7 +333,14 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
       {found.map((one) =>
         one.candidates.length || one.problem ? <Found key={one.lookup} found={one} go={go} /> : null,
       )}
-      <Shop reply={reply} answer={answer} said={fresh?.said} onAnswer={setLater} go={go} />
+      <Shop
+        reply={reply}
+        turn={turn.current.number}
+        answer={answer}
+        said={fresh?.said}
+        onAnswer={setLater}
+        go={go}
+      />
     </>
   );
 }

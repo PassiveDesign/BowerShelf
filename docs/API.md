@@ -204,7 +204,7 @@ a **job** and the client asks after it. Each person has at most one, and sees on
   `state` is `asking`, `details`, `ready`, `failed` or `done`. `pause` is the seconds left of a wait the
   service asked for.
 - A failed job's `code` is `unknown_account`, `hidden`, `refused`, `empty`, `unreadable`, `busy`,
-  `waited_too_long`, `failed`, `too_many` or `interrupted`.
+  `waited_too_long`, `failed`, `trouble`, `too_many` or `interrupted`.
 - Errors: 409 `import_running` (with `job`), `lookup_not_configured`, `import_not_ready`, `preview_changed`;
   422 `unknown_import`, `unknown_owner`, `unknown_location`, `bad_selection`.
 - `account` is 1 to 100 characters. It is held in memory until the collection has arrived, and is never

@@ -11,9 +11,10 @@ from fastapi.testclient import TestClient
 
 from bowershelf.categories.board_game.bgg import Bgg, kept, things
 from bowershelf.config import Settings
+from bowershelf.lookups.contract import Trouble
 from tests.conftest import Account, FakeClock, FakeVendors
 from tests.records import add, copy
-from tests.vendor_replies import bgg_search, bgg_thing, bgg_things
+from tests.vendor_replies import bgg_errors, bgg_search, bgg_thing, bgg_things
 
 API = "boardgamegeek.com"
 KEY = "BOWERSHELF_BGG_TOKEN"
@@ -204,3 +205,13 @@ def test_several_games_are_asked_for_in_one_call_and_then_known(
     assert sorted(kept(access, ["1", "2", "3", "99"])) == ["1", "2"]
     assert Bgg().fetch(access, "2", False) == found["2"]
     assert len(vendors.calls) == 1
+
+
+def test_an_error_sent_with_200_is_a_problem_of_theirs(app: FastAPI, vendors: FakeVendors) -> None:
+    xml(vendors, "thing", bgg_errors("Something broke"))
+    access = app.state.lookups
+    for ask in (lambda: things(access, ["13"]), lambda: Bgg().fetch(access, "13", False)):
+        with pytest.raises(Trouble, match="BoardGameGeek had a problem"):
+            ask()
+    assert kept(access, ["13"]) == {}
+    assert len(vendors.calls) == 2  # nothing was remembered

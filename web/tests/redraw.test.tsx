@@ -184,6 +184,18 @@ describe("the lists for a shop title", () => {
     expect(list("Video games")).toContain("Looking on IGDB…");
   });
 
+  it("searches again for a new answer with the same shop title", async () => {
+    await draw(reply(0, { shop, by_title }));
+    await act(async () => searches[0]!.answer("Old"));
+    await act(async () => searches[1]!.answer("Old"));
+    expect(list("Vinyl")).toContain("Old");
+    forgetAsked(); // as asking about the code again does
+    await draw(reply(0, { shop, by_title }));
+    await settle();
+    expect(searches).toHaveLength(4);
+    expect(list("Vinyl")).not.toContain("Old");
+  });
+
   it("leaves the other list when one fails, and searches one category again", async () => {
     await draw(reply(0, { shop, by_title }));
     await act(async () => searches[0]!.refuse());

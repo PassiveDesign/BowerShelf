@@ -18,6 +18,7 @@ from bowershelf.lookups.contract import (
     Found,
     NotFound,
     Results,
+    Trouble,
     Unreadable,
     Vendor,
 )
@@ -41,6 +42,14 @@ def get(
 ) -> ElementTree.Element:
     headers = {"Authorization": f"Bearer {web.key(KEY_NAME)}"}
     return web.get_xml(BGG, f"{API}{path}", params, headers, queues=queues, reads=reads)
+
+
+def _things(web: Web, ids: str | int) -> ElementTree.Element:
+    """A ``/thing`` reply. An error document can arrive with status 200."""
+    reply = get(web, "/thing", {"id": ids})
+    if reply.tag != "items":
+        raise Trouble("BoardGameGeek had a problem. Try again later")
+    return reply
 
 
 def _probe(web: Web) -> None:
@@ -142,7 +151,7 @@ def things(access: Access, refs: Sequence[str]) -> dict[str, Found]:
     """Up to ``MOST_IDS`` in one call. What is not there is left out."""
     if len(refs) > MOST_IDS:
         raise ValueError(f"At most {MOST_IDS} ids in one call")
-    reply = get(access.web, "/thing", {"id": ",".join(refs)})
+    reply = _things(access.web, ",".join(refs))
     wanted = set(refs)
     found = {
         one.ref: one
@@ -213,7 +222,7 @@ class Bgg:
         stored = None if fresh else access.cache.get(BGG, key)
         if stored is not None:
             return Found(**stored)
-        item = get(access.web, "/thing", {"id": number}).find("item")
+        item = _things(access.web, number).find("item")
         found = None if item is None else _found(item)
         if found is None:
             raise NotFound("BoardGameGeek has nothing like that")

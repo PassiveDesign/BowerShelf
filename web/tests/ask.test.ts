@@ -116,6 +116,21 @@ describe("a name search for a code", () => {
     expect(asked).toHaveBeenCalledTimes(4);
   });
 
+  it("asks again after a new answer about the code", async () => {
+    const problem = { code: "lookup_busy", message: "Busy", seconds: 30 };
+    const busyShop: ShopAnswer = { asked: true, label: "UPCitemdb", title: "", problem };
+    server(reply({ shop: busyShop })); // trouble, so the answer is not kept
+    await askScan(CODE);
+    const asked = vi.fn(async () => new Response(found, { status: 200 }));
+    vi.stubGlobal("fetch", asked);
+    await searchOnce(CODE, video, "Quest");
+    server(reply());
+    await askScan(CODE);
+    vi.stubGlobal("fetch", asked);
+    await searchOnce(CODE, video, "Quest");
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a service's refusal", async () => {
     const asked = vi.fn(async () => new Response(busy, { status: 503 }));
     vi.stubGlobal("fetch", asked);

@@ -342,6 +342,22 @@ describe("an account's import", () => {
     expect(button("Import 0 games")!.disabled).toBe(true);
   });
 
+  it("says nothing of a preview that failed once it has come", async () => {
+    current = job();
+    let fail = true;
+    vi.mocked(api.fetch).mockImplementation(async (path: string) => {
+      if (!path.endsWith("/preview")) return current as never;
+      if (fail) throw new ApiError(503, "lookup_busy", "Busy for a while");
+      return shown as never;
+    });
+    await open();
+    expect(text()).toContain("Busy for a while");
+    fail = false;
+    await press("Ask for it again");
+    expect(text()).toContain("A note from the server");
+    expect(text()).not.toContain("Busy for a while");
+  });
+
   it("ends in Imported when a confirm had no answer and was done", async () => {
     current = job();
     vi.mocked(api.post).mockImplementationOnce(async () => {

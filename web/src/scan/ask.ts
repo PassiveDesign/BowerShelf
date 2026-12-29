@@ -17,7 +17,7 @@ export function askScan(
   const key = `${code} ${again} ${shop}`;
   const held = kept.get(key);
   if (held) return held;
-  if (again) forgetSearches(code);
+  forgetSearches(code); // a new answer is coming, so its lists are searched afresh
   const asked = api.post<ScanReply>("/scan", { code, again, shop }, { quiet: true, wait: 60_000 });
   kept.set(key, asked);
   if (kept.size > MOST) kept.delete(kept.keys().next().value!);

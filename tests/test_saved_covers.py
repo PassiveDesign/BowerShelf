@@ -288,6 +288,15 @@ def test_no_key_waits(tmp_path: Path, clock: FakeClock, vendors: FakeVendors) ->
     assert BGG not in hosts(vendors)
 
 
+def test_a_problem_at_boardgamegeek_is_not_no_cover(
+    client: TestClient, account: Account, app: FastAPI, settings: Settings, vendors: FakeVendors
+) -> None:
+    described(vendors, "<errors><error><message>Something broke</message></error></errors>")
+    game(client)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 1)]
+
+
 # --- The setting ---
 
 

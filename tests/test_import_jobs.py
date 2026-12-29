@@ -151,6 +151,21 @@ def test_503_for_ever_leaves_reasons_and_again_picks_them_up(
     assert all(found for _, found, _ in rows(app, user)) and len(bgg.batches) == 5
 
 
+def test_an_error_sent_with_200_for_a_batch_is_not_no_details(
+    app: FastAPI, clock: FakeClock, bgg: Bgg, user: str
+) -> None:
+    bgg.thing = [text(bgg_errors("Something broke"))]
+    job = start(app, user)
+    drain(app, clock)
+    reason = "BoardGameGeek had a problem. Try again later"
+    assert [row[1:] for row in rows(app, user)] == [(False, reason)] * 2
+    assert len(bgg.batches) == 2
+    bgg.thing = [None]
+    app.state.import_jobs.again(job, user)
+    drain(app, clock)
+    assert all(found for _, found, _ in rows(app, user))
+
+
 def test_503_for_ever_while_asking(app: FastAPI, clock: FakeClock, bgg: Bgg, user: str) -> None:
     bgg.base = [httpx2.Response(503)]
     start(app, user)

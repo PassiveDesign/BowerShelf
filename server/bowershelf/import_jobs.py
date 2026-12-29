@@ -31,6 +31,7 @@ from bowershelf.lookups.contract import (
     NotConfigured,
     Queued,
     Refused,
+    Trouble,
     Unreadable,
 )
 
@@ -60,6 +61,7 @@ _MESSAGES = {
     "waited_too_long": "{label} did not have this collection ready within 10 minutes. Nothing"
     " here was changed. Try again later",
     "failed": "{label} could not be reached. Nothing here was changed. Try again",
+    "trouble": "{label} had a problem. Nothing here was changed. Try again later",
     "too_many": "That collection has more than {most} entries, more than can be brought in",
     "interrupted": "BowerShelf restarted before the collection had arrived. Start again",
 }
@@ -69,6 +71,7 @@ _REASONS = {
     "unreadable": "{label}'s reply was cut short or cannot be read",
     "busy": "{label} is too busy. Try again later",
     "failed": "{label} could not be reached",
+    "trouble": "{label} had a problem. Try again later",
     "missing": "{label} has no details for this game",
     "unfit": "The details do not fit this category",
 }
@@ -113,6 +116,7 @@ def _code(problem: LookupProblem) -> str:
         (Refused, "refused"),
         (NotConfigured, "refused"),
         (Unreadable, "unreadable"),
+        (Trouble, "trouble"),
     )
     return next((code for kind, code in kinds if isinstance(problem, kind)), "failed")
 
@@ -351,7 +355,7 @@ class ImportJobs:
                 return None
             code = _code(problem)
             run.busy = 0
-            if code in ("unreadable", "failed"):
+            if code in ("unreadable", "failed", "trouble"):
                 run.failures += 1
                 if run.failures < MOST_FAILURES:
                     run.next_at = self._now() + AGAIN_AFTER
