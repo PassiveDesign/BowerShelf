@@ -147,6 +147,18 @@ const AGAIN = [
   ["photos", "title"],
 ] as const;
 
+/** What is new in 1.1: a game scan's two answers, and each step of an account's import. */
+const GAMES = [
+  ["scan-game", "scan that names a game"],
+  ["scan-nobody", "scan nobody knows"],
+  ["bgg-no-key", "import with no key"],
+  ["bgg-form", "import form"],
+  ["bgg-waiting", "import waiting"],
+  ["bgg-progress", "import progress"],
+  ["bgg-preview", "import preview"],
+  ["bgg-done", "import done"],
+] as const;
+
 test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions, request }, info) => {
   test.setTimeout(900_000);
   const data = await furnish(request, info, "shots");
@@ -173,6 +185,13 @@ test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
         await context.close();
       };
+      for (const [file, screen] of GAMES) {
+        const found = SCREENS.find((item) => item.name === screen)!;
+        await shot(file, false, async (page) => {
+          await page.setViewportSize({ width, height: 1400 });
+          await found.open(page, data);
+        });
+      }
       for (const [file, screen] of AGAIN) {
         const found = SCREENS.find((item) => item.name === screen)!;
         await shot(file, found.signedOut === true, async (page) => {
