@@ -4,11 +4,19 @@ MusicBrainz says which of its releases link to that Discogs release. Nothing is 
 by barcode or name, which could give another pressing's sleeve.
 """
 
+from collections.abc import Iterator, Sequence
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from bowershelf.lookups.contract import Access, BadQuery, Failed, NotFound, Vendor
+from bowershelf.lookups.contract import (
+    Access,
+    BadQuery,
+    CoverPicture,
+    Failed,
+    NotFound,
+    Vendor,
+)
 from bowershelf.lookups.http import Web
 
 _MB_API = "https://musicbrainz.org/ws/2/url"
@@ -90,13 +98,19 @@ class ReleaseCover:
     """The front of a release, asked for by its Discogs number."""
 
     key = "coverartarchive"
+    batch = 1
 
-    def image(self, access: Access, ref: str) -> bytes:
+    def pictures(self, access: Access, ref: str, also: Sequence[str]) -> Iterator[CoverPicture]:
         if not (ref.isascii() and ref.isdecimal()):
             raise BadQuery("That is not a Discogs release")
         for release in _releases(access, ref):
             try:
-                return access.web.get_image(COVER_ART, f"{_ARCHIVE}/{release}/front-500")
+                data = access.web.get_image(COVER_ART, f"{_ARCHIVE}/{release}/front-500")
             except NotFound:
                 continue
+            yield CoverPicture(data)
+            return
         raise NotFound("The Cover Art Archive has no front for that release")
+
+    def forget(self, access: Access, ref: str) -> None:
+        pass

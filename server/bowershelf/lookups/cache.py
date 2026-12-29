@@ -67,6 +67,13 @@ class Cache:
                 rows,
             )
 
+    def remove(self, vendor: Vendor, keys: Sequence[str]) -> None:
+        with self._database.write() as connection:
+            connection.executemany(
+                "DELETE FROM lookup_cache WHERE vendor = ? AND key = ?",
+                [(vendor.key, f"{__version__}:{key}") for key in keys],
+            )
+
     def expire(self) -> int:
         """Remove what may no longer be shown."""
         with self._database.write() as connection:

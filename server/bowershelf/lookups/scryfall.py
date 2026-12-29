@@ -4,7 +4,7 @@ Prices are never read, so none can be cached or shown.
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import quote
@@ -16,6 +16,7 @@ from bowershelf.lookups.contract import (
     Access,
     BadQuery,
     Candidate,
+    CoverPicture,
     Failed,
     Found,
     NotFound,
@@ -300,9 +301,13 @@ class CardCover:
     """The front picture of one printing."""
 
     key = "scryfall"
+    batch = 1
 
-    def image(self, access: Access, ref: str) -> bytes:
+    def pictures(self, access: Access, ref: str, also: Sequence[str]) -> Iterator[CoverPicture]:
         item = card(access, ref)
         if item.image is None:
             raise NotFound("Scryfall has no picture of that card")
-        return access.web.get_image(SCRYFALL, item.image)
+        yield CoverPicture(access.web.get_image(SCRYFALL, item.image))
+
+    def forget(self, access: Access, ref: str) -> None:
+        """Nothing: what is kept about a card is a day old at most."""

@@ -1,6 +1,6 @@
 """What a lookup service is, as the core sees it. Services belong to category modules."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -167,12 +167,31 @@ class ShopTitles(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class CoverPicture:
+    data: bytes
+    album: bool = False  # of the album, not of this very release
+
+
 class CoverSource(Protocol):
     @property
     def key(self) -> str: ...
 
-    def image(self, access: Access, ref: str) -> bytes:
-        """``NotFound`` when there is none."""
+    @property
+    def batch(self) -> int:
+        """How many refs one call can ask about. 1: no more than its own."""
+        ...
+
+    def pictures(self, access: Access, ref: str, also: Sequence[str]) -> Iterator[CoverPicture]:
+        """Best first; the first that can be read is kept.
+
+        None at all, or ``NotFound``: there is none.
+        ``also``: other refs that wait for a cover, which may be asked about in the same call.
+        """
+        ...
+
+    def forget(self, access: Access, ref: str) -> None:
+        """Drop kept answers, so that the next look starts from the beginning."""
         ...
 
 
