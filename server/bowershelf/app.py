@@ -38,6 +38,7 @@ from bowershelf.clock import Clock, SystemClock
 from bowershelf.config import Settings, zone
 from bowershelf.covers import Covers
 from bowershelf.db import Database
+from bowershelf.import_jobs import ImportJobs
 from bowershelf.lookups.cache import Cache
 from bowershelf.lookups.contract import Access
 from bowershelf.lookups.http import Web
@@ -88,6 +89,18 @@ async def _fetch_covers_forever(app: FastAPI) -> None:
             await asyncio.sleep(COVERS_IDLE_SECONDS)
 
 
+async def _import_forever(app: FastAPI) -> None:
+    """One call after another for the imports at work, looking again at least every second."""
+    while True:
+        wait = None
+        try:
+            wait = await asyncio.to_thread(app.state.import_jobs.step)
+        except Exception as error:
+            # The type only: a message could hold an address that was called.
+            logger.error("The imports could not be worked on: %s", type(error).__name__)
+        await asyncio.sleep(1 if wait is None else min(1, wait))
+
+
 async def _back_up_nightly(app: FastAPI) -> None:
     """At 03:30, and within a minute of a start when a night was missed."""
     while True:
@@ -105,6 +118,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.background:
         tasks.append(asyncio.create_task(_fetch_covers_forever(app)))
         tasks.append(asyncio.create_task(_back_up_nightly(app)))
+        tasks.append(asyncio.create_task(_import_forever(app)))
     try:
         yield
     finally:
@@ -163,6 +177,7 @@ def create_app(
     duplicates.fill_missing(database, app.state.registry)
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))
+    app.state.import_jobs = ImportJobs(database, app.state.clock, registry, app.state.lookups)
     (settings.config_dir / "covers").mkdir(exist_ok=True)
     app.state.covers = Covers(
         database,
