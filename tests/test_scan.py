@@ -17,7 +17,7 @@ from tests.scan_categories import Services, candidate
 
 ISBN = "9780261103573"
 CODE = "4006381333931"
-NOTHING = {"asked": False, "label": "Shop", "title": "", "problem": None}
+NOTHING = {"asked": False, "label": "Shop", "title": "", "categories": [], "problem": None}
 
 
 @pytest.fixture
@@ -91,6 +91,15 @@ def test_the_shop_is_asked_only_after_a_clean_nothing(
     reply = scan(signed_in)
     assert services.shop.asked == [CODE]
     assert reply["shop"] == {**NOTHING, "asked": True, "title": "Invented Game"}
+
+
+@pytest.mark.parametrize(("kind", "claiming"), [("Toys", ["toy"]), ("Books", []), ("", [])])
+def test_the_shops_category_says_whose_thing_it_is(
+    signed_in: TestClient, services: Services, kind: str, claiming: list[str]
+) -> None:
+    services.shop.answer, services.shop.category = "Invented Game", kind
+    assert scan(signed_in)["shop"]["categories"] == claiming
+    assert services.shop.asked == [CODE]  # still one call
 
 
 @pytest.mark.parametrize(

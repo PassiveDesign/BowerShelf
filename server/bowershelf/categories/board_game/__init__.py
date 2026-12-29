@@ -15,7 +15,7 @@ from bowershelf.categories.contract import (
     Text,
     ViewSpec,
 )
-from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB
+from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, levels
 
 Texts = Annotated[list[Text], Field(max_length=100)]
 Condition = Literal["new", "very_good", "good", "acceptable", "poor"]
@@ -56,6 +56,14 @@ def _identities(details: dict[str, Any]) -> tuple[str, ...]:
     return () if number is None else (f"bgg:{number}",)
 
 
+def _shop_claims(category: str) -> bool:
+    found = levels(category)
+    return bool({"board games", "card games"} & set(found)) or found[:2] == [
+        "toys & games",
+        "games",
+    ]
+
+
 _SUMMARY = ("name", "designers", "year", "edition")
 _TITLE = (
     "name",
@@ -92,7 +100,17 @@ CATEGORY = Category(
     copy_details=CopyDetails,
     allows_stacks=False,
     barcodes=BarcodePolicy.PRODUCT,
-    lookups=(LookupSpec("bgg", "BoardGameGeek", ("text",), provider=Bgg(), ref=_ref, shop=TITLES),),
+    lookups=(
+        LookupSpec(
+            "bgg",
+            "BoardGameGeek",
+            ("text",),
+            provider=Bgg(),
+            ref=_ref,
+            shop=TITLES,
+            shop_claims=_shop_claims,
+        ),
+    ),
     vendors=(BGG, UPCITEMDB),
     identities=_identities,
     filters=(

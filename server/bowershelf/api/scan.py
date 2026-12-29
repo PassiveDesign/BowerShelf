@@ -125,15 +125,32 @@ def _shop(access: Access, registry: Registry, code: str, ask: bool) -> Record | 
     if not shops:
         return None
     first = next(iter(shops.values()))
-    answer: Record = {"asked": ask, "label": first.vendor.label, "title": "", "problem": None}
+    answer: Record = {
+        "asked": ask,
+        "label": first.vendor.label,
+        "title": "",
+        "categories": [],  # whose thing the shop says it is, if it says
+        "problem": None,
+    }
     for shop in shops.values() if ask else ():
         try:
-            title = shop.title(access, code)
+            found = shop.find(access, code)
         except LookupProblem as error:
             answer["problem"] = _problem(error)
             continue
-        if title:
-            return {**answer, "label": shop.vendor.label, "title": title, "problem": None}
+        if found.title:
+            claiming = [
+                category.key
+                for category, spec in _shops(registry)
+                if spec.shop_claims and spec.shop_claims(found.category)
+            ]
+            return {
+                **answer,
+                "label": shop.vendor.label,
+                "title": found.title,
+                "categories": claiming,
+                "problem": None,
+            }
     return answer
 
 

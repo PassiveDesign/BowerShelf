@@ -14,6 +14,7 @@ from bowershelf.lookups.contract import (
     Found,
     LookupProblem,
     Results,
+    ShopFind,
     Vendor,
 )
 
@@ -51,12 +52,13 @@ class Shop:
     def __init__(self) -> None:
         self.asked: list[str] = []
         self.answer: str | LookupProblem = ""
+        self.category = ""
 
-    def title(self, access: Access, code: str) -> str:
+    def find(self, access: Access, code: str) -> ShopFind:
         self.asked.append(code)
         if isinstance(self.answer, LookupProblem):
             raise self.answer
-        return self.answer
+        return ShopFind(self.answer, self.category)
 
 
 class TitleDetails(Details):
@@ -110,7 +112,14 @@ class Services:
         prefixed = LookupSpec(
             "numbers", "Numbers", ("text",), provider=self.prefixed, scans=("978", "979")
         )
-        by_name = LookupSpec("names", "Names", ("text",), provider=self.shared, shop=self.shop)
+        by_name = LookupSpec(
+            "names",
+            "Names",
+            ("text",),
+            provider=self.shared,
+            shop=self.shop,
+            shop_claims=lambda kind: kind == "Toys",
+        )
         return [
             _category("printed", prefixed, PREFIXED),
             flat("round", "Round"),

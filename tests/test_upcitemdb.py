@@ -5,9 +5,11 @@ from pathlib import Path
 import httpx2
 import pytest
 
+from bowershelf.categories.board_game import CATEGORY as BOARD_GAME
+from bowershelf.categories.video_game import CATEGORY as VIDEO_GAME
 from bowershelf.db import Database
 from bowershelf.lookups.cache import Cache
-from bowershelf.lookups.contract import Access, Busy, UsedUp
+from bowershelf.lookups.contract import Access, Busy, ShopFind, UsedUp
 from bowershelf.lookups.http import Web
 from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, clean
 from bowershelf.migrate import migrate
@@ -61,7 +63,7 @@ class Net:
         self.vendors.register("GET", HOST, PATH, *replies)
 
     def title(self) -> str:
-        return TITLES.title(self.access, CODE)
+        return TITLES.find(self.access, CODE).title
 
     def reset(self, seconds: int) -> dict[str, str]:
         until = int(self.clock.now().timestamp()) + seconds
@@ -89,7 +91,7 @@ def test_the_first_title_is_read_and_nothing_is_stored(net: Net) -> None:
 
 def test_a_code_that_starts_with_0_is_sent_with_12_digits(net: Net) -> None:
     net.answer(listing())
-    assert TITLES.title(net.access, "0036000291452") == ""
+    assert TITLES.find(net.access, "0036000291452").title == ""
     assert net.vendors.calls[0].url.params["upc"] == "036000291452"
 
 
@@ -139,3 +141,44 @@ def test_an_odd_reset_is_bounded(net: Net, reset: str, seconds: int) -> None:
     with pytest.raises(UsedUp) as used:
         net.title()
     assert used.value.seconds == seconds
+
+
+@pytest.mark.parametrize(
+    ("sent", "read"),
+    [
+        (
+            {"category": "  Electronics >  Video Game Consoles "},
+            "Electronics > Video Game Consoles",
+        ),
+        ({}, ""),
+        ({"category": 7}, ""),
+        ({"category": "x" * 600}, "x" * 500),
+    ],
+)
+def test_the_category_is_read_beside_the_title(
+    net: Net, sent: dict[str, object], read: str
+) -> None:
+    net.answer(httpx2.Response(200, json={"items": [{"title": "Invented Quest", **sent}]}))
+    assert TITLES.find(net.access, CODE) == ShopFind("Invented Quest", read)
+
+
+@pytest.mark.parametrize(
+    ("category", "claimed"),
+    [
+        ("Software > Video Game Software", ["video_game"]),
+        ("Electronics > Video Game Consoles", ["video_game"]),
+        ("Electronics > Video Game Console Accessories", ["video_game"]),
+        ("Toys & Games > Games > Board Games", ["board_game"]),
+        ("Toys & Games > Games > Card Games", ["board_game"]),
+        ("", []),
+        ("Media > Books", []),
+        ("Toys & Games", []),
+    ],
+)
+def test_each_kind_of_game_knows_its_shop_categories(category: str, claimed: list[str]) -> None:
+    assert [
+        one.key
+        for one in (VIDEO_GAME, BOARD_GAME)
+        for spec in one.lookups
+        if spec.shop_claims and spec.shop_claims(category)
+    ] == claimed

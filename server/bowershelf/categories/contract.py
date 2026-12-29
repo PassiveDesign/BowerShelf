@@ -48,6 +48,8 @@ class LookupSpec:
     scans: tuple[str, ...] | None = None
     claims: Callable[[Candidate], bool] | None = None  # whether a scanned find belongs here
     shop: ShopTitles | None = None  # gives the words to search for when codes are not known
+    # Whether a shop's category for a thing is this one's.
+    shop_claims: Callable[[str], bool] | None = None
 
 
 @dataclass(frozen=True)

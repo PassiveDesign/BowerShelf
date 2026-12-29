@@ -16,7 +16,7 @@ from bowershelf.categories.contract import (
 )
 from bowershelf.categories.dates import PartialDate
 from bowershelf.categories.video_game.igdb import IGDB, Igdb
-from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB
+from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, levels
 from bowershelf.search import fold
 
 Texts = Annotated[list[Text], Field(max_length=100)]
@@ -53,6 +53,11 @@ def _identities(details: dict[str, Any]) -> tuple[str, ...]:
     return (f"igdb:{number}:{platform}",) if isinstance(number, int) and platform else ()
 
 
+def _shop_claims(category: str) -> bool:
+    # A game is often filed under consoles, so any level will do.
+    return any("video game" in level for level in levels(category))
+
+
 _SUMMARY = ("name", "platform", "year", "region")
 _TITLE = (
     "name",
@@ -86,7 +91,17 @@ CATEGORY = Category(
     copy_details=CopyDetails,
     allows_stacks=False,
     barcodes=BarcodePolicy.PRODUCT,
-    lookups=(LookupSpec("igdb", "IGDB", ("text",), provider=Igdb(), ref=_ref, shop=TITLES),),
+    lookups=(
+        LookupSpec(
+            "igdb",
+            "IGDB",
+            ("text",),
+            provider=Igdb(),
+            ref=_ref,
+            shop=TITLES,
+            shop_claims=_shop_claims,
+        ),
+    ),
     vendors=(IGDB, UPCITEMDB),
     identities=_identities,
     filters=(

@@ -140,14 +140,22 @@ class Provider(Protocol):
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found: ...
 
 
+@dataclass(frozen=True)
+class ShopFind:
+    """What a shop says about a code. An empty title means it has none."""
+
+    title: str = ""
+    category: str = ""  # the shop's own words for what kind of thing it is
+
+
 class ShopTitles(Protocol):
     """Says what a shop calls the thing with this code, to search for by name."""
 
     @property
     def vendor(self) -> Vendor: ...
 
-    def title(self, access: Access, code: str) -> str:
-        """ "" when the service has none. One call at most."""
+    def find(self, access: Access, code: str) -> ShopFind:
+        """One call at most."""
         ...
 
 

@@ -6,7 +6,7 @@ Its replies and its titles are never stored: nothing here touches the cache.
 import re
 import unicodedata
 
-from bowershelf.lookups.contract import Access, NotFound, Vendor
+from bowershelf.lookups.contract import Access, NotFound, ShopFind, Vendor
 from bowershelf.lookups.http import Web
 
 API = "https://api.upcitemdb.com/prod/trial/lookup"
@@ -54,6 +54,7 @@ _BRACKETS = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 _PARTS = re.compile(r" [-|\u2013] ")
 _EDGES = " .,;:-\u2013\u2014|/\\+*_~&#"
 _LONGEST = 200
+_LONGEST_CATEGORY = 500
 
 
 def _spaced(text: str) -> str:
@@ -77,6 +78,11 @@ def clean(title: str) -> str:
     text = _spaced(_BRACKETS.sub(" ", text))
     kept = next((left for part in _PARTS.split(text) if (left := _quietened(part))), "")
     return kept[:_LONGEST].strip() or first[:_LONGEST]
+
+
+def levels(category: str) -> list[str]:
+    """A shop's category, ``A > B > C``, as its levels without their case."""
+    return [level.strip().casefold() for level in category.split(">")]
 
 
 def _ask(web: Web, code: str) -> object:
@@ -103,17 +109,21 @@ UPCITEMDB = Vendor(
 class Titles:
     vendor = UPCITEMDB
 
-    def title(self, access: Access, code: str) -> str:
+    def find(self, access: Access, code: str) -> ShopFind:
         if len(code) == 13 and code.startswith("0"):
             code = code[1:]
         try:
             reply = _ask(access.web, code)
         except NotFound:
-            return ""
+            return ShopFind()
         items = reply.get("items") if isinstance(reply, dict) else None
         first = items[0] if isinstance(items, list) and items else None
         title = first.get("title") if isinstance(first, dict) else None
-        return clean(title) if isinstance(title, str) and title.strip() else ""
+        if not isinstance(title, str) or not title.strip():
+            return ShopFind()
+        category = first.get("category") if isinstance(first, dict) else None
+        kind = _spaced(category)[:_LONGEST_CATEGORY] if isinstance(category, str) else ""
+        return ShopFind(clean(title), kind)
 
 
 TITLES = Titles()
