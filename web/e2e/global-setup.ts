@@ -40,7 +40,7 @@ async function prepare(server: Server): Promise<void> {
 
 export default async function globalSetup(): Promise<void> {
   mkdirSync(folder, { recursive: true });
-  for (const server of ["main", "unknown", "big"] as const) await prepare(server);
+  for (const server of ["main", "unknown", "big", "vendors"] as const) await prepare(server);
   execFileSync(
     "docker",
     ["exec", "-i", "-u", "12345:23456", process.env.E2E_BIG_CONTAINER!, "python", "-"],

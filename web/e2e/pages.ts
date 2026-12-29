@@ -1,6 +1,7 @@
 // Every main page and dialog, for the accessibility and keyboard runs.
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 
+import { ean13 } from "./bars";
 import { api, named, record, url } from "./helpers";
 import { upToDate } from "./offline";
 import { png } from "./picture";
@@ -116,6 +117,119 @@ const BROKEN = {
   next_at: "2026-01-03T03:30:00Z",
   time_zone: "UTC",
 };
+
+const bggService = (configured: boolean) => [
+  {
+    key: "bgg",
+    label: "BoardGameGeek",
+    needs: ["BOWERSHELF_BGG_TOKEN"],
+    configured,
+    state: configured ? "ok" : "no_key",
+    notice: "",
+  },
+];
+
+const job = (over: object) => ({
+  id: "00000000-0000-4000-8000-000000000001",
+  category: "board_game",
+  importer: "bgg",
+  owner: "shared",
+  location_id: null,
+  state: "ready",
+  done: 0,
+  total: 0,
+  pause: 0,
+  code: "",
+  message: "",
+  result: null,
+  ...over,
+});
+
+const game = (line: number, over: object = {}) => ({
+  line,
+  name: `Invented Game ${line}`,
+  detail: "1995",
+  quantity: 1,
+  price_cents: null,
+  have: 0,
+  similar: false,
+  namesake: false,
+  ...over,
+});
+const COLLECTION = {
+  ...PREVIEW,
+  new: [game(1), game(2, { have: 1 })],
+  unmatched: [{ line: 3, name: "Invented Game 3", detail: "", reason: "No details" }],
+  notes: ["BoardGameGeek said 9 entries and sent 3. What is missing is not listed as gone"],
+  again: 1,
+};
+
+/** The import page, with what the server would say given to the browser. */
+export async function bggImport(page: Page, current: object | null, configured = true) {
+  await page.route("https://cf.geekdo-images.com/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: png(64) }),
+  );
+  await page.route("**/api/v1/lookups", (route) =>
+    route.fulfill({ json: bggService(configured) }),
+  );
+  await page.route("**/api/v1/imports/jobs/current", (route) =>
+    route.fulfill({ json: current && job(current) }),
+  );
+  await page.route("**/api/v1/imports/jobs/*/preview", (route) =>
+    route.fulfill({ json: COLLECTION }),
+  );
+  await at(page, "/import?category=board_game", heading(page, "Import"));
+}
+
+const imports = (name: string, current: object | null, words: string, configured = true) => ({
+  name,
+  open: async (page: Page) => {
+    await bggImport(page, current, configured);
+    await expect(page.getByText(words).first()).toBeVisible();
+  },
+});
+
+/** A scan's answer given to the browser, with both game categories to search by name. */
+async function gameScan(page: Page, title: string, shown: string): Promise<void> {
+  const code = ean13();
+  await page.route("https://cf.geekdo-images.com/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: png(64) }),
+  );
+  await page.route("**/api/v1/scan", (route) =>
+    route.fulfill({
+      json: {
+        code,
+        remembered: [],
+        found: [],
+        shop: { asked: true, label: "UPCitemdb", title, categories: [], problem: null },
+        by_title: [
+          { category: "video_game", lookup: "igdb", label: "IGDB" },
+          { category: "board_game", lookup: "bgg", label: "BoardGameGeek" },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/v1/lookups/search", (route) =>
+    route.fulfill({
+      json: {
+        candidates: [
+          {
+            ref: "13",
+            name: "Invented Towers",
+            detail: "1995",
+            link: "https://example.test/13",
+            image: null,
+          },
+        ],
+        more: false,
+      },
+    }),
+  );
+  await at(page, "/scan", page.getByLabel("Barcode"));
+  await page.getByLabel("Barcode").fill(code);
+  await page.getByRole("button", { name: "Look up", exact: true }).click();
+  await expect(page.getByText(shown).first()).toBeVisible();
+}
 
 export interface Screen {
   name: string;
@@ -253,6 +367,29 @@ export const SCREENS: Screen[] = [
       await expect(page.getByText("Card Three").first()).toBeVisible();
     },
   },
+  {
+    name: "scan that names a game",
+    open: (page) => gameScan(page, "Invented Towers", "Searched for “Invented Towers”"),
+  },
+  {
+    name: "scan nobody knows",
+    open: (page) => gameScan(page, "", "Searching by name works."),
+  },
+  imports("import with no key", null, "This needs a BoardGameGeek token", false),
+  imports("import form", null, "BoardGameGeek username"),
+  imports("import waiting", { state: "asking" }, "Waiting for BoardGameGeek"),
+  imports("import progress", { state: "details", done: 40, total: 200 }, "40 of 200"),
+  imports("import preview", { state: "ready" }, "Invented Game 1"),
+  imports(
+    "import done",
+    { state: "done", result: { batch_id: "b", titles_added: 2, added: 2, changed: 0 } },
+    "Imported",
+  ),
+  imports(
+    "import failed",
+    { state: "failed", message: "BoardGameGeek is too busy. Try again later" },
+    "too busy",
+  ),
   simple("bin", "/bin", "Bin"),
   {
     name: "settings",

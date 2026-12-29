@@ -410,11 +410,19 @@ test("a shop title can be edited before searching", async ({ page }) => {
   await copied(page, "/scan");
   const box = page.getByLabel("Search for");
   await expect(box).toHaveValue("Invented Quest");
-  expect(searched).toEqual([]);
+  // The shop named no category, so both lists are searched at once.
+  const found = page.getByRole("button", { name: "Use this: Invented Towers" });
+  await expect(found).toHaveCount(2);
+  const first = [
+    { category: "video_game", lookup: "igdb", by: "text", text: "Invented Quest" },
+    { category: "board_game", lookup: "bgg", by: "text", text: "Invented Quest" },
+  ];
+  expect(searched).toEqual(first);
   await box.fill("Invented Towers");
   await page.getByRole("button", { name: "Board games", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Use this: Invented Towers" })).toBeVisible();
+  await expect(page.getByText("Searched for “Invented Towers”")).toBeVisible();
   expect(searched).toEqual([
+    ...first,
     { category: "board_game", lookup: "bgg", by: "text", text: "Invented Towers" },
   ]);
 });

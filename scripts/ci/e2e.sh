@@ -9,7 +9,7 @@ shift
 source_tree="${E2E_SOURCE:-$PWD}"
 run="bowershelf-e2e-$$"
 work="$(mktemp -d)"
-servers="main unknown big"
+servers="main unknown big vendors"
 
 fail() { echo "FAIL $1" >&2; exit 1; }
 
@@ -62,10 +62,11 @@ export E2E_PASSPHRASE
 export E2E_MAIN_URL=http://127.0.0.1:9100
 export E2E_UNKNOWN_URL=http://127.0.0.1:9101
 export E2E_BIG_URL=http://127.0.0.1:9102
+export E2E_VENDORS_URL=http://127.0.0.1:9103
 export E2E_BIG_CONTAINER="$run-big"
 export E2E_MAIN_CONTAINER="$run-main"
 
-# Three new servers with empty data, and their setup codes. Run from the repository root.
+# Four new servers with empty data, and their setup codes. Run from the repository root.
 start_all() {
     local code
     start main 9100
@@ -73,14 +74,20 @@ start_all() {
         -v "$source_tree/tests/dummy_category/stamps:/app/server/bowershelf/categories/stamps:ro" \
         -v "$work/registry.py:/app/server/bowershelf/categories/registry.py:ro"
     start big 9102
+    # Pretend vendors answer inside this one: its keys are invented, and it reaches nobody.
+    start vendors 9103 \
+        -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
+        -e BOWERSHELF_IGDB_CLIENT_ID=invented -e BOWERSHELF_IGDB_CLIENT_SECRET=invented \
+        -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
     E2E_MAIN_CODE="$(setup_code main)"
     E2E_UNKNOWN_CODE="$(setup_code unknown)"
     E2E_BIG_CODE="$(setup_code big)"
-    for code in "$E2E_MAIN_CODE" "$E2E_UNKNOWN_CODE" "$E2E_BIG_CODE"; do
+    E2E_VENDORS_CODE="$(setup_code vendors)"
+    for code in "$E2E_MAIN_CODE" "$E2E_UNKNOWN_CODE" "$E2E_BIG_CODE" "$E2E_VENDORS_CODE"; do
         [ -n "$code" ] || fail "no setup code in a log"
         echo "::add-mask::$code"
     done
-    export E2E_MAIN_CODE E2E_UNKNOWN_CODE E2E_BIG_CODE
+    export E2E_MAIN_CODE E2E_UNKNOWN_CODE E2E_BIG_CODE E2E_VENDORS_CODE
 }
 
 start_all

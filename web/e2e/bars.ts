@@ -15,6 +15,9 @@ const digits = (count: number) =>
 /** A valid EAN-13 that no other test uses. */
 export const ean13 = () => checked(`20${digits(10)}`);
 
+/** A valid EAN-13 whose first digits tell the pretend shop what to call it. */
+export const shopCode = (first: "401" | "402" | "403") => checked(first + digits(9));
+
 /** A valid ISBN-13 that no other test uses. */
 export const isbn = () => checked(`979${digits(9)}`);
 

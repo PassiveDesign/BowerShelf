@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 
-export type Server = "main" | "unknown" | "big";
+export type Server = "main" | "unknown" | "big" | "vendors";
 export type Who = "first" | "second";
 
 // Sessions are kept outside the checkout, so that they are never uploaded.

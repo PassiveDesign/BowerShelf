@@ -12,7 +12,7 @@ import {
 
 import { named, state, url } from "./helpers";
 import { upToDate } from "./offline";
-import { DIALOGS, furnish, link, SCREENS } from "./pages";
+import { bggImport, DIALOGS, furnish, link, SCREENS } from "./pages";
 
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium is enough for this");
 
@@ -277,6 +277,46 @@ for (const scheme of ["light", "dark"] as const) {
       mimeType: "text/csv",
       buffer: Buffer.from("Count,Name\n1,Card One\n"),
     });
+
+    // Import an account's collection, with the server's replies given to the browser.
+    let current: object | null = null;
+    const job = {
+      id: "00000000-0000-4000-8000-000000000001",
+      category: "board_game",
+      importer: "bgg",
+      owner: "shared",
+      location_id: null,
+      state: "ready",
+      done: 0,
+      total: 0,
+      pause: 0,
+      code: "",
+      message: "",
+      result: null,
+    };
+    await bggImport(page, null);
+    await page.route("**/api/v1/imports/jobs/current", (route) =>
+      route.fulfill({ json: current }),
+    );
+    await page.route("**/api/v1/imports/jobs", (route) => {
+      current = job;
+      return route.fulfill({ status: 201, json: job });
+    });
+    await page.route("**/api/v1/imports/jobs/*/confirm", (route) => {
+      const result = { batch_id: "b", titles_added: 1, added: 1, changed: 0 };
+      current = { ...job, state: "done", result };
+      return route.fulfill({ status: 201, json: result });
+    });
+    await page.goto("/import");
+    await tabTo(page, page.getByLabel("Import from"));
+    await page.getByLabel("Import from").selectOption({ label: "BoardGameGeek" });
+    await type(page, page.getByLabel("BoardGameGeek username"), "invented");
+    await press(page, button("Preview"));
+    await press(page, page.getByRole("checkbox", { name: "Add row 1: Invented Game 1" }), "Space");
+    await expect(button("Import 0 games")).toBeDisabled();
+    await page.keyboard.press("Space");
+    await press(page, button("Import 1 game"));
+    await expect(page.getByText("1 added, 0 changed, 1 new title.")).toBeVisible();
 
     // Back up now.
     await page.goto("/settings");
