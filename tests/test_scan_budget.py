@@ -1,14 +1,17 @@
 """One scan, with the real categories: how many requests leave the server, and to whom."""
 
 from collections import Counter
+from itertools import permutations
 from pathlib import Path
 from typing import Any
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bowershelf.config import Settings
+from bowershelf.scan_answers import ScanAnswers
 from tests.conftest import Account, FakeVendors
 from tests.records import add, record_body
 from tests.vendor_replies import (
@@ -150,6 +153,125 @@ def test_a_busy_discogs_does_not_spend_the_allowance(
     vendors.register("GET", DISCOGS, "/database/search", httpx2.Response(429))
     assert scan(client, vendors, CODE)[1] == {DISCOGS: 1}
     assert scan(client, vendors, CODE)[1] == {}  # still being left alone
+
+
+CD = {"title": "A Disc", "category": "Media > Music & Sound Recordings"}
+GAME = {"title": "A Game", "category": "Electronics > Video Game Consoles"}
+
+
+def post(client: TestClient, path: str, body: dict[str, Any]) -> Any:
+    reply = client.post(f"/api/v1/{path}", json=body)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def from_type(client: TestClient, kind: str | None, **more: Any) -> Any:
+    body = {"code": CODE, **more}
+    return post(client, "scan", body if kind is None else {**body, "category": kind})
+
+
+def hosts(vendors: FakeVendors) -> dict[str, int]:
+    return dict(Counter(call.url.host for call in vendors.calls))
+
+
+def a_game_from_its_type(client: TestClient) -> None:
+    """The scan, and what the page does when the type's own name list finds nothing."""
+    reply = from_type(client, "video_game")
+    searches = {choice["category"]: choice for choice in reply["by_title"]}
+
+    def search(category: str) -> None:
+        body = {name: searches[category][name] for name in ("category", "lookup")}
+        post(client, "lookups/search", {**body, "by": "text", "text": reply["shop"]["title"]})
+
+    search("video_game")
+    from_type(client, None, shop=False)
+    search("board_game")
+
+
+def test_one_code_from_home_its_own_type_and_another(
+    client: TestClient,
+    app: FastAPI,
+    account: Account,
+    vendors: FakeVendors,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    vendors.json(TWITCH, "/oauth2/token", TOKEN, method="POST")
+    vendors.json(IGDB, "/v4/games", [], method="POST")
+    vendors.register("GET", BGG, "/xmlapi2/search", httpx2.Response(200, text=bgg_search()))
+    lines = []
+    orders = [
+        ("a CD", CD, discogs_search(discogs_result(2, format=["CD"])), order)
+        for order in permutations([None, "cd", "vinyl", "video_game"])
+    ] + [
+        ("a game", GAME, discogs_search(), order)
+        for order in permutations([None, "video_game", "vinyl"])
+    ]
+    for what, listed, known, order in orders:
+        vendors.json(UPC, "/prod/trial/lookup", {"code": "OK", "items": [listed]})
+        vendors.json(DISCOGS, "/database/search", known)
+        app.state.scan_answers = ScanAnswers(app.state.clock)
+        vendors.calls.clear()
+        for kind in order:
+            if what == "a game" and kind == "video_game":
+                a_game_from_its_type(client)
+            else:
+                from_type(client, kind)
+        calls = hosts(vendors)
+        calls.pop(TWITCH, None)  # a token is asked for once in a while, not once a scan
+        assert calls and max(calls.values()) == 1, (what, order, calls)
+        lines.append(f"CALLS {what} from {', '.join(k or 'Home' for k in order)}: {calls}")
+    with capsys.disabled():
+        print()
+        print("\n".join(lines))
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_going_wider_asks_discogs_and_not_the_shop(
+    client: TestClient, account: Account, vendors: FakeVendors, again: bool
+) -> None:
+    vendors.json(UPC, "/prod/trial/lookup", {"code": "OK", "items": [GAME]})
+    vendors.calls.clear()
+    from_type(client, "video_game", again=again)
+    assert hosts(vendors) == {UPC: 1}
+    wider = from_type(client, None, shop=False, again=again)
+    assert hosts(vendors) == {UPC: 1, DISCOGS: 1}
+    assert [one["lookup"] for one in wider["found"]] == ["discogs"]
+
+
+def test_a_cd_scanned_from_vinyl(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    vendors.json(DISCOGS, "/database/search", discogs_search(discogs_result(2, format=["CD"])))
+    reply = from_type(client, "vinyl")
+    assert hosts(vendors) == {DISCOGS: 1}
+    assert [item["categories"] for item in reply["found"][0]["candidates"]] == [["cd"]]
+
+
+def test_an_isbn_scanned_from_vinyl(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    vendors.json(DISCOGS, "/database/search", discogs_search())
+    reply = post(client, "scan", {"code": ISBN, "category": "vinyl"})
+    assert hosts(vendors) == {DISCOGS: 1, OPEN_LIBRARY: 1}
+    assert [one["lookup"] for one in reply["found"]] == ["discogs", "openlibrary"]
+
+
+def test_a_game_scanned_from_its_type_leaves_discogs_alone(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    vendors.json(UPC, "/prod/trial/lookup", {"code": "OK", "items": [GAME]})
+    reply = from_type(client, "video_game")
+    assert hosts(vendors) == {UPC: 1}
+    assert reply["shop"]["categories"] == ["video_game"] and reply["found"] == []
+
+
+def test_a_code_nobody_knows_from_a_type(
+    client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    vendors.json(DISCOGS, "/database/search", discogs_search())
+    vendors.json(UPC, "/prod/trial/lookup", {"code": "OK", "items": []})
+    from_type(client, "video_game")
+    assert hosts(vendors) == {DISCOGS: 1, UPC: 1}
 
 
 class TestWithoutKeys:

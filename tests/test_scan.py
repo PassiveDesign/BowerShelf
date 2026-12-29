@@ -12,6 +12,7 @@ from bowershelf.app import create_app
 from bowershelf.categories.registry import Registry, RegistryError
 from bowershelf.config import Settings
 from bowershelf.lookups.contract import Busy, Failed, LookupProblem, NotConfigured, UsedUp
+from bowershelf.scan_answers import ScanAnswers
 from tests.conftest import FakeClock, FakeVendors, cheap_hasher, claim, make_client
 from tests.records import add, record_body
 from tests.scan_categories import Services, candidate
@@ -178,6 +179,86 @@ def test_a_scan_lookup_needs_a_provider(services: Services) -> None:
         Registry([replace(toy, vendors=(toy.vendors[0],))])
 
 
+def scanned_from(client: TestClient, kind: str, code: str = CODE, **more: object) -> None:
+    scan(client, code, category=kind, **more)
+
+
+def test_the_types_own_service_goes_first(signed_in: TestClient, services: Services) -> None:
+    services.shared.answer = [candidate("1", "Round")]
+    scanned_from(signed_in, "round", ISBN)
+    assert services.shared.asked == [("scan", ISBN)] and services.prefixed.asked == []
+    services.shop.answer, services.shop.category = "Invented Game", "Toys"
+    scanned_from(signed_in, "toy", "5012345678900")
+    assert len(services.shared.asked) == 1 and services.shop.asked == ["5012345678900"]
+
+
+def test_the_others_are_asked_only_after_nothing(signed_in: TestClient, services: Services) -> None:
+    scanned_from(signed_in, "round", ISBN)
+    assert services.shared.asked == [("scan", ISBN)]
+    assert services.prefixed.asked == [("scan", ISBN)] and services.shop.asked == []
+    scanned_from(signed_in, "toy")
+    assert services.shop.asked == [CODE] and services.shared.asked[-1] == ("scan", CODE)
+
+
+def test_an_unknown_category_is_as_none(signed_in: TestClient, services: Services) -> None:
+    reply = scan(signed_in, ISBN, category="stamps")
+    assert services.prefixed.asked == [("scan", ISBN)] and services.shared.asked == []
+    assert [one["lookup"] for one in reply["found"]] == ["numbers"]
+
+
+def test_a_code_scanned_twice_is_asked_once(signed_in: TestClient, services: Services) -> None:
+    services.shop.answer = "Invented Game"
+    first = scan(signed_in)
+    second = scan(signed_in, category="toy")
+    assert second["shop"]["title"] == first["shop"]["title"] == "Invented Game"
+    assert len(services.shared.asked) == 1 and services.shop.asked == [CODE]
+    assert signed_in.post("/api/v1/scan/shop", json={"code": CODE}).status_code == 200
+    assert services.shop.asked == [CODE]
+
+
+def test_trouble_is_not_remembered(signed_in: TestClient, services: Services) -> None:
+    services.shared.answer = Busy("Busy", 30)
+    scan(signed_in)
+    scan(signed_in)
+    assert len(services.shared.asked) == 2
+
+
+def test_again_asks_again(signed_in: TestClient, services: Services) -> None:
+    scan(signed_in)
+    scan(signed_in, again=True)
+    assert len(services.shared.asked) == 2 and services.shop.asked == [CODE, CODE]
+
+
+def test_answers_are_forgotten_after_an_hour(
+    signed_in: TestClient, services: Services, clock: FakeClock
+) -> None:
+    scan(signed_in)
+    clock.advance(minutes=59)
+    scan(signed_in)
+    assert len(services.shared.asked) == 1
+    clock.advance(minutes=1)
+    scan(signed_in)
+    assert len(services.shared.asked) == 2 and services.shop.asked == [CODE, CODE]
+
+
+def test_only_so_many_answers_are_held(clock: FakeClock) -> None:
+    held = ScanAnswers(clock)
+    for number in range(ScanAnswers.MOST + 1):
+        held.put("service", str(number), number)
+    assert held.get("service", "0") is None
+    assert held.get("service", "1") == 1
+
+
+def test_no_answer_is_written_to_disk(
+    signed_in: TestClient, services: Services, settings: Settings
+) -> None:
+    services.shop.answer = "Unwritten Shop Words"
+    services.shared.answer = []
+    scan(signed_in)
+    kept = b"".join(path.read_bytes() for path in settings.config_dir.rglob("*") if path.is_file())
+    assert b"Unwritten Shop Words" not in kept
+
+
 class TestWithTheRealCategories:
     @pytest.fixture
     def app(self, settings: Settings, clock: FakeClock, vendors: FakeVendors) -> FastAPI:
@@ -214,3 +295,15 @@ class TestWithTheRealCategories:
             }
         ]
         assert vendors.calls == []
+
+    def test_a_shop_title_of_another_type_does_not_stop_the_search(
+        self, signed_in: TestClient, vendors: FakeVendors
+    ) -> None:
+        listed = {"title": "Invented Thing", "category": "Electronics > Video Game Consoles"}
+        vendors.json("api.upcitemdb.com", "/prod/trial/lookup", {"code": "OK", "items": [listed]})
+        reply = scan(signed_in, category="board_game")
+        assert reply["shop"]["categories"] == ["video_game"]
+        assert [one["lookup"] for one in reply["found"]] == ["discogs"]
+        assert [call.url.host for call in vendors.calls] == ["api.upcitemdb.com"]
+        same = scan(signed_in, category="video_game")
+        assert same["found"] == []

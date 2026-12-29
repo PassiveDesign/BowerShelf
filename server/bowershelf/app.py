@@ -45,6 +45,7 @@ from bowershelf.lookups.contract import Access
 from bowershelf.lookups.http import Web
 from bowershelf.migrate import migrate
 from bowershelf.photos import PhotoStore
+from bowershelf.scan_answers import ScanAnswers
 from bowershelf.security.body import BodyGuard
 from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.headers import SecurityHeaders
@@ -185,6 +186,7 @@ def create_app(
     duplicates.fill_missing(database, app.state.registry)
     web = Web(settings.lookup_keys, settings.contact_email, app.state.clock, sleep, transport)
     app.state.lookups = Access(web, Cache(database, app.state.clock))
+    app.state.scan_answers = ScanAnswers(app.state.clock)
     app.state.import_jobs = ImportJobs(database, app.state.clock, registry, app.state.lookups)
     (settings.config_dir / "covers").mkdir(exist_ok=True)
     app.state.covers = Covers(
