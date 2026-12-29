@@ -308,13 +308,16 @@ def test_into_an_emptied_folder_with_only_the_backups(
     assert live_pictures(config) == wanted
 
 
-def test_a_backup_from_before_an_upgrade_opens_again(tmp_path: Path, clock: FakeClock) -> None:
-    old_data(tmp_path, 5)
+@pytest.mark.parametrize("schema", [5, 6])
+def test_a_backup_from_before_an_upgrade_opens_again(
+    tmp_path: Path, clock: FakeClock, schema: int
+) -> None:
+    old_data(tmp_path, schema)
     start(tmp_path)
     said = restore.restore(tmp_path, "before-upgrade", clock)
     assert "1 titles" in said
     with sqlite3.connect(tmp_path / "bowershelf.db") as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == schema
     app = start(tmp_path)
     with app.state.database.read() as connection:
         assert connection.execute("SELECT name FROM titles").fetchone()[0] == "Album One"

@@ -58,10 +58,10 @@ old_image() { # version
     echo "bowershelf:$1"
 }
 
-latest_old="$(old_image 0.5.0)"
+latest_old="$(old_image 1.0.0)"
 
-for version in 0.4.0 0.4.1 0.5.0; do
-    if [ "$version" = 0.5.0 ]; then old="$latest_old"; else old="$(old_image "$version")"; fi
+for version in 0.4.0 0.4.1 0.5.0 1.0.0; do
+    if [ "$version" = 1.0.0 ]; then old="$latest_old"; else old="$(old_image "$version")"; fi
     data="$work/$version"
     mkdir "$data"
     rm -f "$work/cookies"
@@ -106,16 +106,16 @@ PY
     refused=0
     said="$(timeout 60 docker run --rm --dns 127.0.0.1 -v "$data:/config" "$latest_old" 2>&1)" || refused=$?
     [ "$refused" != 0 ] && printf '%s' "$said" | grep -q 'newer than this program' ||
-        fail "$version: v0.5.0 did not refuse the upgraded data"
-    echo "v0.5.0 cannot open it"
+        fail "$version: v1.0.0 did not refuse the upgraded data"
+    echo "v1.0.0 cannot open it"
 
-    if [ "$version" = 0.5.0 ]; then
+    if [ "$version" = 1.0.0 ]; then
         docker start "$name" >/dev/null
         bash -c "set -euo pipefail; $(python3 "$repo/scripts/ci/doc_block.py" "$repo/docs/UPGRADE.md" go-back)"
         start "$latest_old"
         house summary >/dev/null
-        [ "$(house names)" = "$titles" ] || fail "0.5.0: titles differ after going back"
-        pass "going back with the documented command: 0.5.0 starts and shows every title"
+        [ "$(house names)" = "$titles" ] || fail "1.0.0: titles differ after going back"
+        pass "going back with the documented command: 1.0.0 starts and shows every title"
     fi
     docker rm -f "$name" >/dev/null
 done

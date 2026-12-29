@@ -1,19 +1,32 @@
-// A phone that last ran v0.4.1 opens this version with everything it held. The file holds the
-// stores exactly as v0.4.1 wrote them.
+// A phone that last ran an earlier version opens this one with everything it held. Each file
+// holds the stores exactly as that version wrote them.
 import "fake-indexeddb/auto";
 
 import { openDB } from "idb";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { closeCopy, current, database, heldAccount, local } from "../src/local/copy";
 import { link } from "../src/local/link";
 import { queued } from "../src/local/queue";
 import { run, syncStatus } from "../src/local/sync";
+import { Import } from "../src/screens/Import";
 import old from "./offline-0.4.1.json";
+import last from "./offline-1.0.0.json";
 
 vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
-async function asWritten(): Promise<void> {
+const session = vi.hoisted(() => ({ now: {} }));
+vi.mock("../src/session", () => ({ useSession: () => session.now }));
+
+interface Written {
+  meta: Record<string, unknown>;
+  records: object[];
+  queue: object[];
+}
+
+async function asWritten(file: Written = old): Promise<void> {
   const db = await openDB("bowershelf", 1, {
     upgrade(fresh) {
       fresh.createObjectStore("meta");
@@ -22,9 +35,9 @@ async function asWritten(): Promise<void> {
       queue.createIndex("id", "id", { unique: true });
     },
   });
-  for (const [key, value] of Object.entries(old.meta)) await db.put("meta", value, key);
-  for (const record of old.records) await db.put("records", record);
-  for (const entry of old.queue) await db.put("queue", entry);
+  for (const [key, value] of Object.entries(file.meta)) await db.put("meta", value, key);
+  for (const record of file.records) await db.put("records", record);
+  for (const entry of file.queue) await db.put("queue", entry);
   db.close();
 }
 
@@ -36,35 +49,81 @@ afterEach(async () => {
   syncStatus.reset();
 });
 
-describe("a copy from v0.4.1", () => {
+const VERSIONS = [
+  {
+    version: "v0.4.1",
+    file: old,
+    titles: ["Blue Hour", "Card One", "Waiting Record"],
+    copies: ["c1", "qc1"],
+    queued: "q1",
+    categories: ["magic", "vinyl"],
+    vinyl: 2,
+    title: "t1",
+  },
+  {
+    version: "v1.0.0",
+    file: last,
+    titles: [
+      "Blue Hour",
+      "Card One",
+      "Invented Towers",
+      "Quest One",
+      "Silver Afternoon",
+      "Volume One",
+      "Waiting Game",
+    ],
+    copies: [
+      "c-board_game",
+      "c-book",
+      "c-cd",
+      "c-magic",
+      "c-video_game",
+      "c-vinyl",
+      "qc1",
+    ],
+    queued: "q1",
+    categories: ["vinyl", "cd", "book", "video_game", "board_game", "magic"],
+    vinyl: 1,
+    title: "t-vinyl",
+  },
+];
+
+describe.each(VERSIONS)("a copy from $version", (was) => {
   it("keeps every record and what is waiting", async () => {
-    await asWritten();
+    await asWritten(was.file);
     const db = (await database())!;
     expect(db.version).toBe(1);
     const held = (await current())!;
-    expect([...held.titles.values()].map((title) => title.name).sort()).toEqual([
-      "Blue Hour",
-      "Card One",
-      "Waiting Record",
-    ]);
-    expect([...held.copies.keys()].sort()).toEqual(["c1", "qc1"]);
+    expect([...held.titles.values()].map((title) => title.name).sort()).toEqual(was.titles);
+    expect([...held.copies.keys()].sort()).toEqual(was.copies);
     expect([...held.entries.keys()]).toEqual(["w1"]);
     expect(held.scans.map((scan) => scan.id)).toEqual(["s1"]);
     expect(held.users.map((user) => user.id)).toEqual(["u1"]);
-    expect((await queued(db)).map((entry) => [entry.id, entry.state])).toEqual([["q1", "waiting"]]);
-  });
-
-  it("answers its screens with a category list that lacks the new ones", async () => {
-    await asWritten();
-    expect((await heldAccount())!.categories.map((category) => category.key)).toEqual([
-      "magic",
-      "vinyl",
+    expect((await queued(db)).map((entry) => [entry.id, entry.state])).toEqual([
+      [was.queued, "waiting"],
     ]);
-    expect(await local.read("/home")).toBeTruthy();
-    expect(await local.read("/titles?category=vinyl")).toMatchObject({ total: 2 });
-    expect(await local.read("/titles/t1")).toMatchObject({ name: "Blue Hour" });
   });
 
+  it("answers its screens with its own category list", async () => {
+    await asWritten(was.file);
+    const account = (await heldAccount())!;
+    expect(account.categories.map((category) => category.key)).toEqual(was.categories);
+    expect(await local.read("/home")).toBeTruthy();
+    expect(await local.read("/titles?category=vinyl")).toMatchObject({ total: was.vinyl });
+    expect(await local.read(`/titles/${was.title}`)).toMatchObject({ name: "Blue Hour" });
+  });
+
+  it("draws the Import page with an account that offers no collections", async () => {
+    await asWritten(was.file);
+    const account = (await heldAccount())!;
+    expect(account.categories.some((category) => category.accounts)).toBe(false);
+    session.now = { ...account, users: [], locations: [] };
+    const page = createElement(Import, { query: new URLSearchParams() });
+    expect(renderToString(page)).toContain("Moxfield");
+  });
+});
+
+describe("a copy from v0.4.1, synced", () => {
   it("shows the new label after a sync", async () => {
     await asWritten();
     const user = old.meta.account.user;

@@ -422,7 +422,7 @@ def start(config: Path) -> FastAPI:
     return create_app(Settings(config_dir=config), hasher=cheap_hasher(), background=False)
 
 
-@pytest.mark.parametrize("schema", [4, 5])
+@pytest.mark.parametrize("schema", [4, 5, 6])
 def test_an_upgrade_is_backed_up_first(tmp_path: Path, schema: int) -> None:
     database = old_data(tmp_path, schema)
     app = start(tmp_path)
@@ -434,7 +434,7 @@ def test_an_upgrade_is_backed_up_first(tmp_path: Path, schema: int) -> None:
     verify(tmp_path / "backups" / made.name, made)
 
 
-@pytest.mark.parametrize("schema", [4, 5])
+@pytest.mark.parametrize("schema", [4, 5, 6])
 def test_a_failed_backup_stops_the_upgrade(
     tmp_path: Path, schema: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
