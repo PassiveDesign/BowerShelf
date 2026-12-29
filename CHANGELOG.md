@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- **A scanned game shows its matches at once**, for video games or board games as the shop says, or both. You
+  can change the words and search again. Nothing is ever chosen for you.
+- **A barcode that is in no list** is said in plain words, with the name search right there.
+- **Import a BoardGameGeek collection:** the games and expansions marked as owned, with progress shown, and
+  you can leave the page. It needs a BoardGameGeek token.
+- Fixed: "1 titles" and like plurals on Import; the uneven "Add a person" fields.
+- **Upgrading:** the database gains two tables. 1.0.0 cannot open it afterwards; a backup is taken first. See
+  [docs/UPGRADE.md](docs/UPGRADE.md).
+
 ## 1.0.0
 
 - **Losing the connection while the app is open** is noticed at once. Scan then says that the code cannot be

@@ -112,7 +112,8 @@ being shown first. Adding by hand always works.
   Confidential. Copy the client ID, make a secret, and set both IGDB variables.
 - **Board games:** BoardGameGeek. Register at <https://boardgamegeek.com/using_the_xml_api>. Approval may
   take a week or more. Then copy the token into `BOWERSHELF_BGG_TOKEN`.
-- **Shop titles:** UPCitemdb, to name a game from its barcode. No key, 100 a day.
+- **Shop titles:** UPCitemdb, to name a game from its barcode. No key, 100 a day. A scanned game then shows
+  its matches without another tap, for video games or board games as the shop's category says, or both.
 - **Cards:** Scryfall. No key.
 - **Covers:** from the Cover Art Archive (found through MusicBrainz) and from Scryfall, fetched in the
   background. Pictures from Discogs, Open Library, IGDB, BoardGameGeek and shop lists are never stored; one
@@ -137,6 +138,27 @@ location and the currency the prices are in (the file does not say). You see a p
 is written. Importing the same file again adds nothing, and an import never deletes. Each owner's
 imports are remembered separately. Before a large import, choose **Back up now** under
 Settings.
+
+## Importing from BoardGameGeek
+
+This needs the BoardGameGeek token above, registered by your own household, for non-commercial use.
+
+On BoardGameGeek, mark the games you have as **owned**. In BowerShelf open **More, Import**, choose
+**BoardGameGeek**, type your username, choose the owner and a location, look at the preview and confirm.
+
+- **What comes in:** games and expansions marked as owned. Not the wishlist, previously owned, for trade,
+  ratings, plays or **comments**.
+- A version you chose there goes into **Edition** only on a title the import creates, and only if
+  BoardGameGeek's reply is clear.
+- Games are matched by their BoardGameGeek ID, never by name. A game you typed without one is pointed out by
+  name and left unticked, but not joined. A game you already have is shown as "you have 1" and left unticked.
+- It takes a while: BoardGameGeek prepares a collection when asked, and allows one request every 5 seconds.
+  200 games take about a minute or more. You can leave the page and come back.
+- An import never deletes. Games that are gone from BoardGameGeek are listed. The same import again adds
+  nothing.
+- Your username is sent only to BoardGameGeek. It is not stored or logged. If BowerShelf restarts before the
+  collection has arrived, start again.
+- At most 2,000 entries.
 
 ## Upgrading
 

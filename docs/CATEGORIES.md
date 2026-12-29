@@ -15,10 +15,11 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `title_details`, `copy_details` | pydantic models based on `Details`, which refuses unknown keys |
 | `allows_stacks` | Whether a copy may have a quantity above 1 |
 | `barcodes` | `BarcodePolicy.PRODUCT` or `BarcodePolicy.NONE` |
-| `lookups` | `LookupSpec(key, label, inputs, provider, ref)`, with `compare`, `scans`, `claims` and `shop` as needed; see Lookups below |
+| `lookups` | `LookupSpec(key, label, inputs, provider, ref)`, with `compare`, `scans`, `claims`, `shop` and `shop_claims` as needed; see Lookups below |
 | `vendors` | Every `Vendor` its lookups and covers use |
 | `cover` | Optional: from a title's details, the `CoverRef` to fetch, or `None` |
 | `imports` | `ImportSpec(key, label, hint, read, match, identities)` for files it can bring in |
+| `accounts` | `AccountImport` for collections a service keeps under an account's name; see below |
 | `filters` | `FilterSpec(key, label, scope, path)`, `scope` being `title` or `copy` |
 | `sorts` | `SortSpec(key, label, path)`, over title details; `path[0]` sorts a list by its first entry |
 | `views` | `ViewSpec(list_fields, detail_fields, copy_fields, form_fields)` |
@@ -45,6 +46,17 @@ These live in the category's folder or in `server/bowershelf/lookups/`; no other
 - An importer's `read` turns a file into `ImportRow`s, `match` finds each row's thing by line or says why
   not, and `identities` says which details make two titles the same.
 
+An `AccountImport(key, label, hint, vendor, account_label, parts, ask, join, batch, cached, fetch,
+identities)` brings in a collection asked for by the name of an account. The server calls it in the
+background, one call at a time:
+
+- `ask(access, account, part)` answers one of the `parts` as a `Listing`, or raises `Queued` (ask again
+  later), `NoAccount`, `Hidden` or `Unreadable`. A row's `wants[0]` is the service's id.
+- `join(listings)` puts the parts together as `Collected`: rows, notes, and `doubtful`, the starts of
+  `like_key` whose absence says nothing. An empty or partial reply must never make things look removed.
+- `cached(access, refs)` makes no call. `fetch(access, refs)` asks for at most `batch` ids in one call.
+- The account's name must go nowhere but to the service: not into the database, a log or a message.
+
 A lookup is asked about a scanned barcode only if its `scans` says so: `()` for any code, or the prefixes
 that are its own (books have `978` and `979`), which then go to it alone. `None` means never. Lookups that
 share a service are asked once between them, and `claims(candidate)` says which of the finds belong to each
@@ -53,8 +65,11 @@ category. `search(access, "scan", code)` makes **one call at most**.
 - `compare(access, ref)` returns a `Comparison`: codes, date, companies and notes that tell one candidate
   from another. In the web module, `compare: true` on the lookup shows them, `etched` names the copy field
   that keeps what the person read off the thing, and `copyFacts` shows it on the copy.
-- `shop` is a `ShopTitles` service that names a thing from its barcode. Its words are never written to
-  disk: cache a search that may carry them under `search_key(text)`, a digest.
+- `shop` is a `ShopTitles` service that names a thing from its barcode: `find(access, code)` returns its
+  title and the shop's own category, with one call at most. Its words are never written to disk: cache a
+  search that may carry them under `search_key(text)`, a digest.
+- `shop_claims(category)` says whether a shop's category for a thing is this category's, so that the app
+  knows which list to search first.
 - A `Vendor` also has `first_wait` (seconds left alone the first time it says so), `statuses` (statuses
   that mean `busy` or `refused` there), `remaining_header` and `reset_header` (its daily allowance) and
   `page` (its web site, for About).

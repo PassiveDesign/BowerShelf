@@ -1,7 +1,7 @@
-# API, version 1.0.0
+# API, version 1.1.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.0.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.1.0"}`.
 
 ## Accounts and sessions
 
@@ -154,9 +154,11 @@ A scan asks each service at most once. `code` is a barcode; a bad one is `422 ba
   `again` is true.
 - `found` has one entry for each service asked: `{lookup, label, categories, candidates, more, problem}`.
   Each candidate says which `categories` it fits. `problem` is `{code, message, seconds}` or `null`.
-- A code from 978 or 979 goes to books only. For any other, `shop` is `{asked, label, title, problem}` and
-  `by_title` lists the categories that are searched by name (`{category, lookup, label}`). The shop list is
-  asked only when nothing was found and `shop` in the request is true.
+- A code from 978 or 979 goes to books only. For any other, `shop` is `{asked, label, title, categories,
+  problem}` and `by_title` lists the categories that are searched by name (`{category, lookup, label}`). The
+  shop list is asked only when nothing was found and `shop` in the request is true. `shop.categories` names
+  the categories the shop's own category belongs to; it is empty when the shop does not say. The server
+  searches nothing by name itself.
 
 ## Covers
 
@@ -182,6 +184,32 @@ title.
   written. 422 `unknown_import`, `unknown_owner` or `unknown_location`; a file that is not an export is 422
   `bad_lookup`, and Scryfall's troubles answer as above.
 - Each row becomes one copy. An import never deletes. Rows are remembered per owner.
+
+### Importing an account's collection
+
+`GET /api/v1/categories` lists, for each category, `accounts`: `{key, label, hint, service, account_label}`.
+The one is `bgg`, of category `board_game`. Asking takes longer than a request should, so the server works on
+a **job** and the client asks after it. Each person has at most one, and sees only their own.
+
+| Request | Body | Result |
+|---|---|---|
+| `POST /api/v1/imports/jobs` | `id` (a UUID you make), `category`, `importer`, `account`, `owner`, `location_id?` | 201, the job. The same `id` again: 200, the same job |
+| `GET /api/v1/imports/jobs/current` | | The job, or `null` |
+| `GET /api/v1/imports/jobs/{id}/preview` | | As the file preview, plus `notes`, `again` and, in each `new` row, `namesake` |
+| `POST /api/v1/imports/jobs/{id}/again` | | The job, asking once more for rows that have no details |
+| `POST /api/v1/imports/jobs/{id}/confirm` | `location_id?`, `digest`, `add: [line]`, `change: [line]` | 201 `{batch_id, titles_added, added, changed}`. A job already done answers the same again |
+| `DELETE /api/v1/imports/jobs/{id}` | | 204: stop it, or forget how it ended |
+
+- A job is `{id, category, importer, owner, location_id, state, done, total, pause, code, message, result}`.
+  `state` is `asking`, `details`, `ready`, `failed` or `done`. `pause` is the seconds left of a wait the
+  service asked for.
+- A failed job's `code` is `unknown_account`, `hidden`, `refused`, `empty`, `unreadable`, `busy`,
+  `waited_too_long`, `failed`, `too_many` or `interrupted`.
+- Errors: 409 `import_running` (with `job`), `lookup_not_configured`, `import_not_ready`, `preview_changed`;
+  422 `unknown_import`, `unknown_owner`, `unknown_location`, `bad_selection`.
+- `account` is 1 to 100 characters. It is held in memory until the collection has arrived, and is never
+  stored or logged.
+- `namesake` marks a game whose name is here on a title with no id to match. A finished job is kept for a day.
 
 ## Wishlists
 
