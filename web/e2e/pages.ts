@@ -231,6 +231,33 @@ async function gameScan(page: Page, title: string, shown: string): Promise<void>
   await expect(page.getByText(shown).first()).toBeVisible();
 }
 
+const COVER = "00000000-0000-4000-8000-000000000002";
+
+/** The title as the server gives it, with a stored cover that only the browser is told of. */
+async function withCover(page: Page, id: string, source: string, album: boolean) {
+  await page.route(`**/api/v1/titles/${id}`, async (route) => {
+    const title = await (await route.fetch()).json();
+    title.cover = { type: "cover", id: COVER, source, album };
+    await route.fulfill({ json: title });
+  });
+  await page.route(`**/api/v1/covers/${COVER}?*`, (route) =>
+    route.fulfill({ contentType: "image/png", body: png(64) }),
+  );
+}
+
+const SAVED_SERVICES = [
+  ["openlibrary", "Open Library", true],
+  ["bgg", "BoardGameGeek", false],
+].map(([key, label, stores_covers]) => ({
+  key,
+  label,
+  needs: [],
+  configured: true,
+  state: "unused",
+  notice: "",
+  stores_covers,
+}));
+
 export interface Screen {
   name: string;
   open: (page: Page, data: Data) => Promise<void>;
@@ -398,6 +425,39 @@ export const SCREENS: Screen[] = [
       await expect(page.getByRole("button", { name: /^Everything/ })).toBeVisible();
     },
   },
+  {
+    name: "title with an album cover",
+    open: async (page, data) => {
+      await withCover(page, data.title, "coverartarchive", true);
+      await at(page, `/title/${data.title}`, page.getByText(/^Album cover:/));
+    },
+  },
+  {
+    name: "book with a saved cover",
+    open: async (page, data) => {
+      const server = await api(page.request);
+      const made = await server.post("/titles", {
+        category: "book",
+        name: `${data.name} book`,
+        details: { open_library_id: "OL1M" },
+        copies: [{ owner: "shared" }],
+      });
+      await withCover(page, made.id, "openlibrary", false);
+      await at(page, `/title/${made.id}`, page.getByText("Cover from Open Library."));
+    },
+  },
+  {
+    name: "settings with saved covers",
+    open: async (page) => {
+      await page.route("**/api/v1/lookups", (route) =>
+        route.fulfill({ json: SAVED_SERVICES }),
+      );
+      await page.route("**/api/v1/covers", (route) =>
+        route.fulfill({ json: { waiting: 12, not_found: 3 } }),
+      );
+      await at(page, "/settings", page.getByText("Covers: 12 waiting, 3 not found."));
+    },
+  },
   simple("more", "/more", "More"),
   simple("about", "/about", "About"),
 ];
@@ -526,6 +586,15 @@ export const DIALOGS: Dialogue[] = [
       await page.context().setOffline(false);
       await page.getByRole("link", { name: /not accepted/ }).click({ timeout: 30_000 });
       return button(page, "Discard");
+    },
+  },
+  {
+    name: "remove this cover",
+    title: "Remove this cover?",
+    opener: async (page, data) => {
+      await withCover(page, data.title, "coverartarchive", true);
+      await onTitle(page, data);
+      return button(page, "Remove this cover");
     },
   },
   {

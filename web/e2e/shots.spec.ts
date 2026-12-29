@@ -1,12 +1,14 @@
 // Home, the collection on two tabs, a detail page, the add form and scanning, light and dark.
 // Then what a phone shows with no connection, backups and the file inputs.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, request as requests, test, type Page } from "@playwright/test";
 
 import { film } from "./bars";
+import { collection, stored } from "./collection-of-covers";
 import { api, record, state, url } from "./helpers";
 import { furnish, link, offline, SCREENS } from "./pages";
 import { png } from "./picture";
 import { comparison, searched } from "./pressings";
+import { standIns } from "./vendor-pictures";
 
 test.use({ storageState: state("main", "first") });
 
@@ -228,4 +230,61 @@ test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions
       });
     }
   }
+});
+
+test("takes screenshots of the covers", async ({ browser, contextOptions }, info) => {
+  test.setTimeout(900_000);
+  const context = await requests.newContext({
+    baseURL: url("covers"),
+    storageState: state("covers", "first"),
+  });
+  const server = await api(context);
+  const made = await collection(server, "Invented", 900);
+  for (const one of [made.vinyl, made.cd, made.book, made.game, made.card, made.album]) {
+    await stored(server, one);
+  }
+  const screens = [
+    ["covers-list", "/collection?sort=created_at&order=desc", 1000],
+    ["covers-book", `/title/${made.book.id}`, 1200],
+    ["covers-game", `/title/${made.game.id}`, 1200],
+    ["covers-album", `/title/${made.album.id}`, 1200],
+    ["covers-settings", "/settings", 2600],
+  ] as const;
+  for (const width of [390, 1280]) {
+    for (const scheme of ["light", "dark"] as const) {
+      for (const [name, path, height] of screens) {
+        const browsing = await browser.newContext({
+          ...contextOptions,
+          ...info.project.use,
+          baseURL: url("covers"),
+          viewport: { width, height },
+          colorScheme: scheme,
+          storageState: state("covers", "first"),
+        });
+        browsing.setDefaultTimeout(30_000);
+        await standIns(browsing);
+        const page = await browsing.newPage();
+        await page.goto(path);
+        if (name === "covers-settings") {
+          await expect(page.getByText("Saved covers: on")).toHaveCount(2);
+        } else {
+          // Every picture there is to see has arrived.
+          await expect(page.locator("img.cover").first()).toBeVisible();
+          await expect
+            .poll(() =>
+              page
+                .locator("img.cover")
+                .evaluateAll((all) => all.every((one) => (one as HTMLImageElement).naturalWidth)),
+            )
+            .toBe(true);
+        }
+        await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+        await browsing.close();
+      }
+    }
+  }
+  await context.dispose();
 });
