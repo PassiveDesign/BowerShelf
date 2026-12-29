@@ -50,7 +50,7 @@ input[type="file"]::file-selector-button {
 .rows { display: grid; gap: 6px; }
 .rows .row { display: flex; gap: 6px; }
 .rows .row input { min-width: 0; flex: 1; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: start; }
 .ticks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .ticks label { display: flex; gap: 6px; align-items: center; }
 

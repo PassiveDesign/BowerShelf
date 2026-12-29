@@ -131,3 +131,16 @@ test("turns a wishlist entry into a copy", async ({ page, request }, info) => {
   const saved = await server.get(`/titles/${title.id}`);
   expect([saved.copies.length, saved.wishlist.length]).toEqual([1, 0]);
 });
+
+test("the fields for adding a person are all one size", async ({ page }) => {
+  await page.goto("/settings");
+  const boxes = [];
+  for (const label of ["Their username", "Their display name", "Their password"]) {
+    boxes.push((await page.getByLabel(label).boundingBox())!);
+  }
+  expect(new Set(boxes.map((box) => Math.round(box.height))).size).toBe(1);
+  // Side by side on a wide screen, where they line up.
+  if (page.viewportSize()!.width >= 1280) {
+    expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(1);
+  }
+});
