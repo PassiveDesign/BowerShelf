@@ -13,6 +13,7 @@ from bowershelf.categories.registry import Registry, RegistryError
 from bowershelf.config import Settings
 from bowershelf.lookups.contract import Busy, Failed, LookupProblem, NotConfigured, UsedUp
 from tests.conftest import FakeClock, FakeVendors, cheap_hasher, claim, make_client
+from tests.records import add, record_body
 from tests.scan_categories import Services, candidate
 
 ISBN = "9780261103573"
@@ -175,3 +176,41 @@ def test_a_scan_lookup_needs_a_provider(services: Services) -> None:
     toy = services.categories()[3]
     with pytest.raises(RegistryError, match="unlisted"):
         Registry([replace(toy, vendors=(toy.vendors[0],))])
+
+
+class TestWithTheRealCategories:
+    @pytest.fixture
+    def app(self, settings: Settings, clock: FakeClock, vendors: FakeVendors) -> FastAPI:
+        return create_app(
+            settings,
+            clock=clock,
+            hasher=cheap_hasher(),
+            transport=vendors,
+            background=False,
+        )
+
+    def test_a_code_nobody_knew_is_found_after_the_game_is_added(
+        self, signed_in: TestClient, vendors: FakeVendors
+    ) -> None:
+        reply = scan(signed_in)  # no key is set, so nothing knows it
+        assert reply["remembered"] == []
+        added = add(
+            signed_in,
+            record_body(
+                "Invented Towers",
+                category="board_game",
+                details={"bgg_id": 13},
+                barcodes=[CODE],
+            ),
+        )
+        vendors.calls.clear()
+        assert scan(signed_in)["remembered"] == [
+            {
+                "category": "board_game",
+                "name": "Invented Towers",
+                "lookup": "bgg",
+                "ref": "13",
+                "title_id": added["id"],
+            }
+        ]
+        assert vendors.calls == []

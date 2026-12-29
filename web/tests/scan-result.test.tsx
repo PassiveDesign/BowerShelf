@@ -78,13 +78,15 @@ describe("a scan's answer", () => {
     expect(html).toContain(mine.length ? "Vinyl, MTG" : "Other format");
   });
 
-  it("offers the shop's title to edit, and searches nothing by itself", () => {
+  it("searches the shop's title at once, and keeps it to edit", () => {
     const shop = { asked: true, label: "UPCitemdb", title: "Invented Quest", problem: null };
     const html = show({ found: [found([])], shop, by_title: byTitle });
     expect(html).toContain("Search for");
     expect(html).toContain('value="Invented Quest"');
-    expect(html).not.toContain("Not found");
-    expect(html).not.toContain("Use this");
+    expect(html).toContain("Searched for “Invented Quest”");
+    expect(html).toContain("Looking on Discogs…");
+    expect(html).not.toContain("not in the lists");
+    expect(html).not.toContain("Use this"); // nothing chosen for the person
   });
 
   it("asks which it is before asking the shop", () => {
@@ -92,6 +94,16 @@ describe("a scan's answer", () => {
     const html = show({ found: [found([candidate("1", ["vinyl"])])], shop, by_title: byTitle });
     expect(html).toContain("Is it one of these?");
     expect(html).not.toContain("Search for");
+  });
+
+  it("offers the name search at once when nothing was found and the shop was not asked", () => {
+    const shop = { asked: false, label: "UPCitemdb", title: "", problem: null };
+    const html = show({ found: [found([])], shop, by_title: byTitle });
+    for (const words of ["Not found so far.", "Search for", "Look for its name in a shop list"]) {
+      expect(html).toContain(words);
+    }
+    expect(html).not.toContain("Searched for");
+    expect(html).not.toContain("Use this");
   });
 
   it("keeps the search box when the allowance is used up", () => {
@@ -102,13 +114,23 @@ describe("a scan's answer", () => {
     expect(html).toContain("Search for");
   });
 
+  it("says plainly that no list has the barcode, with the name search right there", () => {
+    const shop = { asked: true, label: "UPCitemdb", title: "", problem: null };
+    const html = show({ found: [found([])], shop, by_title: byTitle });
+    expect(html).toContain(
+      "This barcode is not in the lists BowerShelf can ask. Searching by name works.",
+    );
+    expect(html).toContain("Search for");
+    expect(html).not.toContain("Use this");
+  });
+
   it("says when nothing was found, and when a key is missing", () => {
     expect(show({ found: [found([])] })).toContain(
-      "Not found. Search by name or add it by hand.",
+      "This barcode is not in the lists BowerShelf can ask. Add it by hand: you can search by name there.",
     );
     const problem = { code: "lookup_not_configured", message: "X is not set", seconds: null };
     const html = show({ found: [found([], { problem })] });
     expect(html).toContain("Discogs needs a key");
-    expect(html).not.toContain("Not found");
+    expect(html).not.toContain("not in the lists");
   });
 });

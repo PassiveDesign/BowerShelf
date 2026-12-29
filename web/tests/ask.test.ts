@@ -1,8 +1,8 @@
 // One question to the server for one code, and where to add it by hand.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { CategoryInfo, ScanReply } from "../src/api/types";
-import { askScan, byHand, forgetAsked } from "../src/scan/ask";
+import type { ByTitle, CategoryInfo, ScanReply, ShopAnswer } from "../src/api/types";
+import { askScan, byHand, firstLists, forgetAsked, searchOnce } from "../src/scan/ask";
 
 const CODE = "9780261103573";
 const reply = (over: Partial<ScanReply> = {}): ScanReply => ({
@@ -64,5 +64,74 @@ describe("asking about a code", () => {
     expect(byHand(CODE, categories)).toBe("vinyl");
     expect(byHand("4006381333931", categories)).toBe("vinyl"); // the first with barcodes
     expect(byHand(CODE, [category("magic", null)])).toBeUndefined();
+  });
+});
+
+const video: ByTitle = { category: "video_game", lookup: "igdb", label: "IGDB" };
+const board: ByTitle = { category: "board_game", lookup: "bgg", label: "BoardGameGeek" };
+const shop = (over: Partial<ShopAnswer> = {}): ShopAnswer => ({
+  asked: true,
+  label: "UPCitemdb",
+  title: "Invented Quest",
+  problem: null,
+  categories: [],
+  ...over,
+});
+
+describe("which lists are searched without a press", () => {
+  it.each([
+    [["video_game"], [video]],
+    [["board_game"], [board]],
+    [["video_game", "board_game"], [video, board]],
+    [[], [video, board]],
+    [["book"], [video, board]],
+    [undefined, [video, board]],
+  ])("is what the shop's category %j names", (categories, lists) => {
+    expect(firstLists(shop({ categories }), [video, board])).toEqual(lists);
+  });
+
+  it("is none without a title, and only the one the person said", () => {
+    expect(firstLists(shop({ title: "" }), [video, board])).toEqual([]);
+    expect(firstLists(shop(), [video, board], "board_game")).toEqual([board]);
+  });
+});
+
+describe("a name search for a code", () => {
+  const found = JSON.stringify({ candidates: [], more: false });
+  const busy = JSON.stringify({ detail: { code: "lookup_busy", message: "Busy", errors: [] } });
+
+  it("asks once for two draws, and again for other words or a new look-up", async () => {
+    const asked = vi.fn(async () => new Response(found, { status: 200 }));
+    vi.stubGlobal("fetch", asked);
+    await Promise.all([searchOnce(CODE, video, "Quest"), searchOnce(CODE, video, "Quest")]);
+    await searchOnce(CODE, video, "Quest");
+    expect(asked).toHaveBeenCalledTimes(1);
+    await searchOnce(CODE, board, "Quest");
+    await searchOnce(CODE, video, "Towers");
+    expect(asked).toHaveBeenCalledTimes(3);
+    server(reply());
+    await askScan(CODE, { again: true });
+    vi.stubGlobal("fetch", asked);
+    await searchOnce(CODE, video, "Quest");
+    expect(asked).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a service's refusal", async () => {
+    const asked = vi.fn(async () => new Response(busy, { status: 503 }));
+    vi.stubGlobal("fetch", asked);
+    await expect(searchOnce(CODE, video, "Quest")).rejects.toThrow("Busy");
+    await expect(searchOnce(CODE, video, "Quest")).rejects.toThrow("Busy");
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not keep no answer at all", async () => {
+    const asked = vi.fn(async () => {
+      throw new TypeError("no network");
+    });
+    vi.stubGlobal("fetch", asked);
+    await expect(searchOnce(CODE, video, "Quest")).rejects.toThrow();
+    const before = asked.mock.calls.length;
+    await expect(searchOnce(CODE, video, "Quest")).rejects.toThrow();
+    expect(asked.mock.calls.length).toBeGreaterThan(before);
   });
 });

@@ -196,6 +196,7 @@ export interface ShopAnswer {
   asked: boolean;
   label: string;
   title: string;
+  categories?: string[]; // whose thing the shop says it is; empty when it does not say
   problem: LookupTrouble | null;
 }
 

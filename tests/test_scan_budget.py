@@ -11,11 +11,21 @@ from fastapi.testclient import TestClient
 from bowershelf.config import Settings
 from tests.conftest import Account, FakeVendors
 from tests.records import add, record_body
-from tests.vendor_replies import discogs_result, discogs_search, ol_edition
+from tests.vendor_replies import (
+    TOKEN,
+    bgg_search,
+    discogs_result,
+    discogs_search,
+    igdb_game,
+    ol_edition,
+)
 
 OPEN_LIBRARY = "openlibrary.org"
 DISCOGS = "api.discogs.com"
 UPC = "api.upcitemdb.com"
+TWITCH = "id.twitch.tv"
+IGDB = "api.igdb.com"
+BGG = "boardgamegeek.com"
 ISBN = "9780261103573"
 CODE = "4006381333931"
 
@@ -95,6 +105,43 @@ def test_a_code_discogs_does_not_know_asks_the_shop_once(
     assert calls == {DISCOGS: 1, UPC: 1}
     assert reply["shop"]["title"] == "A Game"
     assert [item["category"] for item in reply["by_title"]] == ["video_game", "board_game"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "calls"),
+    [
+        ("Electronics > Video Game Consoles", {DISCOGS: 1, UPC: 1, TWITCH: 1, IGDB: 1}),
+        ("Toys & Games > Games > Board Games", {DISCOGS: 1, UPC: 1, BGG: 1}),
+        ("", {DISCOGS: 1, UPC: 1, TWITCH: 1, IGDB: 1, BGG: 1}),
+    ],
+    ids=["video game", "board game", "no category"],
+)
+def test_one_scan_with_a_shop_title_and_the_searches_the_page_then_makes(
+    client: TestClient,
+    account: Account,
+    vendors: FakeVendors,
+    kind: str,
+    calls: dict[str, int],
+) -> None:
+    listed = {"items": [{"title": "A Game", "category": kind}]}
+    vendors.json(UPC, "/prod/trial/lookup", listed)
+    vendors.json(TWITCH, "/oauth2/token", TOKEN, method="POST")
+    vendors.json(IGDB, "/v4/games", [igdb_game()], method="POST")
+    vendors.register("GET", BGG, "/xmlapi2/search", httpx2.Response(200, text=bgg_search(13)))
+    reply, asked = scan(client, vendors, CODE)
+    # What the page does: the lists the shop's category names, or all of them.
+    named = reply["shop"]["categories"]
+    for choice in reply["by_title"]:
+        if named and choice["category"] not in named:
+            continue
+        body = {name: choice[name] for name in ("category", "lookup")}
+        searched = client.post(
+            "/api/v1/lookups/search", json={**body, "by": "text", "text": reply["shop"]["title"]}
+        )
+        assert searched.status_code == 200, searched.text
+    total = Counter(asked) + Counter(call.url.host for call in vendors.calls[sum(asked.values()) :])
+    assert dict(total) == calls
+    print("CALLS", kind or "no category", dict(total))
 
 
 def test_a_busy_discogs_does_not_spend_the_allowance(

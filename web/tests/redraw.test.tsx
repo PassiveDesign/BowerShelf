@@ -4,8 +4,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "../src/api/client";
+import { api, ApiError } from "../src/api/client";
 import type { Candidate, Comparison, ScanReply } from "../src/api/types";
+import { forgetAsked } from "../src/scan/ask";
 import { Result } from "../src/scan/Result";
 
 vi.mock("../src/session", () => ({
@@ -127,5 +128,86 @@ describe("a scan's answer that is drawn again", () => {
     expect(box.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe(
       "Invented Quest",
     );
+  });
+});
+
+describe("the lists for a shop title", () => {
+  const by_title = [
+    { category: "video_game", lookup: "igdb", label: "IGDB" },
+    { category: "vinyl", lookup: "discogs", label: "Discogs" },
+  ];
+  const shop = { asked: true, label: "UPCitemdb", title: "Invented Quest", problem: null };
+  let searches: {
+    category: string;
+    text: string;
+    answer: (name: string) => void;
+    refuse: () => void;
+  }[];
+
+  beforeEach(() => {
+    forgetAsked();
+    searches = [];
+    vi.mocked(api.post).mockImplementation(
+      (_, body) =>
+        new Promise((done, fail) => {
+          const { category, text } = body as { category: string; text: string };
+          searches.push({
+            category,
+            text,
+            answer: (name) =>
+              done({ candidates: [{ ...candidate(name), name }], more: false } as never),
+            refuse: () => fail(new ApiError(503, "lookup_busy", "Busy for a while")),
+          });
+        }),
+    );
+  });
+
+  const list = (name: string) => box.querySelector(`section[aria-label="${name}"]`)?.textContent;
+  const press = (name: string) =>
+    act(async () =>
+      [...box.querySelectorAll("button")].find((one) => one.textContent === name)!.click(),
+    );
+  const type = (words: string) =>
+    act(async () => {
+      const input = box.querySelector<HTMLInputElement>('input[type="search"]')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, words);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("searches each once however often the page is drawn", async () => {
+    const scan = reply(0, { shop, by_title });
+    for (let turn = 0; turn < 3; turn += 1) {
+      await draw(scan);
+      await settle();
+    }
+    expect(searches.map((one) => one.category)).toEqual(["video_game", "vinyl"]);
+    expect(list("Video games")).toContain("Looking on IGDB…");
+  });
+
+  it("leaves the other list when one fails, and searches one category again", async () => {
+    await draw(reply(0, { shop, by_title }));
+    await act(async () => searches[0]!.refuse());
+    await act(async () => searches[1]!.answer("Record One"));
+    expect(list("Video games")).toContain("Busy for a while");
+    expect(list("Vinyl")).toContain("Record One");
+    await type("Towers");
+    await press("Video games");
+    expect(searches).toHaveLength(3);
+    await act(async () => searches[2]!.answer("Game Two"));
+    expect(list("Video games")).toContain("Searched for “Towers”");
+    expect(list("Video games")).toContain("Game Two");
+    expect(list("Vinyl")).toContain("Searched for “Invented Quest”");
+    expect(list("Vinyl")).toContain("Record One");
+  });
+
+  it("does not show a late reply to older words", async () => {
+    await draw(reply(0, { shop: { ...shop, categories: ["video_game"] }, by_title }));
+    expect(list("Vinyl")).toBeUndefined();
+    await type("Towers");
+    await press("Video games");
+    await act(async () => searches[1]!.answer("New words"));
+    await act(async () => searches[0]!.answer("Old words"));
+    expect(list("Video games")).toContain("New words");
+    expect(list("Video games")).not.toContain("Old words");
   });
 });
