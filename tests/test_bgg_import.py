@@ -16,6 +16,7 @@ from bowershelf.config import Settings
 from tests.bgg_fake import QUEUED, Bgg, build, drain, text
 from tests.conftest import PASSPHRASE, FakeClock, FakeVendors, claim, make_client
 from tests.records import add, copy
+from tests.test_covers import jpeg
 from tests.vendor_replies import bgg_collection, bgg_entry
 
 JOBS = "/api/v1/imports/jobs"
@@ -483,3 +484,36 @@ def test_calls_for_a_preview_and_a_confirm_of_45_games(
     way.ready()
     assert len(vendors.calls) == 7  # within a day, only the collection again
     print("CALLS import of 45", 5, "then", 2)
+
+
+def test_an_import_of_200_games_while_covers_are_fetched(
+    tmp_path: Path, clock: FakeClock, vendors: FakeVendors, bgg: Bgg
+) -> None:
+    keys = {"BOWERSHELF_BGG_TOKEN": "invented"}
+    settings = Settings(config_dir=tmp_path, lookup_keys=keys, store_covers=("bgg",))
+    app = build(settings, clock, vendors)
+    vendors.register(
+        "GET", "cf.geekdo-images.com", "/thumb.jpg", httpx2.Response(200, content=jpeg())
+    )
+    bgg.owns(*range(101, 301))
+    with make_client(app) as client:
+        claim(client, app)
+        for number in range(1, 11):
+            add(client, game(f"Before {number}", number))
+        way = Import(app, client, clock)
+        way.start()
+        while True:
+            app.state.covers.step()  # in between the import's own steps
+            wait = app.state.import_jobs.step()
+            if wait is None:
+                break
+            clock.advance(seconds=wait)
+        preview = way.preview()
+        app.state.covers.step()
+        assert way.confirm(preview).status_code == 201
+        assert table(app, "titles") == 210
+        asked = len(bgg.batches)
+        while app.state.covers.step():
+            pass
+        assert len(bgg.batches) == asked  # no further call for details
+        assert table(app, "covers") == 210 and table(app, "cover_jobs") == 0

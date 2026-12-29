@@ -4,6 +4,7 @@ A cover is its own record, so a title's version does not move when its picture a
 and the first edit after adding is not refused as stale.
 """
 
+import json
 import logging
 import sqlite3
 from collections.abc import Sequence
@@ -96,6 +97,33 @@ def request(writer: Writer, category: Category, before: Record | None, after: Re
         queue(writer.connection, after["id"], writer.user.id, int(writer.now.timestamp()))
 
 
+def _adder(connection: sqlite3.Connection, title_id: str) -> str:
+    """Who added the title; failing that, the first account."""
+    row = connection.execute(
+        "SELECT user_id FROM history WHERE entity_type = 'title' AND entity_id = ?"
+        " AND action = 'create' ORDER BY id LIMIT 1",
+        (title_id,),
+    ).fetchone()
+    if row is None:
+        row = connection.execute("SELECT id FROM users ORDER BY created_at, rowid").fetchone()
+    return str(row[0])
+
+
+def counts(connection: sqlite3.Connection, registry: Registry) -> dict[str, int]:
+    """How many covers are waited for, and how many were not found. No service is asked."""
+    stored = [category.key for category in registry if category.stores_covers]
+    marks = ", ".join("?" * len(stored))
+    waiting, not_found = connection.execute(
+        "SELECT COALESCE(SUM(j.state = 'waiting'), 0),"  # noqa: S608 - only placeholders
+        " COALESCE(SUM(j.state != 'waiting' AND NOT EXISTS (SELECT 1 FROM covers c"
+        "   WHERE c.title_id = j.title_id AND c.deleted_at IS NULL)), 0)"
+        " FROM cover_jobs j JOIN titles t ON t.id = j.title_id"
+        f" WHERE t.deleted_at IS NULL AND t.category IN ({marks})",
+        stored,
+    ).fetchone()
+    return {"waiting": waiting, "not_found": not_found}
+
+
 @dataclass(frozen=True)
 class _Job:
     title_id: str
@@ -122,6 +150,72 @@ class Covers:
         self._access = access
         self._tidied: float | None = None
         self._resting: dict[str, int] = {}  # category -> until
+
+    def catch_up(self) -> int:
+        """Ask once for the covers of what is already here. How many were asked for.
+
+        For a category that stores covers and has not been looked through since it could, or
+        since a new way of finding them came. Done in one write with the note that it is
+        done, so a restart half-way neither repeats nor loses anything.
+        """
+        now = int(self._clock.now().timestamp())
+        asked = 0
+        with self._database.write() as connection:
+            stored = dict(connection.execute("SELECT category, route FROM cover_backlog"))
+            for category in self._registry:
+                if category.cover is None:
+                    continue
+                if not category.stores_covers:  # switched on again, it counts as new
+                    connection.execute(
+                        "DELETE FROM cover_jobs WHERE title_id IN"
+                        " (SELECT id FROM titles WHERE category = ?)",
+                        (category.key,),
+                    )
+                    connection.execute(
+                        "DELETE FROM cover_backlog WHERE category = ?", (category.key,)
+                    )
+                    continue
+                # Without a setting its covers were fetched all along, the first way.
+                done = stored.get(category.key, 0 if category.cover_setting else 1)
+                if done >= category.cover_route:
+                    continue
+                asked += self._queue_all(connection, category, now)
+                connection.execute(
+                    "INSERT OR REPLACE INTO cover_backlog (category, route) VALUES (?, ?)",
+                    (category.key, category.cover_route),
+                )
+        return asked
+
+    def _queue_all(self, connection: sqlite3.Connection, category: Category, now: int) -> int:
+        """Queue the titles of a category that have no cover and no picture somebody chose."""
+        rows = connection.execute(
+            "SELECT t.id, t.details, j.state, j.user_id FROM titles t"
+            " LEFT JOIN cover_jobs j ON j.title_id = t.id"
+            " WHERE t.category = ? AND t.deleted_at IS NULL"
+            " AND NOT EXISTS (SELECT 1 FROM covers c"
+            "   WHERE c.title_id = t.id AND c.deleted_at IS NULL)"
+            " AND NOT EXISTS (SELECT 1 FROM cover_refusals r WHERE r.title_id = t.id)"
+            " AND NOT EXISTS (SELECT 1 FROM photos p JOIN copies c ON c.id = p.copy_id"
+            "   WHERE p.id = t.cover_photo_id AND p.deleted_at IS NULL AND c.deleted_at IS NULL)"
+            " ORDER BY t.created_at, t.rowid",
+            (category.key,),
+        ).fetchall()
+        asked = 0
+        for row in rows:
+            # A job that waits is left alone. Without a setting, only "none" is tried again.
+            if row["state"] == "waiting" or (not category.cover_setting and row["state"] != "none"):
+                continue
+            if _from_details(category, json.loads(row["details"])) is None:
+                continue
+            # created_at 0: the queue takes the newest first, so this waits behind the rest.
+            connection.execute(
+                "INSERT OR REPLACE INTO cover_jobs"
+                " (title_id, user_id, state, attempts, created_at, next_at)"
+                " VALUES (?, ?, 'waiting', 0, 0, ?)",
+                (row["id"], row["user_id"] or _adder(connection, row["id"]), now),
+            )
+            asked += 1
+        return asked
 
     def step(self) -> bool:
         """Do one job that is due. ``False`` when there was none."""

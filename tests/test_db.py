@@ -297,7 +297,7 @@ def test_data_from_v1_0_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 7
+    assert migrate(path) == 8
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -340,7 +340,7 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 7
+    assert migrate(path) == 8
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

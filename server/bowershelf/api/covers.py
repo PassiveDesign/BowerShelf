@@ -26,6 +26,12 @@ def _covers(request: Request) -> covers.Covers:
 CoversDep = Annotated[covers.Covers, Depends(_covers)]
 
 
+@router.get("/covers")
+def cover_counts(user: CurrentUser, database: DatabaseDep, registry: RegistryDep) -> dict[str, int]:
+    with database.read() as connection:
+        return covers.counts(connection, registry)
+
+
 @router.get("/covers/{cover_id}")
 def get_cover(
     cover_id: UUID,

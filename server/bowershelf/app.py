@@ -194,6 +194,7 @@ def create_app(
         app.state.lookups,
         PhotoStore(settings.config_dir / "covers"),
     )
+    app.state.covers.catch_up()
     app.state.passwords = Passwords(hasher)
     app.state.limiter = SlidingWindowLimiter(app.state.clock)
     app.state.setup_code = SetupCode(database)

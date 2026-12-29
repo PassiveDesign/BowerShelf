@@ -200,6 +200,7 @@ def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datet
         run("DELETE FROM photos WHERE id = ?", "photo")
         run("DELETE FROM covers WHERE id = ?", "cover")
         run("DELETE FROM cover_jobs WHERE title_id = ?", "title")
+        run("DELETE FROM cover_refusals WHERE title_id = ?", "title")
         run("DELETE FROM wishlist_entries WHERE id = ?", "wishlist")
         run("DELETE FROM copies WHERE id = ?", "copy")
         run("DELETE FROM title_barcodes WHERE title_id = ?", "title")

@@ -70,6 +70,7 @@ CATEGORY = Category(
     lookups=(releases.discogs_lookup(lookup.FORMAT, (lookup.FORMAT,), lookup.details),),
     vendors=releases.VENDORS,
     cover=releases.cover,
+    cover_route=2,  # since 1.2.0 the album's cover is taken when the pressing has none
     identities=releases.identities,
     filters=(
         FilterSpec("genre", "Genre", "title", "genres"),
