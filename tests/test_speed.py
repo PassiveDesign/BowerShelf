@@ -4,12 +4,15 @@ Each measure is printed as ``TIME <what> median <ms> p95 <ms>``; CI keeps them.
 """
 
 import json
+import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import asdict
 from statistics import median
+from typing import Any
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -23,6 +26,9 @@ from tests.conftest import Account, FakeClock
 from tests.records import copy, record_body
 
 MANY = 5000
+# Enough that one bad moment of a runner, a few adds in under half a second, cannot decide
+# the 95th percentile, while a slowdown of 6 % of them still does.
+ADDS = 200
 
 
 def fill(app: FastAPI, account: Account, clock: FakeClock) -> None:
@@ -36,6 +42,10 @@ def fill(app: FastAPI, account: Account, clock: FakeClock) -> None:
             write_title(writer, registry, NewTitle.model_validate(body), "AUD")
 
 
+def p95(taken: list[float]) -> float:
+    return sorted(taken)[int(len(taken) * 0.95) - 1]
+
+
 def timed(what: str, times: int, work: Callable[[int], None]) -> float:
     """The 95th percentile in milliseconds."""
     taken = []
@@ -43,10 +53,9 @@ def timed(what: str, times: int, work: Callable[[int], None]) -> float:
         started = time.perf_counter()
         work(turn)
         taken.append((time.perf_counter() - started) * 1000)
-    taken.sort()
-    p95 = taken[int(len(taken) * 0.95) - 1]
-    print(f"TIME {what} median {median(taken):.1f} p95 {p95:.1f}")
-    return p95
+    most = p95(taken)
+    print(f"TIME {what} median {median(taken):.1f} p95 {most:.1f}")
+    return most
 
 
 def test_speed_with_5000_titles(
@@ -66,7 +75,7 @@ def test_speed_with_5000_titles(
         response = client.get(f"/api/v1/titles?q=album+{turn:03}&limit=50")
         assert response.status_code == 200, response.text
 
-    adding = timed("add a title with a copy", 40, add)
+    adding = timed("add a title with a copy", ADDS, add)
     searching = timed("search", 20, search)
 
     with app.state.database.read() as connection:
@@ -80,6 +89,43 @@ def test_speed_with_5000_titles(
     timed("sync with nothing new", 5, sync)
     assert adding < 100
     assert searching < 300
+
+
+def test_an_add_is_one_write(
+    client: TestClient, account: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each wait for the disk that an add gains fails here, on any disk, however fast."""
+    said: list[str] = []
+
+    class Counted(sqlite3.Connection):
+        def execute(self, sql: str, *args: Any) -> sqlite3.Cursor:
+            said.append(sql)
+            return super().execute(sql, *args)
+
+    connections = []
+    connect = sqlite3.connect
+
+    def counted_connect(*args: Any, **kwargs: Any) -> Any:
+        connections.append(args)
+        return connect(*args, factory=Counted, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", counted_connect)
+    data = record_body("Added Once", copies=[copy(id=str(uuid4()))])
+    entry = {"type": "title", "id": str(uuid4()), "data": data}
+    response = client.post(
+        "/api/v1/sync/additions", json={"user_id": account.user_id, "entries": [entry]}
+    )
+    assert response.json()["results"][0]["status"] == "added", response.text
+    assert said.count("BEGIN IMMEDIATE") == 1
+    assert said.count("COMMIT") == 1
+    # The session's read and the write.
+    assert len(connections) == 2
+
+
+def test_the_measure_still_sees_a_slowdown() -> None:
+    assert p95([150.0] * 12 + [10.0] * 188) > 100
+    assert p95([101.0] * ADDS) > 100
+    assert p95([150.0] * 5 + [10.0] * 195) == 10
 
 
 def test_speed_of_confirming_an_import_of_2000(
