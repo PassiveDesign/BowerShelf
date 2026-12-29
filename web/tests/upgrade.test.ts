@@ -15,6 +15,7 @@ import { Import } from "../src/screens/Import";
 import old from "./offline-0.4.1.json";
 import last from "./offline-1.0.0.json";
 import latest from "./offline-1.1.0.json";
+import released from "./offline-1.2.0.json";
 
 vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
@@ -91,8 +92,17 @@ const VERSIONS = [
 
 // The same collection as v1.1.0 writes it, with a stored cover for the record.
 const PICTURED = { ...VERSIONS[1]!, version: "v1.1.0", file: latest };
+// As v1.2.0 writes it, with an addition it was refused beside the one still waiting.
+const BEFORE_TYPES = {
+  ...VERSIONS[1]!,
+  version: "v1.2.0",
+  file: released,
+  copies: ["c-board_game", "c-book", "c-cd", "c-magic", "c-video_game", "c-vinyl", "qc1", "qc2"],
+  titles: [...VERSIONS[1]!.titles.filter((name) => name !== "Waiting Game"), "Refused Disc", "Waiting Game"].sort(),
+  refused: "q2",
+};
 
-describe.each([...VERSIONS, PICTURED])("a copy from $version", (was) => {
+describe.each([...VERSIONS, PICTURED, BEFORE_TYPES])("a copy from $version", (was) => {
   it("keeps every record and what is waiting", async () => {
     await asWritten(was.file);
     const db = (await database())!;
@@ -105,6 +115,7 @@ describe.each([...VERSIONS, PICTURED])("a copy from $version", (was) => {
     expect(held.users.map((user) => user.id)).toEqual(["u1"]);
     expect((await queued(db)).map((entry) => [entry.id, entry.state])).toEqual([
       [was.queued, "waiting"],
+      ...("refused" in was ? [[was.refused, "refused"]] : []),
     ]);
   });
 
@@ -118,13 +129,49 @@ describe.each([...VERSIONS, PICTURED])("a copy from $version", (was) => {
   });
 
   // Accounts kept by v1.1.0 already name the collections that can be asked for.
-  it.skipIf(was === PICTURED)("draws the Import page with no collections offered", async () => {
+  it.skipIf(was === PICTURED || was === BEFORE_TYPES)("draws the Import page with no collections offered", async () => {
     await asWritten(was.file);
     const account = (await heldAccount())!;
     expect(account.categories.some((category) => category.accounts)).toBe(false);
     session.now = { ...account, users: [], locations: [] };
     const page = createElement(Import, { type: "magic" });
     expect(renderToString(page)).toContain("Moxfield");
+  });
+});
+
+describe("a copy from v1.2.0", () => {
+  it("answers the pages of a type and the search by type", async () => {
+    await asWritten(released);
+    expect(await local.read("/recent?category=vinyl")).toMatchObject({
+      items: [{ name: "Blue Hour" }],
+    });
+    expect(await local.read("/search?q=blue")).toMatchObject({
+      groups: [{ category: "vinyl", total: 1 }],
+    });
+  });
+
+  it("uploads the queue of v1.2.0", async () => {
+    await asWritten(released);
+    const sent: string[] = [];
+    const user = released.meta.account.user;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/api/v1", "").split("?")[0]!;
+      if (path === "/session") return json({ user, csrf_token: "c" });
+      if (path === "/sync/additions") {
+        const { entries } = JSON.parse(String(init!.body)) as { entries: { id: string }[] };
+        sent.push(...entries.map((entry) => entry.id));
+        return json({ results: entries.map(({ id }) => ({ id, status: "added", errors: [] })) });
+      }
+      if (path === "/sync") {
+        return json({ changes: [], next: "a:16", has_more: false, remaining: 0 });
+      }
+      if (path === "/categories") return json(released.meta.account.categories);
+      return json(path === "/settings" ? released.meta.account.settings : {});
+    });
+    await run();
+    expect(sent).toEqual(["q1"]);
+    expect((await queued((await database())!)).map((entry) => entry.id)).toEqual(["q2"]);
   });
 });
 

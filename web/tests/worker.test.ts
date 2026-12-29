@@ -130,6 +130,15 @@ describe("the service worker", () => {
     expect(app.fetched).toEqual([]);
   });
 
+  it("answers a type's address from the cache", async () => {
+    const app = browser("sw.js");
+    await app.run("install");
+    app.fetched.length = 0;
+    expect(await app.get("/t/vinyl?q=blue", "navigate")).toBeDefined();
+    expect(await app.get("/t/cd/wishlist", "navigate")).toBeDefined();
+    expect(app.fetched).toEqual([]);
+  });
+
   it("leaves the API and other sites alone", async () => {
     const app = browser("sw.js");
     for (const url of ["/api/v1/sync", "/api/health", `https://cards.example.test/x.jpg`]) {

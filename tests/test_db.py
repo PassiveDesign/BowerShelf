@@ -449,3 +449,35 @@ _SINCE_V041 = (
     "INSERT INTO barcode_memory VALUES (:code, 't', 'vinyl', 'Album One', NULL, NULL, :at)",
     "INSERT INTO title_keys VALUES ('t', 'discogs:1')",
 )
+
+
+def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
+    path = tmp_path / "bowershelf.db"
+    assert migrate(path) == 8
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', ?, ?, ?)",
+            (cheap_hasher().hash(PASSPHRASE), _AT, _AT),
+        )
+        for statement in (*_ONE_OF_EACH, *_SINCE_V041, *_IMPORT_JOB):
+            connection.execute(statement, {"at": _AT, "code": EAN13})
+        connection.execute("INSERT INTO cover_refusals VALUES ('t', 'coverart', 'u', ?)", (_AT,))
+        # As v1.2.0 leaves them once it has looked through both.
+        connection.execute("INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)")
+
+    def contents() -> dict[str, list[tuple[object, ...]]]:
+        with Database(path).read() as connection:
+            names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            return {
+                table: [
+                    tuple(row)
+                    for row in connection.execute(f"SELECT * FROM {table}")  # noqa: S608
+                ]
+                for table in sorted(row[0] for row in names.fetchall())
+            }
+
+    before = contents()
+    assert [table for table, rows in before.items() if not rows] == []
+    create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
+    assert contents() == before
