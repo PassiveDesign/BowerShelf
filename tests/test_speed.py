@@ -3,8 +3,10 @@
 Each measure is printed as ``TIME <what> median <ms> p95 <ms>``; CI keeps them.
 """
 
+import json
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from statistics import median
 from uuid import uuid4
 
@@ -12,6 +14,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bowershelf.api.catalogue import NewTitle, write_title
+from bowershelf.categories.contract import ImportRow
+from bowershelf.import_jobs import MOST_ROWS
+from bowershelf.lookups.contract import Found
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.writer import Writer
 from tests.conftest import Account, FakeClock
@@ -75,3 +80,48 @@ def test_speed_with_5000_titles(
     timed("sync with nothing new", 5, sync)
     assert adding < 100
     assert searching < 300
+
+
+def test_speed_of_confirming_an_import_of_2000(
+    app: FastAPI, client: TestClient, account: Account
+) -> None:
+    """The most an account's import can hold, all new, in one transaction."""
+    spec = app.state.registry.get("board_game").accounts[0]
+    job = str(uuid4())
+    with app.state.database.write() as connection:
+        connection.execute(
+            "INSERT INTO import_jobs (id, user_id, category, importer, owner, state, content,"
+            " changed_at) VALUES (?, ?, 'board_game', ?, 'shared', 'ready', 'invented', 0)",
+            (job, account.user_id, spec.key),
+        )
+        for number in range(1, MOST_ROWS + 1):
+            row = ImportRow(
+                number,
+                {},
+                name=f"Invented {number}",
+                row_key=f"bgg:{number}",
+                like_key=f"base:{number}",
+                quantity=1,
+                wants=(str(number),),
+            )
+            details = {"bgg_id": number}
+            found = Found(str(number), "", row.name, 1995, [], details)
+            connection.execute(
+                "INSERT INTO import_job_rows (job_id, line, ref, row, found)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (job, number, str(number), json.dumps(asdict(row)), json.dumps(asdict(found))),
+            )
+    preview = client.get(f"/api/v1/imports/jobs/{job}/preview")
+    assert preview.status_code == 200, preview.text
+    body = {"digest": preview.json()["digest"], "add": list(range(1, MOST_ROWS + 1))}
+
+    def confirm(turn: int) -> None:
+        reply = client.post(f"/api/v1/imports/jobs/{job}/confirm", json=body)
+        assert reply.status_code == 201, reply.text
+        assert reply.json()["added"] == MOST_ROWS
+
+    started = time.perf_counter()
+    confirm(0)
+    taken = time.perf_counter() - started
+    print(f"TIME confirm an import of {MOST_ROWS} {taken * 1000:.0f}")
+    assert taken < 30

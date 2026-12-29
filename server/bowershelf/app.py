@@ -21,6 +21,7 @@ from bowershelf.api import (
     categories,
     covers,
     health,
+    import_jobs,
     imports,
     lookups,
     needs,
@@ -204,6 +205,7 @@ def create_app(
     app.include_router(scan.router)
     app.include_router(covers.router)
     app.include_router(imports.router)
+    app.include_router(import_jobs.router)
     app.include_router(backups.router)
     app.include_router(export_api.router)
 

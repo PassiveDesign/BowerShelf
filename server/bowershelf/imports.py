@@ -14,7 +14,7 @@ from io import StringIO
 from typing import Any
 
 from bowershelf import store
-from bowershelf.categories.contract import Category, ImportRow, ImportSpec
+from bowershelf.categories.contract import Category, Importer, ImportRow
 from bowershelf.lookups.contract import Found
 from bowershelf.store import Record
 
@@ -48,8 +48,10 @@ class Plan:
     missing: list[Earlier]
     titles: dict[str, str]  # identity -> the oldest live title that has it
     owned: dict[str, int]  # title id -> how many are owned
+    # ``like_key`` of earlier rows that are not here, and whose absence says nothing.
+    unsaid: tuple[str, ...] = ()
 
-    def title_of(self, spec: ImportSpec, found: Found) -> str | None:
+    def title_of(self, spec: Importer, found: Found) -> str | None:
         return next(
             (self.titles[key] for key in spec.identities(found.details) if key in self.titles),
             None,
@@ -103,7 +105,7 @@ def _paired(rows: list[ImportRow], earlier: list[Earlier]) -> dict[int, Earlier]
 
 
 def _titles(
-    connection: sqlite3.Connection, category: str, spec: ImportSpec
+    connection: sqlite3.Connection, category: str, spec: Importer
 ) -> tuple[dict[str, str], dict[str, int]]:
     titles: dict[str, str] = {}
     for row in connection.execute(
@@ -127,15 +129,18 @@ def _titles(
 def plan(
     connection: sqlite3.Connection,
     category: Category,
-    spec: ImportSpec,
+    spec: Importer,
     owner: str,
     rows: list[ImportRow],
     matches: Mapping[int, Found | str],
+    doubtful: tuple[str, ...] = (),
 ) -> Plan:
     earlier = _earlier(connection, category.key, spec.key, owner)
     paired = _paired(rows, earlier)
     taken = {item.id for item in paired.values()}
     missing = [item for item in earlier if item.id not in taken and item.copy is not None]
+    unsaid = tuple(item.like_key for item in missing if item.like_key.startswith(doubtful))
+    missing = [item for item in missing if not item.like_key.startswith(doubtful)]
     alike = {item.like_key for item in missing}
 
     planned = []
@@ -153,7 +158,7 @@ def plan(
         else:
             planned.append(Planned(row, "changed", found, before))
     titles, owned = _titles(connection, category.key, spec)
-    return Plan(planned, missing, titles, owned)
+    return Plan(planned, missing, titles, owned, unsaid)
 
 
 def digest(text: str, owner: str, currency: str, found: Plan) -> str:
@@ -192,7 +197,7 @@ def unmatched_csv(found: Plan) -> str:
     return out.getvalue()
 
 
-def shown(spec: ImportSpec, found: Plan) -> dict[str, Any]:
+def shown(spec: Importer, found: Plan) -> dict[str, Any]:
     """The preview as it is sent."""
     lists: dict[str, list[Record]] = {"new": [], "changed": [], "removed": [], "unmatched": []}
     titles = set()

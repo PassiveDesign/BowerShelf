@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -221,6 +222,7 @@ def test_the_mark_never_reaches_the_lists_owner(
     real = {
         "title_id": [title["id"]],
         "photo_id": [photo["id"]],
+        "job_id": [str(uuid4())],  # an import's preview holds no wishlist
         "cover_id": [photo["id"]],
         "key": ["vinyl", "magic"],
         "filter_key": ["genre", "finish"],
