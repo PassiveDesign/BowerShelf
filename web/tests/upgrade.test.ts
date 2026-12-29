@@ -14,6 +14,7 @@ import { run, syncStatus } from "../src/local/sync";
 import { Import } from "../src/screens/Import";
 import old from "./offline-0.4.1.json";
 import last from "./offline-1.0.0.json";
+import latest from "./offline-1.1.0.json";
 
 vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
@@ -88,7 +89,10 @@ const VERSIONS = [
   },
 ];
 
-describe.each(VERSIONS)("a copy from $version", (was) => {
+// The same collection as v1.1.0 writes it, with a stored cover for the record.
+const PICTURED = { ...VERSIONS[1]!, version: "v1.1.0", file: latest };
+
+describe.each([...VERSIONS, PICTURED])("a copy from $version", (was) => {
   it("keeps every record and what is waiting", async () => {
     await asWritten(was.file);
     const db = (await database())!;
@@ -113,13 +117,23 @@ describe.each(VERSIONS)("a copy from $version", (was) => {
     expect(await local.read(`/titles/${was.title}`)).toMatchObject({ name: "Blue Hour" });
   });
 
-  it("draws the Import page with an account that offers no collections", async () => {
+  // Accounts kept by v1.1.0 already name the collections that can be asked for.
+  it.skipIf(was === PICTURED)("draws the Import page with no collections offered", async () => {
     await asWritten(was.file);
     const account = (await heldAccount())!;
     expect(account.categories.some((category) => category.accounts)).toBe(false);
     session.now = { ...account, users: [], locations: [] };
     const page = createElement(Import, { query: new URLSearchParams() });
     expect(renderToString(page)).toContain("Moxfield");
+  });
+});
+
+describe("a copy from v1.1.0", () => {
+  it("shows its stored cover, which is not called an album cover", async () => {
+    await asWritten(latest);
+    expect(await local.read("/titles/t-vinyl")).toMatchObject({
+      cover: { type: "cover", id: "k-vinyl", source: "coverartarchive", album: false },
+    });
   });
 });
 

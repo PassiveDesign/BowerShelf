@@ -19,9 +19,21 @@ from bowershelf import backups as module
 from bowershelf import restore, running
 from bowershelf.backups import Backup, Backups
 from bowershelf.config import Settings
-from tests.conftest import PASSPHRASE, Account, FakeClock, make_client
+from tests.conftest import PASSPHRASE, Account, FakeClock, FakeVendors, claim, make_client
 from tests.records import add, record_body
 from tests.test_backups import flip, folder, furnish, old_data, start, take
+from tests.test_covers import album_cover, cover_of, vinyl
+from tests.test_saved_covers import (
+    book,
+    book_picture,
+    described,
+    edition,
+    game,
+    game_pictures,
+    make_app,
+    sign_in,
+    thing,
+)
 
 # For the programs started here, which do not have pytest's import path.
 ENV = {**os.environ, "PYTHONPATH": str(Path(module.__file__).parents[1])}
@@ -308,7 +320,7 @@ def test_into_an_emptied_folder_with_only_the_backups(
     assert live_pictures(config) == wanted
 
 
-@pytest.mark.parametrize("schema", [5, 6])
+@pytest.mark.parametrize("schema", [5, 6, 7])
 def test_a_backup_from_before_an_upgrade_opens_again(
     tmp_path: Path, clock: FakeClock, schema: int
 ) -> None:
@@ -354,3 +366,42 @@ def test_the_commands(
     assert restored.returncode == 0, restored.stderr
     assert "Restored" in restored.stdout
     assert Backups(settings.config_dir, FakeClock(), UTC, "UTC").good()
+
+
+def test_saved_covers_come_back(tmp_path: Path, clock: FakeClock, vendors: FakeVendors) -> None:
+    keys = {"BOWERSHELF_BGG_TOKEN": "invented"}
+    settings = Settings(config_dir=tmp_path, lookup_keys=keys, store_covers=("openlibrary", "bgg"))
+    app = make_app(settings, clock, vendors)
+    edition(vendors)
+    book_picture(vendors)
+    described(vendors, thing())
+    game_pictures(vendors)
+    album_cover(vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        made = [book(client), game(client), vinyl(client, 2), game(client, 13, "Refused")]
+        while app.state.covers.step():
+            pass
+        refused = made.pop()
+        removed = cover_of(client, refused)["id"]
+        assert client.delete(f"/api/v1/covers/{removed}").status_code == 204
+        covers_made = [cover_of(client, title) for title in made]
+        wanted = live_pictures(tmp_path)
+        clock.advance(seconds=1)
+        app.state.backups.take("asked")
+    assert [cover["source"] for cover in covers_made] == ["openlibrary", "bgg", "coverartarchive"]
+    assert [cover["album"] for cover in covers_made] == [False, False, True]
+    for path in (tmp_path / "covers").rglob("*.jpg"):
+        path.unlink()
+    with sqlite3.connect(tmp_path / "bowershelf.db") as connection:
+        connection.execute("DELETE FROM cover_refusals")
+    restore.restore(tmp_path, "latest", clock)
+    assert live_pictures(tmp_path) == wanted
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        sign_in(client)
+        assert [cover_of(client, title) for title in made] == covers_made
+        for cover in covers_made:
+            assert client.get(f"/api/v1/covers/{cover['id']}").status_code == 200
+        assert cover_of(client, refused) is None
+        assert not app.state.covers.step()
