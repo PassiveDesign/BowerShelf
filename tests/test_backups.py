@@ -254,7 +254,9 @@ def test_a_missing_picture_fails_and_names_the_title(
         take(app)
     lost.write_bytes(held)
     PhotoStore(settings.config_dir / "covers").path(made["cover"], "small").unlink()
-    with pytest.raises(BackupError, match="Open Album One and choose Look for a cover"):
+    with pytest.raises(
+        BackupError, match="Open Album One and choose Look for the cover again or Remove this cover"
+    ):
         take(app)
     assert names(app) == [good.name]
     assert not list((settings.config_dir / "backups").glob(".making-*"))
@@ -269,7 +271,8 @@ def test_a_missing_cover_at_an_upgrade_says_what_the_old_version_can_do(
         take(app, "upgrade")
     assert str(refused.value) == (
         "A cover of Album One is missing on the server. Start the version you had before, "
-        "edit Album One, clear its Discogs ID or Scryfall ID and save. "
+        "edit Album One, clear its Discogs ID, Scryfall ID, Open Library ID or BoardGameGeek ID "
+        "and save. "
         "Then start this version again. You can type the ID back afterwards"
     )
     assert app.state.backups.good() == []

@@ -19,7 +19,7 @@ from bowershelf import bin as deleted_things
 from bowershelf import covers, running
 from bowershelf.__main__ import main
 from bowershelf.app import create_app
-from bowershelf.backups import Backups
+from bowershelf.backups import BackupError, Backups
 from bowershelf.config import Settings
 from tests.conftest import (
     PASSPHRASE,
@@ -739,3 +739,65 @@ def test_remove_covers_leaves_other_groups_alone(
         assert client.post(f"/api/v1/bin/{deletion}/restore").status_code == 200
         assert cover_of(client, record) == cover
         assert near(served(client, cover), RED)
+
+
+@pytest.mark.parametrize("action", ["look-again", "remove"])
+@pytest.mark.parametrize("kind", ["record", "book", "game"])
+def test_following_the_advice_works(
+    kind: str,
+    action: str,
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    edition(vendors)
+    book_picture(vendors)
+    described(vendors, thing())
+    game_pictures(vendors)
+    archive(vendors)
+    title = {"record": vinyl, "book": book, "game": game}[kind](client)
+    assert step(app)
+    cover = cover_of(client, title)
+    app.state.covers.files.path(cover["id"], "small").unlink()
+    with pytest.raises(BackupError, match="choose Look for the cover again or Remove this cover"):
+        backed_up(settings, clock)
+    if action == "remove":
+        assert client.delete(f"/api/v1/covers/{cover['id']}").status_code == 204
+    else:
+        assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+        assert step(app)
+    backed_up(settings, clock)
+
+
+@pytest.mark.parametrize("kind", ["record", "book", "game"])
+def test_following_the_advice_works_with_covers_off(
+    kind: str, tmp_path: Path, clock: FakeClock, vendors: FakeVendors, settings: Settings
+) -> None:
+    edition(vendors)
+    book_picture(vendors)
+    described(vendors, thing())
+    game_pictures(vendors)
+    archive(vendors)
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        title = {"record": vinyl, "book": book, "game": game}[kind](client)
+        assert step(app)
+        cover = cover_of(client, title)
+    app = make_app(Settings(config_dir=tmp_path), clock, vendors)
+    app.state.covers.files.path(cover["id"], "small").unlink()
+    with make_client(app) as client:
+        sign_in(client)
+        with pytest.raises(BackupError, match="clear its Discogs"):
+            backed_up(settings, clock)
+        # The other way the message gives: clear the ID.
+        number = {"record": "discogs_id", "book": "open_library_id", "game": "bgg_id"}[kind]
+        changes = {"details": {number: None}}
+        reply = client.patch(
+            f"/api/v1/titles/{title['id']}", json={"version": 1, "changes": changes}
+        )
+        assert reply.status_code == 200, reply.text
+        backed_up(settings, clock)

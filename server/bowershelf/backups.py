@@ -59,14 +59,16 @@ _PICTURES = (
         "covers",
         "SELECT v.id, t.name, v.deleted_at IS NOT NULL OR t.deleted_at IS NOT NULL"
         " FROM covers v JOIN titles t ON t.id = v.title_id",
-        "A cover of {name} is missing on the server. Open {name} and choose Look for a cover",
+        "A cover of {name} is missing on the server. Open {name} and choose Look for the cover"
+        " again or Remove this cover. If neither is there, edit it, clear its Discogs, Scryfall,"
+        " Open Library or BoardGameGeek ID and save. You can type the ID back afterwards",
     ),
 )
 # Before an upgrade only the old version can run, and it offers no new look for a stored cover.
 # Clearing the ID bins the cover, and a binned one is only noted.
 _AT_UPGRADE = {
     "covers": "A cover of {name} is missing on the server. Start the version you had before, "
-    "edit {name}, clear its Discogs ID or Scryfall ID and save. "
+    "edit {name}, clear its Discogs ID, Scryfall ID, Open Library ID or BoardGameGeek ID and save. "
     "Then start this version again. You can type the ID back afterwards"
 }
 _SIZES: tuple[Size, ...] = ("large", "small")

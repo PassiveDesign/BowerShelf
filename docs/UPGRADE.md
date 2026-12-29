@@ -25,7 +25,8 @@ shows as starting until it is done.
 Upgrade straight to 1.1.0, as above. **0.4.x and 0.5.0 cannot open the database afterwards.**
 
 If the log says a cover is missing on the server, start your old version again, edit that title, clear its
-**Discogs ID** (Magic cards: **Scryfall ID**) and save, then start the new one. You can type the ID back afterwards.
+**Discogs ID**, **Scryfall ID**, **Open Library ID** or **BoardGameGeek ID** and save, then start the new one.
+You can type the ID back afterwards.
 
 ## Going back
 

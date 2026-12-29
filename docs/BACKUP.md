@@ -18,6 +18,9 @@ nights. A picture that has not changed is stored once, however many backups use 
 
 The backups are not encrypted, and they hold the accounts. Only the user BowerShelf runs as can read them.
 
+A backup is refused when a stored cover or photo is missing from the disk, and the message says what to do
+about it.
+
 Settings shows the last good backup and any failure. Home says when the last one failed or is more than two
 days old.
 

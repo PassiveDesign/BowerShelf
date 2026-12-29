@@ -25,9 +25,20 @@ from bowershelf.config import Settings
 from bowershelf.photos import process
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.writer import Writer
-from tests.conftest import PASSPHRASE, Account, FakeClock, make_client
+from tests.conftest import PASSPHRASE, Account, FakeClock, FakeVendors, claim, make_client
 from tests.records import add, card_body, copy, record_body
+from tests.test_covers import cover_of
 from tests.test_photos import picture, upload
+from tests.test_saved_covers import (
+    book,
+    book_picture,
+    described,
+    edition,
+    game,
+    game_pictures,
+    make_app,
+    thing,
+)
 
 FORMULA = '=HYPERLINK("https://example.test")'
 NAMES = (
@@ -463,3 +474,33 @@ def test_a_phone_that_goes_away_frees_everything(
         asyncio.run(response(scope, receive, send))
     assert not list(settings.config_dir.glob(".export-*"))
     assert app.state.exports.taken == 0
+
+
+def test_saved_covers_are_not_exported(
+    tmp_path: Path, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    settings = Settings(
+        config_dir=tmp_path,
+        lookup_keys={"BOWERSHELF_BGG_TOKEN": "invented"},
+        store_covers=("openlibrary", "bgg"),
+    )
+    app = make_app(settings, clock, vendors)
+    edition(vendors)
+    book_picture(vendors)
+    described(vendors, thing())
+    game_pictures(vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        made = [book(client), game(client)]
+        while app.state.covers.step():
+            pass
+        covers_made = [cover_of(client, title)["id"] for title in made]
+        found, _ = archive(client)
+        texts = [found.read(name).decode() for name in found.namelist() if name.endswith(".json")]
+        for category in ("book", "board_game"):
+            texts.append(client.get(f"/api/v1/export/{category}.csv").text)
+        everything = "\n".join([*texts, *found.namelist()])
+    assert len(texts) == 3 and len(covers_made) == 2
+    hidden = (*covers_made, "covers", "geekdo", "covers.openlibrary.org", '"source"')
+    for word in hidden:
+        assert word not in everything, word
