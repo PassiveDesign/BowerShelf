@@ -6,18 +6,20 @@ and the first edit after adding is not refused as stale.
 
 import json
 import logging
+import os
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
 
-from bowershelf import store
+from bowershelf import migrate, restore, running, store
 from bowershelf.categories.contract import Category
-from bowershelf.categories.registry import Registry
-from bowershelf.clock import Clock
+from bowershelf.categories.registry import MODULES, Registry, load_registry
+from bowershelf.clock import Clock, format_time
 from bowershelf.db import Database
 from bowershelf.lookups.contract import (
     Access,
@@ -78,6 +80,84 @@ def forget(connection: sqlite3.Connection, title_id: str) -> None:
     connection.execute("DELETE FROM cover_jobs WHERE title_id = ?", (title_id,))
 
 
+def refused(connection: sqlite3.Connection, title_id: str) -> str | None:
+    """The service whose cover of this title somebody removed."""
+    row = connection.execute(
+        "SELECT source FROM cover_refusals WHERE title_id = ?", (title_id,)
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def allow(connection: sqlite3.Connection, title_id: str) -> None:
+    connection.execute("DELETE FROM cover_refusals WHERE title_id = ?", (title_id,))
+
+
+def remove_by_hand(writer: Writer, cover: Record) -> None:
+    """A person says a cover is wrong. It goes, and is not fetched again unless asked for."""
+    connection = writer.connection
+    writer.remove("cover", cover, uuid4().hex)
+    forget(connection, cover["title_id"])
+    connection.execute(
+        "INSERT OR REPLACE INTO cover_refusals (title_id, source, user_id, at) VALUES (?, ?, ?, ?)",
+        (
+            cover["title_id"],
+            cover["source"].removesuffix(store.ALBUM),
+            writer.user.id,
+            format_time(writer.now),
+        ),
+    )
+
+
+class NotNow(Exception):
+    """Covers cannot be removed as things are. The message says why."""
+
+
+def remove_all(config_dir: Path, word: str, clock: Clock) -> int:
+    """Remove every stored cover of one service, with the server stopped. How many showed."""
+    database_path = config_dir / "bowershelf.db"
+    if not database_path.is_file():
+        raise NotNow("There is no database there")
+    try:
+        held = running.hold(config_dir)
+    except running.InUse:
+        raise NotNow("BowerShelf is running, or a restore is. Stop it first") from None
+    try:
+        if restore.unfinished(config_dir):
+            raise NotNow("A restore was not finished. Run it again")
+        if migrate.pending(database_path) is not None:
+            raise NotNow("Start this version of BowerShelf once first")
+        removed, ids = _remove_records(Database(database_path), word, clock)
+        files = PhotoStore(config_dir / "covers")
+        for cover_id in ids:
+            files.remove(cover_id)
+        return removed
+    finally:
+        os.close(held)
+
+
+def _remove_records(database: Database, word: str, clock: Clock) -> tuple[int, list[str]]:
+    registry = load_registry(MODULES)
+    removed = 0
+    with database.write() as connection:
+        rows = connection.execute(
+            "SELECT id, deleted_at FROM covers WHERE source = ?", (word,)
+        ).fetchall()
+        if rows:
+            # In the name of the first account, so that phones learn of it.
+            first = connection.execute("SELECT id FROM users ORDER BY created_at, rowid")
+            asker = SignedInUser(first.fetchone()[0], "", "", False, 0, "")
+            writer = Writer(connection, asker, clock.now(), registry)
+        for row in rows:
+            if row["deleted_at"] is None:
+                cover = store.get(connection, "cover", row["id"])
+                assert cover is not None  # noqa: S101 - just selected
+                writer.remove("cover", cover, uuid4().hex)
+                removed += 1
+            else:  # out of its title's group: restoring the title must not revive it
+                store.set_deletion(connection, "cover", row["id"], uuid4().hex)
+    return removed, [row["id"] for row in rows]
+
+
 def request(writer: Writer, category: Category, before: Record | None, after: Record) -> None:
     """Follow a change to a title: a new source means the old cover goes and one is queued.
 
@@ -88,13 +168,16 @@ def request(writer: Writer, category: Category, before: Record | None, after: Re
     new = _key(_from_details(category, after["details"]))
     if old == new:
         return
-    cover = store.live_cover(writer.connection, after["id"])
+    connection = writer.connection
+    if before is not None:  # another thing now, so what was said of the old picture is over
+        allow(connection, after["id"])
+    cover = store.live_cover(connection, after["id"])
     if cover is not None:
         writer.remove("cover", cover, uuid4().hex)
-    if new is None or not category.stores_covers:
-        forget(writer.connection, after["id"])
+    if new is None or not category.stores_covers or refused(connection, after["id"]):
+        forget(connection, after["id"])
     else:
-        queue(writer.connection, after["id"], writer.user.id, int(writer.now.timestamp()))
+        queue(connection, after["id"], writer.user.id, int(writer.now.timestamp()))
 
 
 def _adder(connection: sqlite3.Connection, title_id: str) -> str:

@@ -29,8 +29,8 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("scan", "scans"),
     ("duplicate", "duplicates"),
 )
-# Never listed or restored. A cover is only ever deleted with its title, or replaced, and a
-# removed flag means a person kept both records.
+# Never listed or restored. A cover is deleted with its title, replaced, or removed by a person,
+# and a removed flag means a person kept both records.
 _HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate"})
 _ALL_GROUPS = " UNION ALL ".join(
     f"SELECT deletion_id, deleted_at FROM {table} WHERE deleted_at IS NOT NULL"  # noqa: S608

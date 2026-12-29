@@ -145,6 +145,16 @@ mention keeping pictures, and the licence of a picture belongs to whoever upload
 
 Switching either on is your decision.
 
+One cover can be removed on the title's page. Switching a service off stops new fetches and keeps what is
+stored. To remove all of its covers, take its word out of the variable, then run this (`bgg` or
+`openlibrary`):
+
+```sh
+docker stop bowershelf && docker run --rm --volumes-from bowershelf "$(docker inspect -f '{{.Image}}' bowershelf)" remove-covers bgg && docker start bowershelf
+```
+
+Backups made earlier still hold them until 14 newer ones exist.
+
 ## Importing from Moxfield
 
 Export your collection from Moxfield as CSV, then open **More, Import**. Choose the file, its owner, a

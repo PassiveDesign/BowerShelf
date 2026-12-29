@@ -1,7 +1,10 @@
 """Covers of books and board games, stored only when switched on."""
 
 import logging
+import os
+import sys
 from collections.abc import Iterator
+from datetime import UTC
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -12,7 +15,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from bowershelf import bin as deleted_things
+from bowershelf import covers, running
+from bowershelf.__main__ import main
 from bowershelf.app import create_app
+from bowershelf.backups import Backups
 from bowershelf.config import Settings
 from tests.conftest import (
     PASSPHRASE,
@@ -31,6 +38,7 @@ from tests.test_covers import (
     archive,
     cover_of,
     files,
+    front,
     jobs,
     jpeg,
     near,
@@ -39,7 +47,8 @@ from tests.test_covers import (
     step,
     vinyl,
 )
-from tests.vendor_replies import bgg_thing, igdb_game, ol_details
+from tests.test_photos import upload
+from tests.vendor_replies import PRIMARY, bgg_thing, discogs_release, igdb_game, ol_details
 
 OL = "openlibrary.org"
 OL_COVERS = "covers.openlibrary.org"
@@ -54,7 +63,8 @@ BOTH = ("openlibrary", "bgg")
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(config_dir=tmp_path, lookup_keys={KEY: "invented-token"}, store_covers=BOTH)
+    keys = {KEY: "invented-token", "BOWERSHELF_DISCOGS_TOKEN": "invented-key"}
+    return Settings(config_dir=tmp_path, lookup_keys=keys, store_covers=BOTH)
 
 
 def make_app(settings: Settings, clock: FakeClock, vendors: FakeVendors) -> FastAPI:
@@ -476,3 +486,256 @@ def test_an_animated_picture_becomes_a_still_one(
     assert step(app)
     stored = served(client, cover_of(client, title))
     assert near(stored, RED) and getattr(stored, "n_frames", 1) == 1
+
+
+# --- A wrong cover can be removed ---
+
+
+def with_cover(client: TestClient, app: FastAPI, vendors: FakeVendors) -> dict[str, Any]:
+    edition(vendors)
+    book_picture(vendors)
+    title = book(client)
+    assert step(app)
+    return title
+
+
+def remove(client: TestClient, title: dict[str, Any]) -> None:
+    cover = cover_of(client, title)
+    assert client.delete(f"/api/v1/covers/{cover['id']}").status_code == 204
+    assert cover_of(client, title) is None
+    assert client.get(f"/api/v1/covers/{cover['id']}").status_code == 404
+    assert client.delete(f"/api/v1/covers/{cover['id']}").status_code == 404
+
+
+def test_a_removed_cover_stays_removed(
+    tmp_path: Path, clock: FakeClock, vendors: FakeVendors, settings: Settings
+) -> None:
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        title = with_cover(client, app, vendors)
+        remove(client, title)
+        made = len(vendors.calls)
+        path = f"/api/v1/titles/{title['id']}"
+        renamed = client.patch(path, json={"version": 1, "changes": {"name": "Other"}})
+        assert renamed.status_code == 200
+        assert not step(app)
+    for words in (BOTH, (), BOTH):
+        app = make_app(
+            Settings(config_dir=tmp_path, store_covers=words, lookup_keys=settings.lookup_keys),
+            clock,
+            vendors,
+        )
+        with make_client(app) as client:
+            sign_in(client)
+            assert not step(app)
+            assert cover_of(client, title) is None and jobs(settings) == []
+    with make_client(app) as client:
+        sign_in(client)
+        gone = client.delete(f"{path}?version=2")
+        deletion = gone.headers["X-BowerShelf-Deletion-Id"]
+        assert client.post(f"/api/v1/bin/{deletion}/restore").status_code == 200
+        assert jobs(settings) == [] and not step(app)
+    assert len(vendors.calls) == made
+
+
+def test_asking_brings_it_back(
+    client: TestClient, account: Account, app: FastAPI, settings: Settings, vendors: FakeVendors
+) -> None:
+    title = with_cover(client, app, vendors)
+    remove(client, title)
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    assert cover_of(client, title) is not None
+    assert rows(settings, "SELECT * FROM cover_refusals") == []
+
+
+def test_another_id_ends_the_refusal(
+    client: TestClient, account: Account, app: FastAPI, settings: Settings, vendors: FakeVendors
+) -> None:
+    title = with_cover(client, app, vendors)
+    remove(client, title)
+    changes = {"details": {"open_library_id": "OL2M"}}
+    path = f"/api/v1/titles/{title['id']}"
+    assert client.patch(path, json={"version": 1, "changes": changes}).status_code == 200
+    assert jobs(settings) == [("waiting", 0)]
+    assert rows(settings, "SELECT * FROM cover_refusals") == []
+
+
+def test_removing_while_its_picture_is_on_the_way(
+    client: TestClient, account: Account, app: FastAPI, settings: Settings, vendors: FakeVendors
+) -> None:
+    archive(vendors)
+    title = vinyl(client)
+    assert step(app)
+    path = f"/api/v1/titles/{title['id']}/cover"
+    assert client.post(path).status_code == 202
+
+    def remove_meanwhile(request: httpx2.Request) -> httpx2.Response:
+        remove(client, title)
+        return answer(jpeg())
+
+    vendors.register("GET", "coverartarchive.org", front(1), remove_meanwhile)
+    assert step(app)
+    assert cover_of(client, title) is None and jobs(settings) == []
+    assert rows(settings, "SELECT source FROM cover_refusals") == [("coverartarchive",)]
+    assert len(files(settings)) == 2  # the removed one waits for the purge
+
+
+def test_the_live_picture_of_a_removed_cover_is_not_shown(
+    client: TestClient, account: Account, app: FastAPI, vendors: FakeVendors
+) -> None:
+    title = with_cover(client, app, vendors)
+    remove(client, title)
+    made = len(vendors.calls)
+    assert client.get(f"/api/v1/titles/{title['id']}/live-image").json() is None
+    assert len(vendors.calls) == made
+    # A record's live picture is another service's, so it is still shown.
+    archive(vendors)
+    vendors.json("api.discogs.com", "/releases/1", discogs_release())
+    record = vinyl(client)
+    assert step(app)
+    remove(client, record)
+    live = client.get(f"/api/v1/titles/{record['id']}/live-image")
+    assert live.json()["url"] == PRIMARY
+
+
+def test_a_chosen_photo_wins_over_a_saved_cover(
+    client: TestClient, account: Account, app: FastAPI, vendors: FakeVendors
+) -> None:
+    title = with_cover(client, app, vendors)
+    photo = upload(client, title["copies"][0]["id"], jpeg(BLUE)).json()["id"]
+    path = f"/api/v1/titles/{title['id']}"
+    assert (
+        client.patch(path, json={"version": 1, "changes": {"cover_photo_id": photo}}).status_code
+        == 200
+    )
+    assert cover_of(client, title) == {"type": "photo", "id": photo}
+
+
+def test_purge_forgets_refusals(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    title = with_cover(client, app, vendors)
+    remove(client, title)
+    assert client.delete(f"/api/v1/titles/{title['id']}?version=1").status_code == 204
+    clock.advance(days=31)
+    deleted_things.purge(app.state.database, app.state.photos, app.state.covers.files, clock.now())
+    assert rows(settings, "SELECT * FROM cover_refusals") == []
+    assert rows(settings, "SELECT * FROM titles") == []
+
+
+# --- All of one service at once ---
+
+
+def backed_up(settings: Settings, clock: FakeClock) -> None:
+    backups = Backups(settings.config_dir, clock, UTC, "UTC")
+    clock.advance(seconds=1)
+    backups.take("asked")
+
+
+def test_remove_covers_command(
+    tmp_path: Path,
+    clock: FakeClock,
+    vendors: FakeVendors,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        title = with_cover(client, app, vendors)
+        described(vendors, thing())
+        game_pictures(vendors)
+        played = game(client)
+        assert step(app)
+        kept = cover_of(client, played)
+        cover = cover_of(client, title)
+    held = running.hold(tmp_path)
+    with pytest.raises(covers.NotNow, match="Stop it first"):
+        covers.remove_all(tmp_path, "openlibrary", clock)
+    os.close(held)
+    assert len(files(settings)) == 4
+
+    command = ["bowershelf", "--config-dir", str(tmp_path), "remove-covers", "openlibrary"]
+    monkeypatch.setattr(sys, "argv", command)
+    main()
+    assert capsys.readouterr().out == "Removed 1 cover\n"
+    assert len(files(settings)) == 2
+    backed_up(settings, clock)
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        sign_in(client)
+        assert cover_of(client, title) is None and cover_of(client, played) == kept
+        feed = client.get("/api/v1/sync").json()["changes"]
+        assert [item["op"] for item in feed if item["id"] == cover["id"]][-1] == "delete"
+
+
+@pytest.mark.parametrize("still_on", [True, False], ids=["on", "off"])
+@pytest.mark.parametrize("kind", ["book", "game"])
+def test_a_title_restored_after_remove_covers_has_no_broken_cover(
+    kind: str,
+    still_on: bool,
+    tmp_path: Path,
+    clock: FakeClock,
+    vendors: FakeVendors,
+    settings: Settings,
+) -> None:
+    word = "openlibrary" if kind == "book" else "bgg"
+    edition(vendors)
+    book_picture(vendors)
+    described(vendors, thing())
+    game_pictures(vendors)
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        title = book(client) if kind == "book" else game(client)
+        assert step(app)
+        old = cover_of(client, title)
+        gone = client.delete(f"/api/v1/titles/{title['id']}?version=1")
+        deletion = gone.headers["X-BowerShelf-Deletion-Id"]
+    assert covers.remove_all(tmp_path, word, clock) == 0
+    assert files(settings) == []
+    words = BOTH if still_on else ()
+    later = Settings(config_dir=tmp_path, store_covers=words, lookup_keys=settings.lookup_keys)
+    app = make_app(later, clock, vendors)
+    with make_client(app) as client:
+        sign_in(client)
+        reply = client.post(f"/api/v1/bin/{deletion}/restore")
+        assert reply.status_code == 200, reply.text
+        assert "cover" not in [item["type"] for item in reply.json()["restored"]]
+        assert rows(settings, "SELECT * FROM covers WHERE deleted_at IS NULL") == []
+        assert cover_of(client, title) is None
+        assert jobs(settings) == ([("waiting", 0)] if still_on else [])
+        backed_up(settings, clock)
+        if still_on:
+            assert step(app)
+            assert cover_of(client, title)["id"] != old["id"]
+            backed_up(settings, clock)
+
+
+def test_remove_covers_leaves_other_groups_alone(
+    tmp_path: Path, clock: FakeClock, vendors: FakeVendors, settings: Settings
+) -> None:
+    archive(vendors)
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        claim(client, app)
+        record = vinyl(client)
+        assert step(app)
+        cover = cover_of(client, record)
+        gone = client.delete(f"/api/v1/titles/{record['id']}?version=1")
+    assert covers.remove_all(tmp_path, "bgg", clock) == 0
+    app = make_app(settings, clock, vendors)
+    with make_client(app) as client:
+        sign_in(client)
+        deletion = gone.headers["X-BowerShelf-Deletion-Id"]
+        assert client.post(f"/api/v1/bin/{deletion}/restore").status_code == 200
+        assert cover_of(client, record) == cover
+        assert near(served(client, cover), RED)

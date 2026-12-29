@@ -9,9 +9,10 @@ from pathlib import Path
 
 import uvicorn
 
-from bowershelf import restore, running
+from bowershelf import covers, restore, running
 from bowershelf.app import create_app
 from bowershelf.backups import Backup, BackupError, Backups, words_for_bytes
+from bowershelf.categories.registry import MODULES, load_registry
 from bowershelf.clock import SystemClock, format_time
 from bowershelf.config import ConfigError, load_settings
 
@@ -45,6 +46,15 @@ def run_restore(config_dir: Path, which: str) -> None:
         raise SystemExit(1) from None
 
 
+def run_remove_covers(config_dir: Path, word: str) -> None:
+    try:
+        removed = covers.remove_all(config_dir, word, SystemClock())
+    except covers.NotNow as error:
+        print(f"{error}. Nothing was changed.", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"Removed {removed} cover{'' if removed == 1 else 's'}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="bowershelf")
     parser.add_argument("--config-dir", type=Path, default=Path("/config"))
@@ -52,11 +62,17 @@ def main() -> None:
     commands.add_parser("backups", help="list the backups")
     restoring = commands.add_parser("restore", help="restore a backup, with the server stopped")
     restoring.add_argument("which", help="latest, before-upgrade or the name of a backup")
+    removing = commands.add_parser(
+        "remove-covers", help="remove every stored cover of a service, with the server stopped"
+    )
+    removing.add_argument("word", choices=load_registry(MODULES).cover_words())
     args = parser.parse_args()
     if args.command == "backups":
         return list_backups(args.config_dir)
     if args.command == "restore":
         return run_restore(args.config_dir, args.which)
+    if args.command == "remove-covers":
+        return run_remove_covers(args.config_dir, args.word)
     try:
         settings = load_settings(os.environ, args.config_dir)
     except ConfigError as error:

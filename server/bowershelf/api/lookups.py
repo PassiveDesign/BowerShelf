@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import StringConstraints, ValidationError
 
-from bowershelf import store
+from bowershelf import covers, store
 from bowershelf.api.catalogue import Body, CategoryKey, live_title
 from bowershelf.categories.contract import Category, LookupSpec
 from bowershelf.categories.registry import Registry, RegistryDep
@@ -212,10 +212,13 @@ def live_image(
     with database.read() as connection:
         title = live_title(connection, str(title_id))
         has_cover = store.summaries(connection, [title["id"]])[title["id"]]["cover"] is not None
+        removed = covers.refused(connection, title["id"])
     category = registry.get(title["category"])
     if has_cover or category is None:
         return None
     for spec in category.lookups:
+        if spec.key == removed:  # else a picture somebody removed comes straight back, live
+            continue
         if spec.provider is None or spec.ref is None:
             continue
         ref = spec.ref(title["details"])

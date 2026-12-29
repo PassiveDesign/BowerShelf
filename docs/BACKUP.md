@@ -83,6 +83,11 @@ To copy the folder back, from where `bowershelf-backups` is:
 docker cp bowershelf-backups/. bowershelf:/config/backups/
 ```
 
+## Stored covers and backups
+
+A backup holds every stored cover, those of books and board games too where you switched them on (see the
+README). Removing covers does not reach into backups already made: they keep them until 14 newer ones exist.
+
 ## What comes back, and what does not
 
 - Everything as it was when the backup was made. What was added on the server since is lost.

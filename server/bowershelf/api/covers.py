@@ -15,6 +15,7 @@ from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.photos import Size
 from bowershelf.security.sessions import CurrentUser
+from bowershelf.writer import Writer
 
 router = APIRouter(prefix="/api/v1")
 
@@ -55,6 +56,23 @@ def get_cover(
     )
 
 
+@router.delete("/covers/{cover_id}", status_code=204)
+def remove_cover(
+    cover_id: UUID,
+    user: CurrentUser,
+    database: DatabaseDep,
+    clock: ClockDep,
+    registry: RegistryDep,
+) -> Response:
+    """A cover's id is never used again, so no version is asked for."""
+    with database.write() as connection:
+        cover = store.get(connection, "cover", str(cover_id))
+        if cover is None or cover["deleted_at"] is not None:
+            raise api_error(404, "not_found", "There is no such cover")
+        covers.remove_by_hand(Writer(connection, user, clock.now(), registry), cover)
+    return Response(status_code=204)
+
+
 @router.post("/titles/{title_id}/cover", status_code=202)
 def look_for_cover(
     title_id: UUID,
@@ -75,5 +93,6 @@ def look_for_cover(
         title = live_title(connection, str(title_id))
         if covers.reference(registry, title) is None:
             raise nowhere
+        covers.allow(connection, title["id"])
         covers.queue(connection, title["id"], user.id, int(clock.now().timestamp()))
     return Response(status_code=202)
