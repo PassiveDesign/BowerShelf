@@ -25,6 +25,7 @@ from bowershelf.lookups.http import Web, image_address
 
 API = "https://openlibrary.org"
 _PROBE_ISBN = "9780261103573"
+_PROBE_COVER = "https://covers.openlibrary.org/b/id/240727-L.jpg?default=false"
 _MOST = 50
 _PER_ISBN = 20
 _TEXT = 500
@@ -87,6 +88,10 @@ def _probe(web: Web) -> None:
     _get(web, "/query.json", {"type": "/type/edition", "isbn_13": _PROBE_ISBN, "limit": 1})
 
 
+def _probe_cover(web: Web) -> bytes:
+    return web.get_image(OPEN_LIBRARY, _PROBE_COVER)
+
+
 OPEN_LIBRARY = Vendor(
     key="openlibrary",
     label="Open Library",
@@ -98,6 +103,7 @@ OPEN_LIBRARY = Vendor(
         ".archive.org": 1.0,
     },
     probe=_probe,
+    cover_probe=_probe_cover,
     # A cover may be passed on to one of the archive's own hosts.
     image_hosts=("covers.openlibrary.org", "archive.org", "*.archive.org"),
     notice="Book data from Open Library.",

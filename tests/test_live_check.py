@@ -5,6 +5,7 @@ import pytest
 
 from scripts.live_check import main
 from tests.conftest import FakeVendors
+from tests.test_covers import jpeg
 
 KEY = "BOWERSHELF_DISCOGS_TOKEN"
 ENV = {
@@ -65,6 +66,8 @@ def test_each_configured_provider_is_called_once(
         "PASS Open Library",
         "PASS Scryfall",
         "PASS UPCitemdb",
+        "SKIP BoardGameGeek covers: BOWERSHELF_STORE_COVERS does not name bgg",
+        "SKIP Open Library covers: BOWERSHELF_STORE_COVERS does not name openlibrary",
     ]
     assert sorted(call.url.host for call in vendors.calls) == sorted(PROBES)
 
@@ -111,6 +114,53 @@ def test_the_output_holds_no_secret(
     wanted = f"FAIL Discogs: {reason}" if reason else "PASS Discogs"
     assert wanted in output.out.splitlines()
     assert "PASS Scryfall" in output.out.splitlines()
+
+
+GEEKDO = "cf.geekdo-images.com"
+COVER = "/b/id/240727-L.jpg"
+
+
+def covers_answer(vendors: FakeVendors, content: bytes) -> None:
+    answer_all(vendors)
+    thing = f"<items><item id='13'><image>https://{GEEKDO}/a.jpg</image></item></items>"
+    vendors.register(
+        "GET", "boardgamegeek.com", "/xmlapi2/thing", httpx2.Response(200, content=thing.encode())
+    )
+    picture = httpx2.Response(200, content=content)
+    vendors.register("GET", GEEKDO, "/a.jpg", picture)
+    vendors.register("GET", "covers.openlibrary.org", COVER, picture)
+
+
+@pytest.mark.parametrize(
+    ("content", "exit_code", "result"),
+    [(jpeg(), 0, "PASS {} covers"), (b"not a picture", 1, "FAIL {} covers: failed")],
+    ids=["a picture", "broken"],
+)
+def test_one_cover_of_each_service_when_switched_on(
+    vendors: FakeVendors,
+    capsys: pytest.CaptureFixture[str],
+    content: bytes,
+    exit_code: int,
+    result: str,
+) -> None:
+    covers_answer(vendors, content)
+    env = {**ENV, "BOWERSHELF_STORE_COVERS": "openlibrary,bgg"}
+    assert run(vendors, env) == exit_code
+    lines = capsys.readouterr().out.splitlines()
+    for label in ("BoardGameGeek", "Open Library"):
+        assert result.format(label) in lines
+    asked = [call.url.host for call in vendors.calls]
+    assert asked.count(GEEKDO) == asked.count("covers.openlibrary.org") == 1
+
+
+def test_a_cover_without_its_key_is_skipped(
+    vendors: FakeVendors, capsys: pytest.CaptureFixture[str]
+) -> None:
+    covers_answer(vendors, jpeg())
+    assert run(vendors, {"BOWERSHELF_STORE_COVERS": "bgg"}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "SKIP BoardGameGeek covers: BOWERSHELF_BGG_TOKEN is not set" in lines
+    assert GEEKDO not in [call.url.host for call in vendors.calls]
 
 
 def test_unusable_settings(vendors: FakeVendors, capsys: pytest.CaptureFixture[str]) -> None:

@@ -56,11 +56,22 @@ def _probe(web: Web) -> None:
     get(web, "/thing", {"id": 13})
 
 
+def _probe_cover(web: Web) -> bytes:
+    """The picture of one well-known game: the original, or failing that the thumbnail."""
+    item = _things(web, 13).find("item")
+    for tag in ("image", "thumbnail"):
+        address = None if item is None else _picture((item.findtext(tag) or "").strip())
+        if address is not None:
+            return web.get_image(BGG, address)
+    raise NotFound("BoardGameGeek has no picture of it")
+
+
 BGG = Vendor(
     key="bgg",
     label="BoardGameGeek",
     hosts={"boardgamegeek.com": 5.0, "cf.geekdo-images.com": 2.0},
     probe=_probe,
+    cover_probe=_probe_cover,
     needs=(KEY_NAME,),
     image_hosts=("cf.geekdo-images.com",),
     notice="Game data from BoardGameGeek. Powered by BGG.",

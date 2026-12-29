@@ -83,6 +83,7 @@ class Vendor:
     remaining_header: str = ""
     reset_header: str = ""
     page: str = ""  # its web site, for the About page
+    cover_probe: Callable[["Web"], bytes] | None = None  # one public picture
 
 
 @dataclass(frozen=True)
