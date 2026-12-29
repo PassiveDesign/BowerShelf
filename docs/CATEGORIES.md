@@ -18,6 +18,8 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `lookups` | `LookupSpec(key, label, inputs, provider, ref)`, with `compare`, `scans`, `claims`, `shop` and `shop_claims` as needed; see Lookups below |
 | `vendors` | Every `Vendor` its lookups and covers use |
 | `cover` | Optional: from a title's details, the `CoverRef` to fetch, or `None` |
+| `cover_setting` | Optional: the word in `BOWERSHELF_STORE_COVERS` that lets its covers be stored. It is the key of one of its vendors |
+| `cover_route` | Raise it when covers can be found in a new way: titles without one are then looked for once more |
 | `imports` | `ImportSpec(key, label, hint, read, match, identities)` for files it can bring in |
 | `accounts` | `AccountImport` for collections a service keeps under an account's name; see below |
 | `filters` | `FilterSpec(key, label, scope, path)`, `scope` being `title` or `copy` |
@@ -41,8 +43,14 @@ These live in the category's folder or in `server/bowershelf/lookups/`; no other
 - A provider has a `vendor` (`None` if it needs no service), `search(access, by, text)`, which returns
   candidates, and `fetch(access, ref, fresh)`, which returns one thing as a draft. `ref` reads the
   vendor's id back from a title's details.
-- A cover source has a `key` and `image(access, ref)`, raising `NotFound` when there is no picture. Never
-  return one whose terms do not allow keeping it.
+- A cover source has a `key`, a `batch`, `pictures(access, ref, also)` and `forget(access, ref)`. `pictures`
+  gives `CoverPicture(data, album)` best first, and the first that can be read is kept; it gives none, or raises
+  `NotFound`, when there is none. `batch` is how many refs one call can ask about, and `also` holds others that
+  wait, so that they may be asked about in the same call. `forget` drops kept answers, for a new look. Never
+  return a picture whose terms forbid keeping it. Where the terms leave it open, the category needs a
+  `cover_setting`, so that whoever runs the server decides.
+- A provider's `Found.picture` is the best picture to keep, if one may be. A `Vendor.cover_probe` fetches one
+  public picture for `scripts/live_check.py`.
 - An importer's `read` turns a file into `ImportRow`s, `match` finds each row's thing by line or says why
   not, and `identities` says which details make two titles the same.
 

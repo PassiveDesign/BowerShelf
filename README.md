@@ -117,8 +117,11 @@ being shown first. Adding by hand always works.
   its matches without another tap, for video games or board games as the shop's category says, or both.
 - **Cards:** Scryfall. No key.
 - **Covers:** from the Cover Art Archive (found through MusicBrainz) and from Scryfall, fetched in the
-  background. Pictures from Discogs, Open Library, IGDB, BoardGameGeek and shop lists are never stored; one
-  may be shown while you are online.
+  background. When the Cover Art Archive has nothing for your pressing, the album's cover is used, and the
+  title's page says "Album cover: your pressing may look different". Books and board games get stored covers
+  only if you switch them on: see [Saved covers](#saved-covers). Pictures from Discogs, IGDB and shop lists are
+  never stored; one may be shown while you are online. Titles you already have are looked through once after an
+  upgrade or a new switch, slowly and in the background: a large collection takes hours.
 
 To check that the server can reach each service, once it is deployed:
 
@@ -130,7 +133,7 @@ It prints one `PASS`, `FAIL` or `SKIP` line for each and no key.
 
 Data provided by Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or
 endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data and images from Scryfall.
-Book data from Open Library. Game data from IGDB.com and BoardGameGeek (Powered by BGG).
+Book data and covers from Open Library. Game data from IGDB.com and BoardGameGeek (Powered by BGG).
 
 ## Saved covers
 

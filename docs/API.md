@@ -1,7 +1,7 @@
-# API, version 1.1.0
+# API, version 1.2.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.1.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.2.0"}`.
 
 ## Accounts and sessions
 
@@ -85,7 +85,8 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 - Each listed title has `summary`: `copies`, `quantity`, `owners`, `location_ids`, `lowest_price`,
   `wanted_by` and `cover`.
 - `cover` is `{"type": "photo" | "cover", "id": "..."}` or `null`: the chosen photo, else the stored vendor
-  cover, else the oldest photo. **Changed in 0.3.0:** it was a photo id.
+  cover, else the oldest photo. A `cover` of type `cover` also has `source` (the service it came from) and
+  `album` (`true` when it is the album's picture, not this pressing's). **Changed in 0.3.0:** it was a photo id.
 - Sorts are `name`, `created_at`, `year`, `price` (the cheapest copy; no currency conversion) and, with
   `category`, that category's own. Category filters need `category`.
 - `category` and `title_id` cannot change. Inside `details`, a key left out stays as it is and `null` clears it.
@@ -130,13 +131,15 @@ Lookups only suggest. None of these writes a record.
 | `POST /api/v1/lookups/fetch` | `category`, `lookup`, `ref`, `fresh?` | `{ref, link, draft: {name, year, barcodes, details}, image}`; `fresh` skips the cache |
 | `POST /api/v1/scan` | `code`, `again?`, `shop?` | `{code, remembered, found, shop, by_title}`; see Scanning below |
 | `POST /api/v1/scan/shop` | `code` | `{shop, by_title}`: asks only the shop list |
-| `GET /api/v1/lookups` | | One per service: `{key, label, needs, configured, state, notice, page}` |
+| `GET /api/v1/lookups` | | One per service: `{key, label, needs, configured, state, notice, page, stores_covers}` |
 | `POST /api/v1/lookups/{service}/check` | | Calls the service once and returns the same item |
 | `GET /api/v1/titles/{id}/live-image` | | `{url, link}` or `null`: a vendor picture to show while online |
 
 - `category` is `vinyl` or `cd` with `lookup` `discogs` (`by`: `barcode`, `text`, `release_url`), `book` with
   `openlibrary` (`isbn`, `text`), `video_game` with `igdb` (`text`), `board_game` with `bgg` (`text`), or
   `magic` with `scryfall` (`text`, `set_number`, such as `isd 51`).
+- `stores_covers` is `true` or `false` for a service whose covers `BOWERSHELF_STORE_COVERS` can switch on
+  (`openlibrary`, `bgg`), and `null` for every other.
 - `needs` names environment variables, never their values. `state` is `no_key`, `unused`, `ok`, `busy`,
   `refused` or `failed`.
 - Errors: 409 `lookup_not_configured` (names the variable), 422 `bad_lookup`, `unknown_lookup` or
@@ -164,12 +167,16 @@ A scan asks each service at most once. `code` is a barcode; a bad one is `422 ba
 
 | Request | Notes |
 |---|---|
+| `GET /api/v1/covers` | `{waiting, not_found}`: titles whose cover is waited for, and titles it was not found for. No service is asked |
 | `GET /api/v1/covers/{id}?size=small\|large` | `image/jpeg`; sign-in needed |
-| `POST /api/v1/titles/{id}/cover` | Look for the cover again. 202, or 409 `no_cover_source` |
+| `DELETE /api/v1/covers/{id}` | 204: remove a wrong cover. It is not fetched again unless asked for. 404 when there is no such cover |
+| `POST /api/v1/titles/{id}/cover` | Look for the cover again, from the start. 202, or 409 `no_cover_source` |
 
-A title with a `discogs_id` or `scryfall_id` gets its cover in the background, after the reply. A cover is a
-record of its own, so the title's `version` does not change. It is deleted, restored and purged with its
-title.
+A cover is fetched in the background, after the reply, for a title with a `discogs_id` or `scryfall_id`, and,
+when `BOWERSHELF_STORE_COVERS` names the service, with an `open_library_id` (`openlibrary`) or a `bgg_id`
+(`bgg`). A record or CD whose pressing has no picture gets the album's, marked as such. A cover is a record of
+its own, so the title's `version` does not change. It is deleted, restored and purged with its title. In the
+sync feed its `source` ends in `:album` when it is the album's.
 
 ## Import
 

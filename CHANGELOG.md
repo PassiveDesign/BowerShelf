@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0
+
+- **Album covers for records and CDs:** when there is no picture of your pressing, the album's is used, and the
+  title's page says that your pressing may look different. An exact cover found later replaces it.
+- **Saved covers for books and board games**, from Open Library and BoardGameGeek, **off by default**: switch
+  them on with `BOWERSHELF_STORE_COVERS`. Saved covers show in lists and offline.
+- **Titles you already have** are looked through once, slowly and in the background.
+- **Remove this cover** on a title's page takes away a wrong one, for good unless you ask again.
+  `remove-covers` removes all of one service's.
+- Settings says how many covers are waiting and how many were not found, and which are being saved.
+- Fixed: an import preview's error stayed after it had come; an error from BoardGameGeek read as a game with no
+  details; a new scan answer kept the old name-search lists.
+- **Upgrading:** the database gains two tables. 1.1.0 cannot open it afterwards; a backup is taken first. See
+  [docs/UPGRADE.md](docs/UPGRADE.md).
+
 ## 1.1.0
 
 - **A scanned game shows its matches at once**, for video games or board games as the shop says, or both. You
