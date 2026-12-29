@@ -4,7 +4,7 @@ A search is kept under a digest of its words, because they may be a shop's, and 
 BoardGameGeek answered is in it. Its values are kept as sent.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, replace
 from typing import Any
 from xml.etree import ElementTree
@@ -14,9 +14,11 @@ from bowershelf.lookups.contract import (
     Access,
     BadQuery,
     Candidate,
+    CoverPicture,
     Found,
     NotFound,
     Results,
+    Unreadable,
     Vendor,
 )
 from bowershelf.lookups.http import Web, image_address
@@ -48,7 +50,7 @@ def _probe(web: Web) -> None:
 BGG = Vendor(
     key="bgg",
     label="BoardGameGeek",
-    hosts={"boardgamegeek.com": 5.0},
+    hosts={"boardgamegeek.com": 5.0, "cf.geekdo-images.com": 2.0},
     probe=_probe,
     needs=(KEY_NAME,),
     image_hosts=("cf.geekdo-images.com",),
@@ -112,6 +114,7 @@ def _found(item: ElementTree.Element) -> Found | None:
     if number is None or not name:
         return None
     thumbnail = (item.findtext("thumbnail") or "").strip()
+    original = (item.findtext("image") or "").strip()
     return Found(
         ref=str(number),
         link=f"{PAGE}{number}",
@@ -120,6 +123,7 @@ def _found(item: ElementTree.Element) -> Found | None:
         barcodes=[],
         details={**_thing(item), "bgg_id": number},
         image=_picture(thumbnail),
+        picture=_picture(original),
     )
 
 
@@ -147,6 +151,33 @@ def things(access: Access, refs: Sequence[str]) -> dict[str, Found]:
     }
     access.cache.put_many(BGG, {f"thing:{ref}": asdict(one) for ref, one in found.items()})
     return found
+
+
+class GameCover:
+    """A game's picture. Asking about one game asks about others that wait, too."""
+
+    key = "bgg"
+    batch = MOST_IDS
+
+    def pictures(self, access: Access, ref: str, also: Sequence[str]) -> Iterator[CoverPicture]:
+        found = kept(access, [ref]).get(ref)
+        if found is None:
+            known = kept(access, also)
+            batch = [ref, *(other for other in also if other not in known)][:MOST_IDS]
+            found = things(access, batch).get(ref)
+        if found is None:
+            raise NotFound("BoardGameGeek has nothing like that")
+        for address in (found.picture, found.image):  # the original, then the thumbnail
+            if address is None:
+                continue
+            try:
+                data = access.web.get_image(BGG, address)
+            except (NotFound, Unreadable):  # gone, or past the limits
+                continue
+            yield CoverPicture(data)
+
+    def forget(self, access: Access, ref: str) -> None:
+        access.cache.remove(BGG, [f"thing:{ref}"])
 
 
 class Bgg:

@@ -5,7 +5,14 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, model_validator
 
 from bowershelf.categories.board_game import collection
-from bowershelf.categories.board_game.bgg import BGG, MOST_IDS, Bgg, kept, things
+from bowershelf.categories.board_game.bgg import (
+    BGG,
+    MOST_IDS,
+    Bgg,
+    GameCover,
+    kept,
+    things,
+)
 from bowershelf.categories.contract import (
     AccountImport,
     BarcodePolicy,
@@ -17,6 +24,7 @@ from bowershelf.categories.contract import (
     Text,
     ViewSpec,
 )
+from bowershelf.lookups.contract import CoverRef
 from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, levels
 
 Texts = Annotated[list[Text], Field(max_length=100)]
@@ -51,6 +59,11 @@ class CopyDetails(Details):
 def _ref(details: dict[str, Any]) -> str | None:
     number = details.get("bgg_id")
     return str(number) if isinstance(number, int) else None
+
+
+def _cover(details: dict[str, Any]) -> CoverRef | None:
+    number = _ref(details)
+    return None if number is None else CoverRef(GameCover(), number)
 
 
 def _identities(details: dict[str, Any]) -> tuple[str, ...]:
@@ -114,6 +127,8 @@ CATEGORY = Category(
         ),
     ),
     vendors=(BGG, UPCITEMDB),
+    cover=_cover,
+    cover_setting=BGG.key,
     identities=_identities,
     accounts=(
         AccountImport(

@@ -4,7 +4,7 @@ One ISBN can be two editions, so every edition found is offered and none is pick
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict
 from datetime import date
 from typing import Any
@@ -14,6 +14,7 @@ from bowershelf.lookups.contract import (
     Access,
     BadQuery,
     Candidate,
+    CoverPicture,
     Failed,
     Found,
     NotFound,
@@ -89,7 +90,13 @@ def _probe(web: Web) -> None:
 OPEN_LIBRARY = Vendor(
     key="openlibrary",
     label="Open Library",
-    hosts={"openlibrary.org": 1.0},
+    # A stored cover is asked for at covers.openlibrary.org, which passes it on to the archive.
+    hosts={
+        "openlibrary.org": 1.0,
+        "covers.openlibrary.org": 1.0,
+        "archive.org": 1.0,
+        ".archive.org": 1.0,
+    },
     probe=_probe,
     # A cover may be passed on to one of the archive's own hosts.
     image_hosts=("covers.openlibrary.org", "archive.org", "*.archive.org"),
@@ -127,9 +134,9 @@ def _whole(value: object, most: int) -> int | None:
     return value if type(value) is int and 0 < value <= most else None
 
 
-def _cover(covers: object) -> str | None:
+def _cover(covers: object, size: str = "M") -> str | None:
     number = next((c for c in _items(covers) if _whole(c, 10**12)), None)
-    return None if number is None else f"https://covers.openlibrary.org/b/id/{number}-M.jpg"
+    return None if number is None else f"https://covers.openlibrary.org/b/id/{number}-{size}.jpg"
 
 
 def publish_date(text: str) -> str | None:
@@ -291,6 +298,8 @@ class OpenLibrary:
             except ValueError:
                 continue
         published = publish_date(_text(details.get("publish_date")))
+        # Without "default=false" a missing picture is answered with a blank one.
+        large = _cover(details.get("covers"), "L")
         series = _first(details.get("series"))
         number = ""
         if numbered := _NUMBERED.fullmatch(series):
@@ -321,4 +330,21 @@ class OpenLibrary:
             barcodes=[isbn] if isbn else [],
             details={key: value for key, value in values.items() if value not in (None, "", [])},
             image=image_address(OPEN_LIBRARY, _cover(details.get("covers"))),
+            picture=image_address(OPEN_LIBRARY, large and f"{large}?default=false"),
         )
+
+
+class EditionCover:
+    """The front of one edition, asked for by its Open Library id."""
+
+    key = "openlibrary"
+    batch = 1
+
+    def pictures(self, access: Access, ref: str, also: Sequence[str]) -> Iterator[CoverPicture]:
+        picture = OpenLibrary().fetch(access, ref, False).picture
+        if picture is None:
+            raise NotFound("Open Library has no cover of that edition")
+        yield CoverPicture(access.web.get_image(OPEN_LIBRARY, picture))
+
+    def forget(self, access: Access, ref: str) -> None:
+        access.cache.remove(OPEN_LIBRARY, [f"edition:{ref}"])

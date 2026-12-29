@@ -7,9 +7,10 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
+from bowershelf.app import create_app
 from bowershelf.config import Settings
 from bowershelf.db import Database
-from tests.conftest import Account, FakeVendors
+from tests.conftest import Account, FakeVendors, cheap_hasher, claim, make_client
 from tests.records import add, record_body
 from tests.test_photos import picture, upload
 from tests.vendor_replies import (
@@ -177,6 +178,21 @@ def test_signing_in_and_the_cross_site_check_cover_the_routes(
     assert raw_client.post("/api/v1/lookups/discogs/check").status_code == 403
     assert raw_client.get("/api/v1/lookups").status_code == 401
     assert vendors.calls == []
+
+
+@pytest.mark.parametrize("words", [(), ("openlibrary",), ("openlibrary", "bgg")])
+def test_which_services_store_covers(
+    tmp_path: Path, vendors: FakeVendors, words: tuple[str, ...]
+) -> None:
+    settings = Settings(config_dir=tmp_path, store_covers=words)
+    app = create_app(settings, hasher=cheap_hasher(), transport=vendors, background=False)
+    with make_client(app) as client:
+        claim(client, app)
+        listed = client.get("/api/v1/lookups").json()
+    found = {item["key"]: item["stores_covers"] for item in listed}
+    assert found.pop("openlibrary") is ("openlibrary" in words)
+    assert found.pop("bgg") is ("bgg" in words)
+    assert set(found.values()) == {None}
 
 
 def test_checking_a_service(client: TestClient, account: Account, vendors: FakeVendors) -> None:

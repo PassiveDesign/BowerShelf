@@ -169,7 +169,7 @@ def test_a_whole_import_with_location_and_owner(
         [one] = title["copies"]
         assert (one["owner"], one["location_id"], one["quantity"]) == (user, shelf, 1)
     assert way.job()["state"] == "done" and table(app, "import_job_rows") == 0
-    # No picture of theirs is stored or asked for.
+    # No picture of theirs is stored or asked for, unless switched on.
     for folder in ("photos", "covers"):
         assert list((settings.config_dir / folder).rglob("*.*")) == []
     assert table(app, "cover_jobs") == 0

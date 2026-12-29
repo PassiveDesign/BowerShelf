@@ -127,6 +127,7 @@ class Found:
     barcodes: list[str]
     details: dict[str, Any]
     image: str | None = None
+    picture: str | None = None  # the best picture to keep, if one may be
 
 
 @dataclass(frozen=True)

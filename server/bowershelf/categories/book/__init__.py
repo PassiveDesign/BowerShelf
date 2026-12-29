@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, Field, StringConstraints
 
 from bowershelf.categories.book.isbn import isbn13
-from bowershelf.categories.book.openlibrary import OPEN_LIBRARY, OpenLibrary
+from bowershelf.categories.book.openlibrary import OPEN_LIBRARY, EditionCover, OpenLibrary
 from bowershelf.categories.contract import (
     BarcodePolicy,
     Category,
@@ -17,6 +17,7 @@ from bowershelf.categories.contract import (
     ViewSpec,
 )
 from bowershelf.categories.dates import PartialDate
+from bowershelf.lookups.contract import CoverRef
 
 Texts = Annotated[list[Text], Field(max_length=100)]
 Isbn = Annotated[str, StringConstraints(max_length=20), AfterValidator(isbn13)]
@@ -45,6 +46,11 @@ class CopyDetails(Details):
 def _ref(details: dict[str, Any]) -> str | None:
     ref = details.get("open_library_id")
     return ref if isinstance(ref, str) and ref else None
+
+
+def _cover(details: dict[str, Any]) -> CoverRef | None:
+    ref = _ref(details)
+    return None if ref is None else CoverRef(EditionCover(), ref)
 
 
 def _identities(details: dict[str, Any]) -> tuple[str, ...]:
@@ -99,6 +105,8 @@ CATEGORY = Category(
         ),
     ),
     vendors=(OPEN_LIBRARY,),
+    cover=_cover,
+    cover_setting=OPEN_LIBRARY.key,
     identities=_identities,
     filters=(
         FilterSpec("author", "Author", "title", "authors"),
