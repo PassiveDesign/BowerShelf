@@ -5,6 +5,9 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      # openlibrary, bgg or both keeps their covers. Read "Saved covers" in the README first.
+      BOWERSHELF_STORE_COVERS: "${BOWERSHELF_STORE_COVERS:-}"
     ports:
       - "${BOWERSHELF_PORT:-8485}:${BOWERSHELF_PORT:-8485}"
     volumes:

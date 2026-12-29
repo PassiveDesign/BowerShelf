@@ -31,6 +31,22 @@ def test_empty_values_mean_default(tmp_path: Path) -> None:
     assert load_settings(env, tmp_path) == Settings(tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("value", "words"),
+    [
+        ("", ()),
+        (" , ,", ()),
+        ("bgg", ("bgg",)),
+        ("openlibrary,bgg", ("openlibrary", "bgg")),
+        (" OpenLibrary , BGG ", ("openlibrary", "bgg")),
+        ("bgg,bgg,Bgg", ("bgg",)),
+        ("nonsense;;", ("nonsense;;",)),
+    ],
+)
+def test_store_covers(tmp_path: Path, value: str, words: tuple[str, ...]) -> None:
+    assert load_settings({"BOWERSHELF_STORE_COVERS": value}, tmp_path).store_covers == words
+
+
 def test_values_are_read(tmp_path: Path) -> None:
     env = {
         "BOWERSHELF_PORT": "9000",

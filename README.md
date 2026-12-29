@@ -81,6 +81,7 @@ Set these in the environment, or copy `.env.example` to `.env` beside `docker-co
 | `BOWERSHELF_IGDB_CLIENT_SECRET` | none | The secret of the same application |
 | `BOWERSHELF_BGG_TOKEN` | none | Your BoardGameGeek token, for board games |
 | `BOWERSHELF_CONTACT_EMAIL` | none | Told to Open Library, MusicBrainz and the Cover Art Archive, which ask for a contact |
+| `BOWERSHELF_STORE_COVERS` | none | `openlibrary`, `bgg` or both, comma-separated: keep their covers. See [Saved covers](#saved-covers) |
 
 Behind a reverse proxy, set `BOWERSHELF_TRUSTED_PROXIES` to the proxy's address. Without it, everyone shares one
 sign-in limit and the session cookie is not marked `Secure`.
@@ -130,6 +131,19 @@ It prints one `PASS`, `FAIL` or `SKIP` line for each and no key.
 Data provided by Discogs. This application uses Discogs’ API but is not affiliated with, sponsored or
 endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Card data and images from Scryfall.
 Book data from Open Library. Game data from IGDB.com and BoardGameGeek (Powered by BGG).
+
+## Saved covers
+
+Off unless you switch it on. `BOWERSHELF_STORE_COVERS=openlibrary,bgg` keeps covers of books and board games
+on your server, so that they show in lists and offline.
+
+**Open Library** asks that its cover service is not crawled or used for bulk download, and likes a link back.
+It does not say whether a copy may be kept.
+
+**BoardGameGeek** allows non-commercial use of its data with credit and without changes. Its terms do not
+mention keeping pictures, and the licence of a picture belongs to whoever uploaded it.
+
+Switching either on is your decision.
 
 ## Importing from Moxfield
 

@@ -9,6 +9,7 @@ from pydantic import Field, ValidationError
 from bowershelf.categories import magic, vinyl
 from bowershelf.categories.contract import Category, Details, FilterSpec, SortSpec, Text
 from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
+from bowershelf.lookups.contract import Vendor
 from scripts.describe_categories import described
 from tests.conftest import Account
 
@@ -142,3 +143,28 @@ def test_endpoint_needs_sign_in(client: TestClient) -> None:
 def test_the_web_tests_see_the_current_categories() -> None:
     file = Path(__file__).parents[1] / "web" / "tests" / "categories.json"
     assert file.read_text("utf-8") == described(), "run scripts/describe_categories.py"
+
+
+def test_storing_switches_a_category_off() -> None:
+    service = Vendor("example", "Example", {"example.test": 1.0}, lambda web: None)
+    switched = replace(
+        vinyl.CATEGORY,
+        key="invented",
+        vendors=(*vinyl.CATEGORY.vendors, service),
+        cover_setting="example",
+    )
+    registry = Registry([switched, vinyl.CATEGORY])
+    assert registry.cover_words() == ["example"]
+
+    def stores(words: tuple[str, ...]) -> dict[str, bool]:
+        return {category.key: category.stores_covers for category in registry.storing(words)}
+
+    assert stores(()) == {"invented": False, "vinyl": True}
+    assert stores(("example", "other")) == {"invented": True, "vinyl": True}
+    assert registry.storing(()).cover_words() == ["example"]
+    for broken in (
+        replace(switched, cover_setting="nobody"),
+        replace(switched, cover=None),
+    ):
+        with pytest.raises(RegistryError):
+            Registry([broken])

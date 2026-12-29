@@ -3,6 +3,7 @@
 import importlib
 import re
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from typing import Annotated, Any, cast
 
 from fastapi import Depends, Request
@@ -119,6 +120,11 @@ def _check(category: Category) -> None:
     for account in category.accounts:
         if account.vendor not in category.vendors:
             raise RegistryError(f"{category.key}: import {account.key} uses an unlisted service")
+    if category.cover_setting and (
+        category.cover is None
+        or category.cover_setting not in {vendor.key for vendor in category.vendors}
+    ):
+        raise RegistryError(f"{category.key}: cover_setting needs a cover and a listed service")
     importers = [spec.key for spec in category.imports]
     importers += [account.key for account in category.accounts]
     if len(importers) != len(set(importers)):
@@ -159,6 +165,20 @@ class Registry:
         """Every outside service any category uses, once each."""
         found = {vendor.key: vendor for category in self for vendor in category.vendors}
         return list(found.values())
+
+    def cover_words(self) -> list[str]:
+        """The words BOWERSHELF_STORE_COVERS knows."""
+        return sorted({category.cover_setting for category in self if category.cover_setting})
+
+    def storing(self, words: Iterable[str]) -> "Registry":
+        """This registry with covers off for each category whose word is not given."""
+        given = set(words)
+        return Registry(
+            replace(category, covers_on=False)
+            if category.cover_setting and category.cover_setting not in given
+            else category
+            for category in self
+        )
 
 
 def load_registry(modules: list[str]) -> Registry:

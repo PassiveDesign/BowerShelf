@@ -22,7 +22,7 @@ def describe(category: Category) -> dict[str, Any]:
         "details_version": category.details_version,
         "allows_stacks": category.allows_stacks,
         "barcodes": category.barcodes,
-        "stores_covers": category.cover is not None,
+        "stores_covers": category.stores_covers,
         # By hand: a provider is code, not something to send.
         "lookups": [
             {

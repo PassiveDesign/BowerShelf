@@ -51,3 +51,12 @@ def test_the_lookup_keys_are_masked_and_empty(name: str) -> None:
     [key] = [c for c in configs("Variable") if c.attrib["Target"] == name]
     assert (key.attrib["Mask"], key.attrib["Required"]) == ("true", "false")
     assert not key.attrib["Default"] and not key.text
+
+
+def test_the_saved_covers_setting_is_everywhere_and_off() -> None:
+    for name in (".env.example", "docker-compose.yml", "README.md"):
+        assert "BOWERSHELF_STORE_COVERS" in (ROOT / name).read_text("utf-8"), name
+    [setting] = [c for c in configs("Variable") if c.attrib["Target"] == "BOWERSHELF_STORE_COVERS"]
+    assert (setting.attrib["Mask"], setting.attrib["Required"]) == ("false", "false")
+    assert not setting.attrib["Default"] and not setting.text
+    assert "BOWERSHELF_STORE_COVERS=\n" in (ROOT / ".env.example").read_text("utf-8")

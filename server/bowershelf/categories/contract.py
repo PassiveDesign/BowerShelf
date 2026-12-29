@@ -178,9 +178,18 @@ class Category:
     vendors: tuple[Vendor, ...] = ()  # the outside services it uses
     # Where a title's cover can be fetched from, going by its details.
     cover: Callable[[dict[str, Any]], CoverRef | None] | None = None
+    # The word in BOWERSHELF_STORE_COVERS that lets its covers be stored. "": they always are.
+    cover_setting: str = ""
+    covers_on: bool = True  # set by Registry.storing, not by a module
+    # Raise it when covers can be found in a new way: see Covers.catch_up.
+    cover_route: int = 1
     imports: tuple[ImportSpec, ...] = ()
     accounts: tuple[AccountImport, ...] = ()  # collections asked for by name
     # What makes two titles the same, going by their details. See duplicates.py.
     identities: Callable[[dict[str, Any]], tuple[str, ...]] | None = None
     # Names of export columns, where the field's key with spaces is not good enough.
     column_names: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def stores_covers(self) -> bool:
+        return self.cover is not None and self.covers_on

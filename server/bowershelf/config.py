@@ -39,6 +39,8 @@ class Settings:
     time_zone: str = "UTC"
     # By variable name. Kept out of repr, so that a logged Settings shows no key.
     lookup_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
+    # The services whose covers may be kept. Which words are known is the categories' business.
+    store_covers: tuple[str, ...] = ()
 
 
 def _port(text: str) -> int:
@@ -103,6 +105,12 @@ def _lookup_keys(env: Mapping[str, str]) -> dict[str, str]:
     return keys
 
 
+def _words(text: str) -> tuple[str, ...]:
+    """A comma-separated list of words. Nothing in it can stop the server."""
+    words = (part.strip().lower() for part in text.split(","))
+    return tuple(dict.fromkeys(word for word in words if word))
+
+
 def load_settings(env: Mapping[str, str], config_dir: Path) -> Settings:
     return Settings(
         config_dir=config_dir,
@@ -112,4 +120,5 @@ def load_settings(env: Mapping[str, str], config_dir: Path) -> Settings:
         contact_email=_email(env.get("BOWERSHELF_CONTACT_EMAIL", "")),
         lookup_keys=_lookup_keys(env),
         time_zone=_time_zone(env.get("BOWERSHELF_TZ") or "UTC"),
+        store_covers=_words(env.get("BOWERSHELF_STORE_COVERS", "")),
     )

@@ -167,9 +167,10 @@ def fetch(body: Fetch, user: CurrentUser, registry: RegistryDep, access: AccessD
     }
 
 
-def _service(access: Access, vendor: Vendor) -> Record:
+def _service(registry: Registry, access: Access, vendor: Vendor) -> Record:
     """Whether a service can be used. It names variables and never shows a value."""
     state = access.web.state(vendor)
+    saved = [c.stores_covers for c in registry if c.cover_setting == vendor.key]
     return {
         "key": vendor.key,
         "label": vendor.label,
@@ -178,12 +179,13 @@ def _service(access: Access, vendor: Vendor) -> Record:
         "state": state,
         "notice": vendor.notice,
         "page": vendor.page,
+        "stores_covers": any(saved) if saved else None,  # None: there is no setting for it
     }
 
 
 @router.get("/lookups")
 def services(user: CurrentUser, registry: RegistryDep, access: AccessDep) -> list[Record]:
-    return [_service(access, vendor) for vendor in registry.vendors()]
+    return [_service(registry, access, vendor) for vendor in registry.vendors()]
 
 
 @router.post("/lookups/{vendor}/check")
@@ -195,7 +197,7 @@ def check(vendor: str, user: CurrentUser, registry: RegistryDep, access: AccessD
         found.probe(access.web)
     except LookupProblem:
         pass  # the state says what happened
-    return _service(access, found)
+    return _service(registry, access, found)
 
 
 @router.get("/titles/{title_id}/live-image")

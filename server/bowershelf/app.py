@@ -153,6 +153,13 @@ def create_app(
         lifespan=_lifespan,
     )
     registry = registry or load_registry(MODULES)
+    known = registry.cover_words()
+    if set(settings.store_covers) - set(known):
+        logger.warning(
+            "BOWERSHELF_STORE_COVERS has a word that is not known, which is ignored. Known: %s",
+            ", ".join(known),
+        )
+    registry = registry.storing(settings.store_covers)
     image_hosts = sorted({host for vendor in registry.vendors() for host in vendor.image_hosts})
     # The last one added is outermost: the cross-site check refuses first.
     app.add_middleware(BodyGuard)

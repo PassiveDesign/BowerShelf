@@ -58,7 +58,9 @@ def reference(registry: Registry, title: Record | None) -> CoverRef | None:
     if title is None or title["deleted_at"] is not None:
         return None
     category = registry.get(title["category"])
-    return None if category is None else _from_details(category, title["details"])
+    if category is None or not category.stores_covers:
+        return None
+    return _from_details(category, title["details"])
 
 
 def queue(connection: sqlite3.Connection, title_id: str, user_id: str, now: int) -> None:
@@ -76,7 +78,11 @@ def forget(connection: sqlite3.Connection, title_id: str) -> None:
 
 
 def request(writer: Writer, category: Category, before: Record | None, after: Record) -> None:
-    """Follow a change to a title: a new source means the old cover goes and one is queued."""
+    """Follow a change to a title: a new source means the old cover goes and one is queued.
+
+    Sources are compared whether or not covers are being stored, so that a changed ID takes
+    the old thing's cover with it either way. One is queued only when they are.
+    """
     old = None if before is None else _key(_from_details(category, before["details"]))
     new = _key(_from_details(category, after["details"]))
     if old == new:
@@ -84,7 +90,7 @@ def request(writer: Writer, category: Category, before: Record | None, after: Re
     cover = store.live_cover(writer.connection, after["id"])
     if cover is not None:
         writer.remove("cover", cover, uuid4().hex)
-    if new is None:
+    if new is None or not category.stores_covers:
         forget(writer.connection, after["id"])
     else:
         queue(writer.connection, after["id"], writer.user.id, int(writer.now.timestamp()))
