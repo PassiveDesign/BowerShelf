@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 
 from bowershelf import covers, store
 from bowershelf.api.catalogue import live_title
+from bowershelf.api.lookups import AccessDep
 from bowershelf.categories.registry import RegistryDep
 from bowershelf.clock import ClockDep
 from bowershelf.db import DatabaseDep
@@ -55,10 +56,18 @@ def look_for_cover(
     database: DatabaseDep,
     clock: ClockDep,
     registry: RegistryDep,
+    access: AccessDep,
 ) -> Response:
+    """Look again from the start."""
+    nowhere = api_error(409, "no_cover_source", "There is nowhere to get a cover from")
+    with database.read() as connection:
+        reference = covers.reference(registry, live_title(connection, str(title_id)))
+    if reference is None:
+        raise nowhere
+    reference.source.forget(access, reference.ref)  # writes, so not inside a transaction
     with database.write() as connection:
         title = live_title(connection, str(title_id))
         if covers.reference(registry, title) is None:
-            raise api_error(409, "no_cover_source", "There is nowhere to get a cover from")
+            raise nowhere
         covers.queue(connection, title["id"], user.id, int(clock.now().timestamp()))
     return Response(status_code=202)

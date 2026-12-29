@@ -255,6 +255,10 @@ class Covers:
                 writer = Writer(connection, asker, self._clock.now(), self._registry)
                 old = store.live_cover(connection, job.title_id)
                 if old is not None:
+                    exact = old["source"] == wanted.source.key and old["ref"] == wanted.ref
+                    if picture.album and exact:  # an album cover never replaces an exact one
+                        forget(connection, job.title_id)
+                        return
                     writer.remove("cover", old, uuid4().hex)
                 self.files.write(cover_id, processed)
                 writer.create(
@@ -262,7 +266,7 @@ class Covers:
                     {
                         **writer.fresh(cover_id),
                         "title_id": job.title_id,
-                        "source": wanted.source.key,
+                        "source": wanted.source.key + (store.ALBUM if picture.album else ""),
                         "ref": wanted.ref,
                         "width": processed.width,
                         "height": processed.height,

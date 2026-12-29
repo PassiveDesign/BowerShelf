@@ -59,6 +59,8 @@ export interface Entry extends Queueable {
 /** What stands for a title: a photo of a copy, or a picture stored from a vendor. */
 export interface CoverRef {
   type: "photo" | "cover";
+  source?: string; // of a stored cover: the service it came from
+  album?: boolean; // of the album, not of this very release
   id: string;
 }
 

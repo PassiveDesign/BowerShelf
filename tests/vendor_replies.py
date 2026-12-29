@@ -86,6 +86,26 @@ def linked_releases(*numbers: int) -> dict[str, Any]:
     }
 
 
+def release_in_group(number: int, group: int | None) -> dict[str, Any]:
+    """MusicBrainz's answer about one release with its release group."""
+    reply: dict[str, Any] = {"id": mbid(number), "title": "Album One"}
+    if group is not None:
+        reply["release-group"] = {"id": mbid(group)}
+    return reply
+
+
+def linked_groups(*numbers: int) -> dict[str, Any]:
+    """MusicBrainz's answer about a master page: the release groups that link to it."""
+    return {
+        "id": mbid(0),
+        "resource": "https://www.discogs.com/master/1",
+        "relations": [
+            {"type": "discogs", "target-type": "release_group", "release_group": {"id": mbid(n)}}
+            for n in numbers
+        ],
+    }
+
+
 def discogs_release(number: int = 1, **changed: Any) -> dict[str, Any]:
     reply: dict[str, Any] = {
         "id": number,

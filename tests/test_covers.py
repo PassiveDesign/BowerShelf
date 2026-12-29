@@ -27,8 +27,10 @@ from tests.vendor_replies import (
     discogs_release,
     discogs_result,
     discogs_search,
+    linked_groups,
     linked_releases,
     mbid,
+    release_in_group,
     scryfall_card,
     two_sided_card,
 )
@@ -66,6 +68,51 @@ def archive(vendors: FakeVendors, content: bytes | None = None) -> None:
     """One linked release with a front."""
     vendors.json(MB, "/ws/2/url", linked_releases(1))
     vendors.register("GET", CAA, front(1), answer(content or jpeg()))
+
+
+GROUP = 90  # an invented release group of the linked release
+MASTERS = 91  # and one that only the Discogs master leads to
+
+
+def group_front(number: int) -> str:
+    return f"/release-group/{mbid(number)}/front-500"
+
+
+def album_cover(vendors: FakeVendors) -> None:
+    """One linked release without a front, whose release group has one."""
+    vendors.json(MB, "/ws/2/url", linked_releases(2))
+    vendors.register("GET", CAA, front(2), httpx2.Response(404))
+    vendors.json(MB, f"/ws/2/release/{mbid(2)}", release_in_group(2, GROUP))
+    vendors.register("GET", CAA, group_front(GROUP), answer(jpeg(BLUE)))
+
+
+def musicbrainz(vendors: FakeVendors, releases: tuple[int, ...] = (), masters: int = 0) -> None:
+    """What MusicBrainz says about a Discogs release page and a master page."""
+
+    def about(request: httpx2.Request) -> httpx2.Response:
+        if "/master/" in request.url.params["resource"]:
+            groups = linked_groups(*([MASTERS] if masters else []))
+            return httpx2.Response(200, json=groups)
+        if not releases:
+            return httpx2.Response(404)
+        return httpx2.Response(200, json=linked_releases(*releases))
+
+    vendors.register("GET", MB, "/ws/2/url", about)
+
+
+def route(vendors: FakeVendors, case: str) -> None:
+    """Invented answers that lead to a cover by one route, or to none."""
+    linked = () if case.startswith(("master", "nothing")) else (1,)
+    musicbrainz(vendors, linked, masters=1)
+    master = {} if case == "nothing" else {"master_id": 7}
+    vendors.json(API, "/releases/1", discogs_release(**master))
+    missing = httpx2.Response(404)
+    vendors.register("GET", CAA, front(1), answer(jpeg()) if case == "exact" else missing)
+    vendors.json(MB, f"/ws/2/release/{mbid(1)}", release_in_group(1, GROUP))
+    vendors.register(
+        "GET", CAA, group_front(GROUP), answer(jpeg(BLUE)) if case == "group" else missing
+    )
+    vendors.register("GET", CAA, group_front(MASTERS), answer(jpeg(BLUE)))
 
 
 def vinyl(client: TestClient, number: int = 1, name: str = "Album One") -> dict[str, Any]:
@@ -397,6 +444,7 @@ def test_looking_for_a_cover_again(
     vendors: FakeVendors,
 ) -> None:
     vendors.json(MB, "/ws/2/url", linked_releases())
+    vendors.json(API, "/releases/1", discogs_release())
     title = vinyl(client)
     assert step(app) and jobs(settings) == [("none", 0)]
     again = client.post(f"/api/v1/titles/{title['id']}/cover")
@@ -446,3 +494,264 @@ def test_the_worker_runs_by_itself(tmp_path: Path, vendors: FakeVendors) -> None
         assert asyncio.run(wait())
         assert cover_of(client, title)["type"] == "cover"
     assert app.state.lookups.web.closed
+
+
+# --- The album's cover when the pressing has none ---
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["group", "master", "group, then master"],
+    ids=["release-group", "nothing-linked", "group-without-front"],
+)
+def test_the_album_routes(
+    case: str,
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    route(vendors, case)
+    title = vinyl(client)
+    assert step(app)
+    cover = cover_of(client, title)
+    assert (cover["source"], cover["album"]) == ("coverartarchive", True)
+    assert near(served(client, cover), BLUE)
+    used = group_front(GROUP if case == "group" else MASTERS)
+    assert vendors.calls[-1].url.path == used
+    assert jobs(settings) == []
+
+
+def test_none_of_the_routes_ends_as_none(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    route(vendors, "group, then master")
+    vendors.register("GET", CAA, group_front(MASTERS), httpx2.Response(404))
+    title = vinyl(client)
+    assert step(app)
+    assert jobs(settings) == [("none", 0)]
+    assert cover_of(client, title) is None and files(settings) == []
+
+
+@pytest.mark.parametrize(
+    ("case", "calls"),
+    [("exact", 2), ("group", 4), ("master", 4), ("group, then master", 7), ("nothing", 2)],
+)
+def test_calls_for_each_route(
+    case: str,
+    calls: int,
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    vendors: FakeVendors,
+) -> None:
+    route(vendors, case)
+    vinyl(client)
+    while step(app):
+        pass
+    assert len(vendors.calls) == calls, vendors.urls()
+
+
+@pytest.mark.parametrize("busy", [1, 2, 3], ids=["release-page", "release", "master-page"])
+def test_musicbrainz_busy_at_each_step(
+    busy: int,
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    route(vendors, "group, then master")
+    asked: list[str] = []
+    real = dict(vendors._answers)
+
+    def once_busy(key: tuple[str, str, str]) -> None:
+        answered = real[key][0]
+
+        def answering(request: httpx2.Request) -> httpx2.Response:
+            asked.append(str(request.url))
+            if len(asked) == busy:
+                return httpx2.Response(503)
+            return answered(request) if callable(answered) else answered
+
+        vendors.register(*key, answering)
+
+    once_busy(("GET", MB, "/ws/2/url"))
+    once_busy(("GET", MB, f"/ws/2/release/{mbid(1)}"))
+    title = vinyl(client)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 0)] and len(asked) == busy
+    assert not step(app)
+    clock.advance(seconds=30)
+    assert step(app)
+    assert cover_of(client, title)["album"] is True
+    # Only the call that was refused is made again.
+    assert len(asked) == 4 and asked[busy - 1] == asked[busy]
+    assert len(set(asked)) == 3
+
+
+def test_a_broken_exact_front_never_becomes_an_album_one(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    route(vendors, "exact")
+    vendors.register("GET", CAA, front(1), answer(b"not a picture"))
+    title = vinyl(client)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 1)] and cover_of(client, title) is None
+    assert not [call for call in vendors.calls if "release-group" in str(call.url)]
+
+
+@pytest.mark.parametrize("master", [{}, {"master_id": 0}, {"master_id": None}, {"master_id": "x"}])
+def test_no_master(
+    master: dict[str, Any],
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    musicbrainz(vendors)
+    vendors.json(API, "/releases/1", discogs_release(**master))
+    vinyl(client)
+    assert step(app)
+    assert jobs(settings) == [("none", 0)]
+    assert len(vendors.calls) == 2
+
+
+def test_without_a_discogs_token_discogs_is_not_asked(tmp_path: Path) -> None:
+    vendors = FakeVendors()
+    musicbrainz(vendors)
+    settings = Settings(config_dir=tmp_path)
+    app = create_app(settings, hasher=cheap_hasher(), transport=vendors, background=False)
+    with make_client(app) as client:
+        claim(client, app)
+        vinyl(client)
+        assert step(app)
+    assert jobs(settings) == [("none", 0)]
+    assert [call.url.host for call in vendors.calls] == [MB]
+
+
+def test_an_album_cover_is_marked(
+    client: TestClient, account: Account, app: FastAPI, vendors: FakeVendors
+) -> None:
+    album_cover(vendors)
+    wish = {"priority": 2}
+    wanted = record_body(details={"discogs_id": 2}, copies=[], wishlist=wish)
+    title = add(client, wanted)
+    assert step(app)
+    cover = cover_of(client, title)
+    shown = {"type": "cover", "id": cover["id"], "source": "coverartarchive", "album": True}
+    assert cover == shown
+    [item] = client.get("/api/v1/titles").json()["items"]
+    assert item["summary"]["cover"] == shown
+    [entry] = client.get("/api/v1/wishlist").json()["items"]
+    assert entry["title"]["cover"] == shown
+    feed = client.get("/api/v1/sync").json()["changes"]
+    [made] = [item for item in feed if item["type"] == "cover"]
+    assert made["data"]["source"] == "coverartarchive:album"
+
+
+def test_an_exact_cover_arriving_later_replaces_the_album_one(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    album_cover(vendors)
+    title = vinyl(client, 2)
+    assert step(app)
+    first = cover_of(client, title)
+    vendors.register("GET", CAA, front(2), answer(jpeg()))
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    cover = cover_of(client, title)
+    assert cover["id"] != first["id"] and cover["album"] is False
+    assert near(served(client, cover), RED) and jobs(settings) == []
+
+
+def test_an_album_cover_never_replaces_an_exact_one(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    album_cover(vendors)
+    vendors.register("GET", CAA, front(2), answer(jpeg()), httpx2.Response(404))
+    title = vinyl(client, 2)
+    assert step(app)
+    first = cover_of(client, title)
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    assert cover_of(client, title) == first and first["album"] is False
+    assert jobs(settings) == [] and len(files(settings)) == 2
+
+
+def test_looking_again_asks_again(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    vendors: FakeVendors,
+) -> None:
+    musicbrainz(vendors)
+    vendors.json(API, "/releases/1", discogs_release())
+    title = vinyl(client)
+    assert step(app)
+    archive(vendors)
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    assert cover_of(client, title)["album"] is False
+    assert [call.url.path for call in vendors.calls].count("/ws/2/url") == 2
+
+
+def test_looking_again_and_finding_nothing_keeps_the_cover(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    archive(vendors)
+    title = vinyl(client)
+    assert step(app)
+    first = cover_of(client, title)
+    musicbrainz(vendors)
+    vendors.json(API, "/releases/1", discogs_release())
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    assert cover_of(client, title) == first and jobs(settings) == []
+
+
+def test_an_edit_that_keeps_the_number_fetches_nothing(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    album_cover(vendors)
+    title = vinyl(client, 2)
+    assert step(app)
+    cover, made = cover_of(client, title), len(vendors.calls)
+    changes = {
+        "name": "Other",
+        "year": 1991,
+        "barcodes": ["4006381333931"],
+        "details": {"discogs_id": 2, "artists": ["Artist Two"]},
+    }
+    path = f"/api/v1/titles/{title['id']}"
+    reply = client.patch(path, json={"version": 1, "changes": changes})
+    assert reply.status_code == 200, reply.text
+    assert jobs(settings) == [] and cover_of(client, title) == cover
+    assert not step(app) and len(vendors.calls) == made

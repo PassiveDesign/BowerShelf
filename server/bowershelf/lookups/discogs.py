@@ -22,6 +22,8 @@ from bowershelf.lookups.contract import (
     Comparison,
     Failed,
     Found,
+    NotConfigured,
+    NotFound,
     Results,
     Vendor,
 )
@@ -144,6 +146,7 @@ class _Release(_Reply):
     companies: list[_Company] | None = None
     extraartists: list[_Credit] | None = None
     notes: str | None = None
+    master_id: Any = None
 
 
 class _Result(_Reply):
@@ -203,6 +206,7 @@ class Release:
     codes: list[Code]  # etched or stamped on the record itself
     companies: list[tuple[str, str]]  # role, name: who pressed, mastered or cut it
     notes: str
+    master: int | None = None  # the number of the master page, if it has one
 
 
 def _quantity(text: str | None) -> int:
@@ -296,6 +300,7 @@ def _release(reply: _Release) -> Release:
         codes=runouts(reply.identifiers or []),
         companies=_companies(reply),
         notes=clean_notes(reply.notes or ""),
+        master=reply.master_id if type(reply.master_id) is int and reply.master_id > 0 else None,
     )
 
 
@@ -381,6 +386,25 @@ def _from_result(result: _Result) -> Candidate:
     )
 
 
+def load(access: Access, number: int, fresh: bool) -> Release:
+    key = f"release:{number}"
+    stored = None if fresh else access.cache.get(DISCOGS, key)
+    if stored is not None:
+        return _stored_release(stored)
+    release = _release(_parsed(_Release, _get(access.web, f"/releases/{number}")))
+    access.cache.put_many(DISCOGS, {key: asdict(release)})
+    return release
+
+
+def master(access: Access, number: int) -> int | None:
+    """The number of a release's master page, if it has one and there is a key to ask with."""
+    try:
+        access.web.key(KEY_NAME)
+        return load(access, number, fresh=False).master
+    except (NotConfigured, NotFound):
+        return None
+
+
 class Discogs:
     """The provider for any category whose things are Discogs releases."""
 
@@ -424,17 +448,8 @@ class Discogs:
             return results
         return Results([_candidate(item) for item in stored["candidates"]], stored["more"])
 
-    def _load(self, access: Access, number: int, fresh: bool) -> Release:
-        key = f"release:{number}"
-        stored = None if fresh else access.cache.get(DISCOGS, key)
-        if stored is not None:
-            return _stored_release(stored)
-        release = _release(_parsed(_Release, _get(access.web, f"/releases/{number}")))
-        access.cache.put_many(DISCOGS, {key: asdict(release)})
-        return release
-
     def _one(self, access: Access, number: int) -> Results:
-        release = self._load(access, number, fresh=False)
+        release = load(access, number, fresh=False)
         artists = ", ".join(artist for artist in release.artists if artist)
         label, catalogue_number = next(iter(release.labels), ("", ""))
         return Results(
@@ -459,7 +474,7 @@ class Discogs:
     def compare(self, access: Access, ref: str) -> Comparison:
         """Read through the cache, so that choosing the release afterwards costs no call."""
         access.web.key(KEY_NAME)
-        release = self._load(access, release_id(ref), fresh=False)
+        release = load(access, release_id(ref), fresh=False)
         return Comparison(
             ref=str(release.id),
             year=release.year,
@@ -473,7 +488,7 @@ class Discogs:
 
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found:
         access.web.key(KEY_NAME)
-        release = self._load(access, release_id(ref), fresh)
+        release = load(access, release_id(ref), fresh)
         if not release.title:
             raise Failed("Discogs sent a release without a title")
         barcodes: list[str] = []

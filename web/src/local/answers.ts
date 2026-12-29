@@ -72,7 +72,11 @@ export function coverOf(held: Snapshot, title: TitleRecord): CoverRef | null {
     return { type: "photo", id: title.cover_photo_id! };
   }
   const stored = held.coverOf.get(title.id);
-  if (stored) return { type: "cover", id: stored.id };
+  if (stored) {
+    const source = stored.source ?? "";
+    const service = source.replace(/:album$/, "");
+    return { type: "cover", id: stored.id, source: service, album: service !== source };
+  }
   return photos.length ? { type: "photo", id: photos[0]!.id } : null;
 }
 

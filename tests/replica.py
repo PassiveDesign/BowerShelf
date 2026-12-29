@@ -29,10 +29,10 @@ from bowershelf.app import create_app
 from bowershelf.config import Settings
 from tests.conftest import PASSPHRASE, FakeClock, FakeVendors, cheap_hasher, claim, make_client
 from tests.records import EAN8, EAN13, UPCA, copy, record_body
-from tests.test_covers import archive
+from tests.test_covers import album_cover, archive
 from tests.test_photos import picture, upload
 
-SEED = 11  # chosen so that tests/test_replica.py finds every kind of tie
+SEED = 13  # chosen so that tests/test_replica.py finds every kind of tie
 
 
 @contextlib.contextmanager
@@ -245,6 +245,10 @@ def _collection(home: _Home, covers: Any, vendors: FakeVendors) -> None:
     home.later()
     archive(vendors)
     pictured = home.record("Vendor Picture", {"artists": ["Artist V"], "discogs_id": 1})
+    while covers.step():
+        pass
+    album_cover(vendors)
+    home.record("Album Picture", {"artists": ["Artist V"], "discogs_id": 2})
     while covers.step():
         pass
     plain = home.record("Own Photos", {"artists": ["Artist P"]})

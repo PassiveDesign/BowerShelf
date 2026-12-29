@@ -14,6 +14,7 @@ Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover", "scan"
 Record = dict[str, Any]
 
 SHARED = "shared"
+ALBUM = ":album"  # ends the source of a cover that is the album's, not this release's
 
 _TABLES: dict[Kind, str] = {
     "title": "titles",
@@ -340,6 +341,15 @@ def _marks(items: Sequence[str]) -> str:
     return ", ".join("?" * len(items))
 
 
+def _stored_cover(cover_id: str, source: str) -> Record:
+    return {
+        "type": "cover",
+        "id": cover_id,
+        "source": source.removesuffix(ALBUM),
+        "album": source.endswith(ALBUM),
+    }
+
+
 def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[str, Record]:
     """What a list row shows about each title: one query per table for the whole page."""
     found: dict[str, Record] = {
@@ -389,9 +399,9 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
     ):
         photos.setdefault(row["title_id"], []).append(row["id"])
     stored = {
-        row["title_id"]: row["id"]
+        row["title_id"]: _stored_cover(row["id"], row["source"])
         for row in connection.execute(
-            "SELECT id, title_id FROM covers"  # noqa: S608 - only placeholders
+            "SELECT id, title_id, source FROM covers"  # noqa: S608 - only placeholders
             f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)})",
             ids,
         )
@@ -407,7 +417,7 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
         if chosen in live:
             cover = {"type": "photo", "id": chosen}
         elif row["id"] in stored:
-            cover = {"type": "cover", "id": stored[row["id"]]}
+            cover = stored[row["id"]]
         elif live:
             cover = {"type": "photo", "id": live[0]}
         found[row["id"]]["cover"] = cover

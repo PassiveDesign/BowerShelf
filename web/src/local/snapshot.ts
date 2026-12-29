@@ -21,6 +21,7 @@ export type StoredFlag = Omit<Duplicate, "first" | "second">;
 export interface Cover {
   id: string;
   title_id: string;
+  source?: string; // ends in ":album" for the album's cover
 }
 
 export interface Snapshot {
