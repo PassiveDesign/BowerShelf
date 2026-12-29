@@ -1,6 +1,7 @@
 // Bring in a file or an account from elsewhere: preview, tick, then import. Nothing is ever deleted.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { typePath } from "../addresses";
 import { api, ApiError, messageOf } from "../api/client";
 import type {
   CategoryInfo,
@@ -257,14 +258,15 @@ type FileChoice = CategoryInfo["imports"][number] & { category: string };
 export type AccountChoice = NonNullable<CategoryInfo["accounts"]>[number] & { category: string };
 type Choice = ({ kind: "file" } & FileChoice) | ({ kind: "account" } & AccountChoice);
 
-export function Import({ query }: { query: URLSearchParams }) {
+export function Import({ type }: { type: string }) {
   const { categories } = useSession();
+  const own = categories.filter((category) => category.key === type);
   // Files first, so that what was the first choice stays the first choice.
   const choices: Choice[] = [
-    ...categories.flatMap((category) =>
+    ...own.flatMap((category) =>
       category.imports.map((spec) => ({ kind: "file" as const, ...spec, category: category.key })),
     ),
-    ...categories.flatMap((category) =>
+    ...own.flatMap((category) =>
       (category.accounts ?? []).map((spec) => ({
         kind: "account" as const,
         ...spec,
@@ -272,13 +274,7 @@ export function Import({ query }: { query: URLSearchParams }) {
       })),
     ),
   ];
-  const wanted = query.get("category");
-  const [choice, setChoice] = useState(() =>
-    Math.max(
-      0,
-      choices.findIndex((item) => item.category === wanted),
-    ),
-  );
+  const [choice, setChoice] = useState(0);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<ImportJob | null>();
   const picked = useRef(false);
@@ -292,7 +288,7 @@ export function Import({ query }: { query: URLSearchParams }) {
       (found) => {
         if (left) return;
         setJob((now) => (now === undefined ? found : now));
-        if (!found || picked.current || (found.state === "done" && wanted)) return;
+        if (!found || picked.current || found.state === "done") return;
         const index = choices.findIndex(
           (item) =>
             item.kind === "account" &&
@@ -308,7 +304,14 @@ export function Import({ query }: { query: URLSearchParams }) {
     };
   }, []);
 
-  if (!chosen) return <Empty title="Nothing here can be imported" />;
+  if (!chosen) {
+    return (
+      <div className="page">
+        <Heading>Import</Heading>
+        <Empty title="Nothing here can be imported" />
+      </div>
+    );
+  }
 
   return (
     <div className="page">
@@ -351,7 +354,8 @@ export function Import({ query }: { query: URLSearchParams }) {
 }
 
 function FileImport({ chosen, onBusy }: { chosen: FileChoice; onBusy: (busy: boolean) => void }) {
-  const { user, users, settings, locations } = useSession();
+  const { user, users, settings, locations, categories } = useSession();
+  const label = categories.find((one) => one.key === chosen.category)?.label ?? chosen.category;
   const [file, setFile] = useState<File | null>(null);
   const [owner, setOwner] = useState(user.id);
   const [location, setLocation] = useState("");
@@ -512,7 +516,7 @@ function FileImport({ chosen, onBusy }: { chosen: FileChoice; onBusy: (busy: boo
             {done.added} added, {done.changed} changed, {counted(done.titles_added, "new title")}.
           </p>
           <p>
-            <Link to="/collection">See the collection</Link>
+            <Link to={typePath(chosen.category)}>See {label}</Link>
           </p>
         </section>
       ) : null}

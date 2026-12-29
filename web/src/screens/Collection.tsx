@@ -1,7 +1,8 @@
-// The whole collection: category tabs, search, filters and sorting, all kept in the address.
-import { useEffect, useId, useMemo, useState } from "react";
+// One type's collection: search, filters and sorting, all kept in the address.
+import { useEffect, useMemo, useState } from "react";
 
-import { api, messageOf } from "../api/client";
+import { typePath } from "../addresses";
+import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { ListItem, Page } from "../api/types";
 import { moduleFor } from "../categories";
@@ -12,9 +13,10 @@ import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
 import { ListRow } from "../parts/ListRow";
-import { panelId, tabId, Tabs } from "../parts/Tabs";
+import { Recent } from "../parts/Recent";
+import { RunningImport } from "../parts/RunningImport";
 import { VirtualList } from "../parts/VirtualList";
-import { arrivedByBack, navigate } from "../router";
+import { arrivedByBack, Link, navigate } from "../router";
 import { useSession } from "../session";
 
 const number = new Intl.NumberFormat("en-AU");
@@ -28,10 +30,10 @@ const SORTS = [
 
 type Set = (changes: Record<string, string>) => void;
 
-/** What the server is asked, from what the address says. */
-export function apiQuery(query: URLSearchParams): URLSearchParams {
-  const asked = new URLSearchParams();
-  for (const name of ["q", "category", "owner", "sort", "order"]) {
+/** What the server is asked: this type's, narrowed by what the address says. */
+export function apiQuery(type: string, query: URLSearchParams): URLSearchParams {
+  const asked = new URLSearchParams({ category: type });
+  for (const name of ["q", "owner", "sort", "order"]) {
     const value = query.get(name);
     if (value) asked.set(name, value);
   }
@@ -53,28 +55,10 @@ export const activeCount = (query: URLSearchParams) =>
     (name) => ["owner", "location", "status"].includes(name) || name.startsWith(DETAIL),
   ).length;
 
-/** What choosing a tab changes: the category, and what only the old one understands. */
-export function tabChange(query: URLSearchParams, category: string): Record<string, string> {
-  const changes: Record<string, string> = { category };
-  for (const name of query.keys()) if (name.startsWith(DETAIL)) changes[name] = "";
-  // A category's own sort means nothing in another.
-  if (!SORTS.some((sort) => sort.key === query.get("sort"))) changes.sort = "";
-  return changes;
-}
-
-/** The address as this page can use it: a category that is not here counts as all of them. */
-export function usable(query: URLSearchParams, categories: readonly { key: string }[]) {
-  const category = query.get("category");
-  if (!category || categories.some((item) => item.key === category)) return query;
-  const next = new URLSearchParams(query);
-  for (const name of Object.keys(tabChange(query, ""))) next.delete(name);
-  return next;
-}
-
-/** What Clear empties: everything but the search text and the tab. */
+/** What Clear empties: everything but the search text. */
 export const clearing = (query: URLSearchParams): Record<string, string> =>
   Object.fromEntries(
-    [...query.keys()].filter((name) => name !== "q" && name !== "category").map((name) => [name, ""]),
+    [...query.keys()].filter((name) => name !== "q").map((name) => [name, ""]),
   );
 
 function DetailFilter({
@@ -110,9 +94,16 @@ function DetailFilter({
   );
 }
 
-function Filters({ query, set }: { query: URLSearchParams; set: Set }) {
+function Filters({
+  type: category,
+  query,
+  set,
+}: {
+  type: string;
+  query: URLSearchParams;
+  set: Set;
+}) {
   const { users, locations } = useSession();
-  const category = query.get("category") ?? "";
   const module = moduleFor(category);
   const sorts = [...SORTS, ...(module?.sorts ?? [])];
 
@@ -174,13 +165,36 @@ function Filters({ query, set }: { query: URLSearchParams; set: Set }) {
   );
 }
 
-function Results({ pages, showPrice }: { pages: Pages<ListItem>; showPrice: boolean }) {
+function Results({
+  type,
+  label,
+  pages,
+  query,
+}: {
+  type: string;
+  label: string;
+  pages: Pages<ListItem>;
+  query: URLSearchParams;
+}) {
   const { users, categories } = useSession();
   const [, redraw] = useState(0);
   useEffect(() => pages.subscribe(() => redraw((turn) => turn + 1)), [pages]);
   const total = pages.total;
+  const narrowed = !!query.get("q") || activeCount(query) > 0;
+  // Neither known here nor holding anything: no type at all.
+  const known = categories.some((one) => one.key === type);
+  const refused = pages.error instanceof ApiError && pages.error.code === "unknown_category";
+  if (!known && !narrowed && (total === 0 || refused)) {
+    return (
+      <Empty title="There is no type like that here">
+        <Link to="/">Go to the home page</Link>
+      </Empty>
+    );
+  }
   return (
     <>
+      {/* The newest belong to the list as it stands, not to a search of it. */}
+      {!narrowed && total ? <Recent type={type} /> : null}
       <p className="muted" role="status">
         {total === null
           ? "Loading…"
@@ -194,15 +208,23 @@ function Results({ pages, showPrice }: { pages: Pages<ListItem>; showPrice: bool
           </button>
         </div>
       ) : null}
-      {total === 0 ? <Empty title="Nothing matches" /> : null}
+      {total === 0 ? (
+        <Empty title={narrowed ? `Nothing in ${label} matches` : `Nothing in ${label} yet`}>
+          {!narrowed && moduleFor(type) ? (
+            <Link className="button-link primary" to={typePath(type, "add")}>
+              Add to {label}
+            </Link>
+          ) : null}
+        </Empty>
+      ) : null}
       <VirtualList pages={pages} label="Titles">
         {(item) => (
           <ListRow
             item={item}
             module={moduleFor(item.category)}
-            label={categories.find((one) => one.key === item.category)?.label ?? item.category}
+            label={label}
             users={users}
-            showPrice={showPrice}
+            showPrice={query.get("sort") === "price"}
           />
         )}
       </VirtualList>
@@ -210,28 +232,22 @@ function Results({ pages, showPrice }: { pages: Pages<ListItem>; showPrice: bool
   );
 }
 
-export function Collection({ query }: { query: URLSearchParams }) {
+export function Collection({ type, query }: { type: string; query: URLSearchParams }) {
   const [filtering, setFiltering] = useState(false);
   const inAddress = query.get("q") ?? "";
   const [typed, setTyped] = useState(inAddress);
   useEffect(() => setTyped(inAddress), [inAddress]);
   const { categories } = useSession();
-  const id = useId();
-  const shown = usable(query, categories);
-  const chosen = shown.get("category") ?? "";
-  const tabs = [
-    { key: "", label: "All" },
-    ...categories.map(({ key, label }) => ({ key, label })),
-  ];
+  const label = categories.find((one) => one.key === type)?.label ?? type;
 
   const set: Set = (changes) => {
     const next = new URLSearchParams(window.location.search);
+    next.delete("category"); // the path says the type
     for (const [name, value] of Object.entries(changes)) {
       if (value) next.set(name, value);
       else next.delete(name);
     }
-    const text = next.toString();
-    navigate(text ? `/collection?${text}` : "/collection", { replace: true });
+    navigate(typePath(type, "", next), { replace: true });
   };
 
   useEffect(() => {
@@ -240,7 +256,7 @@ export function Collection({ query }: { query: URLSearchParams }) {
     return () => window.clearTimeout(timer);
   }, [typed]);
 
-  const asked = apiQuery(shown).toString();
+  const asked = apiQuery(type, query).toString();
   const pages = useMemo(
     () =>
       pagesFor<ListItem>(
@@ -251,57 +267,38 @@ export function Collection({ query }: { query: URLSearchParams }) {
       ),
     [asked],
   );
-  const count = activeCount(shown);
+  const count = activeCount(query);
   const clear = () => set(clearing(query));
 
   return (
     <div className="page">
       <Heading>Collection</Heading>
-      <Tabs
-        id={id}
-        label="Categories"
-        tabs={tabs}
-        chosen={chosen}
-        // Choosing the tab already chosen is not a change, so it clears nothing.
-        onChoose={(key) => {
-          if (key !== chosen) set(tabChange(query, key));
-        }}
-      />
-      <div
-        role="tabpanel"
-        id={panelId(id)}
-        aria-labelledby={tabId(id, tabs.findIndex((tab) => tab.key === chosen))}
-        className="tab-panel"
-      >
-        {shown !== query ? (
-          <p className="muted">That category is not here, so everything is shown</p>
-        ) : null}
-        <div className="search-row" role="search">
-          <input
-            type="search"
-            aria-label="Search your collection"
-            placeholder="Name, person, barcode or note"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          <button type="button" className="filter-toggle" onClick={() => setFiltering(true)}>
-            Filters{count ? ` (${count})` : ""}
-          </button>
-        </div>
-        <div className="filters on-page">
-          <Filters query={shown} set={set} />
-          {count ? (
-            <button type="button" onClick={clear}>
-              Clear
-            </button>
-          ) : null}
-        </div>
-        <Results key={asked} pages={pages} showPrice={shown.get("sort") === "price"} />
+      <RunningImport type={type} />
+      <div className="search-row" role="search">
+        <input
+          type="search"
+          aria-label="Search your collection"
+          placeholder="Name, person, barcode or note"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <button type="button" className="filter-toggle" onClick={() => setFiltering(true)}>
+          Filters{count ? ` (${count})` : ""}
+        </button>
       </div>
+      <div className="filters on-page">
+        <Filters type={type} query={query} set={set} />
+        {count ? (
+          <button type="button" onClick={clear}>
+            Clear
+          </button>
+        ) : null}
+      </div>
+      <Results key={asked} type={type} label={label} pages={pages} query={query} />
       {filtering ? (
         <Dialog title="Filters" onClose={() => setFiltering(false)}>
           <div className="filters">
-            <Filters query={shown} set={set} />
+            <Filters type={type} query={query} set={set} />
           </div>
           <div className="dialog-actions">
             <button type="button" onClick={clear}>

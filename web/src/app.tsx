@@ -1,12 +1,16 @@
-import type { ReactNode } from "react";
+import { Fragment, useLayoutEffect, useState, type ReactNode } from "react";
+
+import { moved, placed, typePath } from "./addresses";
 
 import { Empty } from "./parts/Empty";
 import { SyncBanner } from "./parts/SyncBanner";
 import { ToastProvider } from "./parts/Toast";
-import { Link, match, useRoute, type Route } from "./router";
+import { PlaceContext, placeOf } from "./place";
+import { Link, match, navigate, useRoute } from "./router";
 import { About } from "./screens/About";
 import { Add } from "./screens/Add";
 import { Bin } from "./screens/Bin";
+import { Choose } from "./screens/Choose";
 import { Collection } from "./screens/Collection";
 import { Home } from "./screens/Home";
 import { Import } from "./screens/Import";
@@ -21,20 +25,27 @@ import { SignIn } from "./screens/SignIn";
 import { TitlePage } from "./screens/TitlePage";
 import { Waiting } from "./screens/Waiting";
 import { Wishlists } from "./screens/Wishlists";
-import { SessionGate, type Gate } from "./session";
+import { SessionGate, useSession, type Gate } from "./session";
 
-const PAGES = [
-  { to: "/", label: "Home" },
-  { to: "/collection", label: "Collection" },
-  { to: "/add", label: "Add" },
-  { to: "/wishlists", label: "Wishlists" },
-  { to: "/more", label: "More" },
-];
+const HOME = [
+  ["/", "Home"],
+  ["/scan", "Scan"],
+  ["/more", "More"],
+] as const;
 
-function Links({ path }: { path: string }) {
-  return PAGES.map((page) => (
-    <Link key={page.to} to={page.to} aria-current={path === page.to ? "page" : undefined}>
-      {page.label}
+const inType = (type: string) =>
+  [
+    ["/", "Home"],
+    [typePath(type), "Collection"],
+    [typePath(type, "add"), "Add"],
+    [typePath(type, "wishlist"), "Wishlist"],
+    [typePath(type, "more"), "More"],
+  ] as const;
+
+function Links({ path, type }: { path: string; type?: string }) {
+  return (type === undefined ? HOME : inType(type)).map(([to, label]) => (
+    <Link key={to} to={to} aria-current={path === to ? "page" : undefined}>
+      {label}
     </Link>
   ));
 }
@@ -42,10 +53,12 @@ function Links({ path }: { path: string }) {
 /** The three rows of the page: top bar with its notice, the view and the bottom tabs. */
 export function Frame({
   path,
+  type,
   notice,
   children,
 }: {
   path?: string;
+  type?: { key: string; label: string };
   notice?: ReactNode;
   children: ReactNode;
 }) {
@@ -55,9 +68,10 @@ export function Frame({
         <span className="logo">
           Bower<span>Shelf</span>
         </span>
+        {type ? <span className="type-name">{type.label}</span> : null}
         {path === undefined ? null : (
           <nav className="top-links" aria-label="Pages">
-            <Links path={path} />
+            <Links path={path} type={type?.key} />
           </nav>
         )}
         {notice}
@@ -65,36 +79,45 @@ export function Frame({
       <main>{children}</main>
       {path === undefined ? null : (
         <nav className="bottom-tabs" aria-label="Pages">
-          <Links path={path} />
+          <Links path={path} type={type?.key} />
         </nav>
       )}
     </>
   );
 }
 
-function screen(route: Route): ReactNode {
-  if (match("/", route.path)) return <Home />;
-  if (match("/collection", route.path)) return <Collection query={route.query} />;
-  if (match("/add", route.path)) return <Add key={route.query.toString()} query={route.query} />;
-  if (match("/import", route.path)) return <Import query={route.query} />;
-  const title = match("/title/:id", route.path);
-  if (title) return <TitlePage key={title.id} id={title.id!} />;
-  if (match("/wishlists", route.path)) return <Wishlists query={route.query} />;
-  if (match("/locations", route.path)) return <Locations />;
-  const location = match("/locations/:id", route.path);
+const nothing = (
+  <Empty title="There is nothing here">
+    <Link to="/">Go to the home page</Link>
+  </Empty>
+);
+
+/** `page` is the path without the type it may be inside. */
+function screen(page: string, type: string | null, query: URLSearchParams): ReactNode {
+  if (type !== null) {
+    if (page === "/") return <Collection type={type} query={query} />;
+    if (page === "/add") return <Add key={query.toString()} type={type} query={query} />;
+    if (page === "/wishlist") return <Wishlists type={type} query={query} />;
+    if (page === "/import") return <Import type={type} />;
+    if (page === "/choose") return <Choose key={query.toString()} query={query} />;
+  } else {
+    if (page === "/") return <Home query={query} />;
+    if (page === "/add") return <Choose key={query.toString()} query={query} />;
+    if (page === "/wishlists") return <Wishlists query={query} />;
+    const title = match("/title/:id", page);
+    if (title) return <TitlePage key={title.id} id={title.id!} />;
+  }
+  if (match("/locations", page)) return <Locations />;
+  const location = match("/locations/:id", page);
   if (location) return <LocationPage key={location.id} id={location.id!} />;
-  if (match("/waiting", route.path)) return <Waiting />;
-  if (match("/scan", route.path)) return <Scan query={route.query} />;
-  if (match("/needs", route.path)) return <Needs />;
-  if (match("/bin", route.path)) return <Bin />;
-  if (match("/more", route.path)) return <More />;
-  if (match("/settings", route.path)) return <Settings />;
-  if (match("/about", route.path)) return <About />;
-  return (
-    <Empty title="There is nothing here">
-      <Link to="/">Go to the home page</Link>
-    </Empty>
-  );
+  if (match("/waiting", page)) return <Waiting />;
+  if (match("/scan", page)) return <Scan query={query} />;
+  if (match("/needs", page)) return <Needs />;
+  if (match("/bin", page)) return <Bin />;
+  if (match("/more", page)) return <More />;
+  if (match("/settings", page)) return <Settings />;
+  if (match("/about", page)) return <About />;
+  return nothing;
 }
 
 function SignedOut({ gate }: { gate: Gate }) {
@@ -127,12 +150,43 @@ function SignedOut({ gate }: { gate: Gate }) {
   );
 }
 
-function Pages() {
+export function Pages() {
   const route = useRoute();
+  const { categories } = useSession();
+  // An address of an earlier version is replaced, so that Back is not trapped.
+  const to = moved(route.path, route.query);
+  useLayoutEffect(() => {
+    if (to !== null) navigate(to, { replace: true });
+  }, [to]);
+  const { type: addressed, page } = placed(route.path);
+
+  // A title's address has no type: its page says it once loaded. Until then the menu is that
+  // of the page before.
+  const id = addressed === null ? match("/title/:id", page)?.id : undefined;
+  const [told, setTold] = useState<Record<string, string>>({});
+  const [last, setLast] = useState<string | null>(null);
+  const type = id === undefined ? addressed : (told[id] ?? last);
+  if (to === null && type !== last) setLast(type);
+  const belongs = (own: string) => {
+    if (id !== undefined) {
+      setTold((before) => (before[id] === own ? before : { ...before, [id]: own }));
+    }
+  };
+
+  const place = placeOf(type, categories, belongs);
   return (
-    <Frame path={route.path} notice={<SyncBanner />}>
-      {screen(route)}
-    </Frame>
+    <PlaceContext.Provider value={place}>
+      <Frame
+        path={route.path}
+        type={type === null ? undefined : { key: type, label: place.label }}
+        notice={<SyncBanner />}
+      >
+        {/* Another page is always mounted anew, so that its heading can take the focus. */}
+        <Fragment key={route.path}>
+          {to === null ? screen(page, addressed, route.query) : null}
+        </Fragment>
+      </Frame>
+    </PlaceContext.Provider>
   );
 }
 

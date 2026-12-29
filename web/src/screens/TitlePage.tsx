@@ -1,6 +1,7 @@
 // One title: what it is, each copy, its photos, and who wants it.
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
+import { typePath } from "../addresses";
 import { api, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { Copy, Entry, Title } from "../api/types";
@@ -26,6 +27,7 @@ import { useUndo } from "../parts/useUndo";
 import { VendorBadge } from "../parts/VendorBadge";
 import { WishSheet } from "../parts/WishSheet";
 import { personName } from "../people";
+import { usePlace } from "../place";
 import { Link, navigate } from "../router";
 import { useSession } from "../session";
 
@@ -267,6 +269,9 @@ function Sources({
 }
 
 function Loaded({ title, reload }: { title: Title; reload: () => void }) {
+  // The menu and the bar follow the title's own type, however it was reached.
+  const { belongs } = usePlace();
+  useLayoutEffect(() => belongs(title.category), [title.category, belongs]);
   const { user, categories } = useSession();
   const [open, setOpen] = useState<Open>(null);
   const undo = useUndo(reload);
@@ -414,7 +419,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
               reload(); // what is on screen is out of date
               throw failure;
             }
-            navigate("/collection");
+            navigate(typePath(title.category));
           }}
         />
       ) : null}
@@ -423,6 +428,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
 }
 
 export function TitlePage({ id }: { id: string }) {
+  const { to } = usePlace();
   const { data, error, reload } = useLoad<Title>(`/titles/${encodeURIComponent(id)}`);
   // A deleted title stays on screen for no longer than it takes to say so.
   if (error) {
@@ -430,7 +436,7 @@ export function TitlePage({ id }: { id: string }) {
       <Empty title="This title is not here">
         <ErrorNote message={error.message} />
         <p>
-          <Link to="/bin">Look in the bin</Link>
+          <Link to={to("/bin")}>Look in the bin</Link>
         </p>
       </Empty>
     );

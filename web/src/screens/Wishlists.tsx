@@ -1,6 +1,7 @@
 // Each person's list. Both see both; a mark on an entry is hidden from the list's owner.
 import { useState } from "react";
 
+import { typePath } from "../addresses";
 import { api, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { WishItem } from "../api/types";
@@ -17,6 +18,7 @@ import { ErrorNote } from "../parts/ErrorNote";
 import { useToast } from "../parts/Toast";
 import { useUndo } from "../parts/useUndo";
 import { WishSheet } from "../parts/WishSheet";
+import { typesInOrder } from "../place";
 import { Link, navigate } from "../router";
 import { useSession } from "../session";
 
@@ -126,8 +128,9 @@ function Item({
   );
 }
 
-export function Wishlists({ query }: { query: URLSearchParams }) {
-  const { user, users } = useSession();
+/** One person's list at a time: one type's part of it, or all of it grouped by type. */
+export function Wishlists({ type, query }: { type?: string; query: URLSearchParams }) {
+  const { user, users, categories } = useSession();
   const toast = useToast();
   const people = [user, ...users.filter((person) => person.id !== user.id)];
   const person = people.find((one) => one.id === query.get("user")) ?? user;
@@ -141,10 +144,41 @@ export function Wishlists({ query }: { query: URLSearchParams }) {
     reload();
   };
   const module = open ? moduleFor(open.item.title.category) : undefined;
+  const label = categories.find((one) => one.key === type)?.label ?? type;
+  const items = data?.items.filter(
+    (item) => type === undefined || item.title.category === type,
+  );
+  // All of it: a section per type, in the order of Home's tiles.
+  const sections =
+    type === undefined
+      ? typesInOrder(
+          categories,
+          (items ?? []).map((item) => ({ category: item.title.category })),
+        ).flatMap((one) => {
+          const own = (items ?? []).filter((item) => item.title.category === one.key);
+          return own.length ? [{ ...one, items: own }] : [];
+        })
+      : [];
+  const address = (id: string) =>
+    type === undefined ? `/wishlists?user=${id}` : typePath(type, "wishlist", { user: id });
+  const rows = (of: WishItem[]) => (
+    <ul className="list">
+      {of.map((item) => (
+        <Item
+          key={item.id}
+          item={item}
+          own={own}
+          ownerName={person.display_name}
+          onOpen={setOpen}
+          onChanged={reload}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <div className="page">
-      <Heading>Wishlists</Heading>
+      <Heading>{type === undefined ? "Wishlists" : "Wishlist"}</Heading>
       <div className="tabs-row" role="tablist" aria-label="Whose list">
         {people.map((one) => (
           <button
@@ -152,35 +186,39 @@ export function Wishlists({ query }: { query: URLSearchParams }) {
             type="button"
             role="tab"
             aria-selected={one.id === person.id}
-            onClick={() => navigate(`/wishlists?user=${one.id}`, { replace: true })}
+            onClick={() => navigate(address(one.id), { replace: true })}
           >
             {one.id === user.id ? "Mine" : one.display_name}
           </button>
         ))}
       </div>
       <ErrorNote message={error?.message} />
-      {data && data.items.length === 0 ? (
-        <Empty title="Nothing wanted">
-          <p>
-            {own
-              ? "Add something and choose “On my wishlist”, or use a title's page."
-              : `${person.display_name} has nothing on their list.`}
-          </p>
+      {items && items.length === 0 ? (
+        <Empty
+          title={
+            label === undefined
+              ? "Nothing wanted"
+              : own
+                ? `Nothing wanted in ${label}`
+                : `${person.display_name} has nothing in ${label} on their list.`
+          }
+        >
+          {own ? (
+            <p>Add something and choose “On my wishlist”, or use a title's page.</p>
+          ) : label === undefined ? (
+            <p>{person.display_name} has nothing on their list.</p>
+          ) : null}
         </Empty>
       ) : null}
       <NeedsConnection />
-      <ul className="list">
-        {data?.items.map((item) => (
-          <Item
-            key={item.id}
-            item={item}
-            own={own}
-            ownerName={person.display_name}
-            onOpen={setOpen}
-            onChanged={reload}
-          />
-        ))}
-      </ul>
+      {type === undefined
+        ? sections.map((section) => (
+            <section key={section.key} className="block">
+              <h2>{section.label}</h2>
+              {rows(section.items)}
+            </section>
+          ))
+        : rows(items ?? [])}
       {open?.what === "edit" ? (
         <WishSheet titleId={open.item.title_id} entry={open.item} onDone={done} onClose={close} />
       ) : null}

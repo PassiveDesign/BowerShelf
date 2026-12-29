@@ -16,7 +16,8 @@ main { position: relative; overscroll-behavior: contain; }
 .top-links a[aria-current="page"] { background: var(--hi); color: var(--text); font-weight: 500; }
 .bottom-tabs {
   display: none;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border-top: 1px solid var(--line);
   background: var(--pane);
   padding-bottom: env(safe-area-inset-bottom);
@@ -101,9 +102,24 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 .photo-full { max-width: 100%; max-height: 65dvh; object-fit: contain; margin: 0 auto; }
 .tabs-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .tabs-row button[aria-selected="true"] { background: var(--hi); border-color: var(--accent); }
-.tabs-row.scrolls { position: relative; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; margin: -4px; padding: 4px; }
-.tabs-row.scrolls button { flex: none; min-width: 44px; min-height: 44px; white-space: nowrap; }
-.tab-panel { display: grid; gap: 16px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+
+/* The type the person is inside, beside the logo. */
+.type-name { font-weight: 600; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A tile for every type. In rem, so that with large text the columns fall to one. */
+.types { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); list-style: none; margin: 0; padding: 0; }
+.types li { display: grid; }
+.type-tile { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 96px; padding: 12px; border: 1px solid var(--line2); border-radius: var(--r-lg); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.type-tile:hover { background: var(--hi); }
+.type-tile span { color: var(--muted); font-size: var(--fs-s); }
+/* One height, held before the row has its data, so that Back lands on the same row. */
+.recent { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.recent-row { display: flex; gap: 12px; height: 132px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; list-style: none; margin: 0; padding: 2px; }
+.recent-row li { flex: none; width: 96px; min-width: 0; }
+.recent-row a { display: grid; gap: 4px; justify-items: start; color: var(--text); text-decoration: none; font-size: var(--fs-xs); line-height: 1.3; }
+.recent-row .cover { width: 80px; height: 80px; }
+.recent-row .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
+/* A heading is focused for screen readers and is not a control. */
+.page h1:focus { outline: 0; }
 .wish, .candidate { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; }
 .wish > .row-text, .candidate > .row-text { min-width: 180px; }
 .wish > .row-text > *, .candidate > .row-text > * { white-space: normal; overflow-wrap: anywhere; }
@@ -115,6 +131,8 @@ dialog.sheet { height: 100dvh; max-height: 100dvh; }
 .sign-in { max-width: 420px; }
 
 @media (max-width: 699px) {
+  /* The bar keeps its height: the type's name takes the logo's place. */
+  .logo:has(+ .type-name) { display: none; }
   .top-links { display: none; }
   .bottom-tabs { display: grid; }
   .filter-toggle { display: inline-block; }

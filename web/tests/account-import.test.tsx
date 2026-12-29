@@ -109,10 +109,8 @@ let polls: number;
 
 const settle = () => act(() => vi.advanceTimersByTimeAsync(1));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const open = async (query = "") => {
-  await act(async () =>
-    root.render(createElement(Import, { query: new URLSearchParams(query) })),
-  );
+const open = async (type = "board_game") => {
+  await act(async () => root.render(createElement(Import, { type })));
   await settle();
 };
 const text = () => box.textContent ?? "";
@@ -133,7 +131,9 @@ const field = <E extends Element = HTMLSelectElement>(label: string) => {
   const found = [...box.querySelectorAll("label")].find((one) => one.textContent === label);
   return box.querySelector(`[id="${found!.htmlFor}"]`) as unknown as E;
 };
-const importer = () => field("Import from").selectedOptions[0]!.textContent;
+// With one importer there is no choice to read, so the form says which it is.
+const importer = () =>
+  box.querySelector('input[type="file"]') ? "Moxfield" : "BoardGameGeek";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -166,22 +166,32 @@ const credited = () =>
   expect(box.querySelector('img[alt="Powered by BGG"]')).not.toBeNull();
 
 describe("an account's import", () => {
-  it("starts with Moxfield first, and offers the account", async () => {
-    await open();
+  it("offers only the importers of its type", async () => {
+    await open("magic");
     expect(importer()).toBe("Moxfield");
     expect(text()).toContain("Currency");
+    expect(text()).not.toContain("BoardGameGeek");
+    expect(box.querySelector("select option")?.textContent).not.toBe("Moxfield");
+  });
+
+  it("leads back to its own collection", async () => {
+    const result = { batch_id: "b", titles_added: 1, added: 1, changed: 0 };
+    current = job({ state: "done", result });
+    await open();
+    const links = [...box.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toContainEqual(["See Board games", "/t/board_game"]);
   });
 
   it("says what is needed without a token, and offers no form", async () => {
     configured = false;
-    await open("category=board_game");
+    await open("board_game");
     expect(text()).toContain("This needs a BoardGameGeek token. Set BOWERSHELF_BGG_TOKEN");
     expect(box.querySelector("form")).toBeNull();
     credited();
   });
 
   it("has a username, an owner and a place, but no file or currency", async () => {
-    await open("category=board_game");
+    await open("board_game");
     expect(importer()).toBe("BoardGameGeek");
     expect(text()).toContain("BoardGameGeek username");
     expect(text()).not.toContain("Currency");
@@ -194,7 +204,7 @@ describe("an account's import", () => {
     const post = vi.mocked(api.post);
     post.mockRejectedValueOnce(new ApiError(0, "offline", "Could not reach BowerShelf"));
     post.mockImplementationOnce(() => new Promise((done) => (answer = done as never)));
-    await open("category=board_game");
+    await open("board_game");
     await type("zyzzyva");
     await press("Preview");
     expect(text()).toContain("Could not reach BowerShelf");
@@ -218,7 +228,7 @@ describe("an account's import", () => {
         job: job({ state: "details", done: 40, total: 200 }),
       }),
     );
-    await open("category=board_game");
+    await open("board_game");
     current = job({ state: "details", done: 40, total: 200 });
     await type("zyzzyva");
     await press("Preview");
@@ -230,14 +240,21 @@ describe("an account's import", () => {
     ["asking", { state: "asking" as const }, "Waiting for BoardGameGeek"],
     ["busy", { state: "asking" as const, pause: 30 }, "Going on in 30 seconds"],
     ["details", { state: "details" as const, done: 40, total: 200 }, "40 of 200"],
-  ])("shows a working job: %s, over another category", async (_, over, words) => {
+  ])("shows a working job: %s", async (_, over, words) => {
     current = job(over);
-    await open("category=magic");
+    await open();
     expect(importer()).toBe("BoardGameGeek");
     for (const expected of [words, "For Second", "You can leave this page", "Stop"]) {
       expect(text()).toContain(expected);
     }
     credited();
+  });
+
+  it("leaves another type's job to that type", async () => {
+    current = job({ state: "asking" });
+    await open("magic");
+    expect(importer()).toBe("Moxfield");
+    expect(text()).not.toContain("Waiting for BoardGameGeek");
   });
 
   it("looks again every two seconds, and no more once the page is left", async () => {
@@ -265,11 +282,11 @@ describe("an account's import", () => {
   });
 
   describe.each(["waited_too_long", "busy", "interrupted"])("a failed job: %s", (code) => {
-    it.each(["", "category=magic", "category=board_game"])(
-      "is selected and says its words when opened with %j",
-      async (query) => {
+    it.each(["board_game"])(
+      "is selected and says its words when opened for %s",
+      async (type) => {
         current = job({ state: "failed", code, message: `Words for ${code}` });
-        await open(query);
+        await open(type);
         expect(importer()).toBe("BoardGameGeek");
         expect(box.querySelector('[role="alert"]')!.textContent).toBe(`Words for ${code}`);
         expect(field("Owner").value).toBe("u2");
@@ -376,7 +393,7 @@ describe("an account's import", () => {
   it("keeps a done job out of the way of a chosen category", async () => {
     const result = { batch_id: "b", titles_added: 1, added: 1, changed: 0 };
     current = job({ state: "done", result });
-    await open("category=magic");
+    await open("magic");
     expect(importer()).toBe("Moxfield");
   });
 });

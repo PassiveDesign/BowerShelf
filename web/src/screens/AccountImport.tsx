@@ -2,6 +2,7 @@
 // The username stays in this page's memory: not in the address, not in browser storage.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { typePath } from "../addresses";
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { AccountPreview, ImportDone, ImportJob, Location, Service, User } from "../api/types";
@@ -35,7 +36,8 @@ export function AccountImport({
   job: ImportJob | null | undefined; // undefined until the server has said
   onJob: (job: ImportJob | null) => void;
 }) {
-  const { user, users, locations } = useSession();
+  const { user, users, locations, categories } = useSession();
+  const label = categories.find((one) => one.key === spec.category)?.label ?? spec.category;
   const { state: link } = useLink();
   const services = useLoad<Service[]>("/lookups");
   const service = services.data?.find((item) => item.key === spec.service);
@@ -376,7 +378,7 @@ export function AccountImport({
             {done.added} added, {done.changed} changed, {counted(done.titles_added, "new title")}.
           </p>
           <p>
-            <Link to="/collection">See the collection</Link>
+            <Link to={typePath(spec.category)}>See {label}</Link>
           </p>
           <div>
             <ServerButton disabled={busy} onClick={() => drop(mine)}>

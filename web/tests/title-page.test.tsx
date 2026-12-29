@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 // Hard problem 2 on the title page: an unknown detail is shown, on the title and on each copy.
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,6 +9,7 @@ import { moduleFor } from "../src/categories";
 import { copyDraft, copyValues } from "../src/forms/drafts";
 import { changes } from "../src/forms/model";
 import { TitlePage } from "../src/screens/TitlePage";
+import { drawing } from "./drawn";
 
 const record = { version: 1, created_at: "", updated_at: "", deleted_at: null };
 
@@ -44,6 +46,7 @@ const title: Title = {
 vi.mock("../src/api/load", () => ({
   useLoad: () => ({ data: title, error: undefined, reload: () => {} }),
 }));
+vi.mock("../src/parts/useUndo", () => ({ useUndo: () => ({ remove: async () => {} }) }));
 vi.mock("../src/session", () => ({
   useSession: () => ({
     user: { id: "u" },
@@ -77,5 +80,26 @@ describe("the title page of a known category", () => {
     expect(changes(copyValues(module, draft)!, copyValues(module, edited)!)).toEqual({
       details: { media_condition: "VG" },
     });
+  });
+});
+
+describe("a title's page", () => {
+  it("goes to its type after a delete", async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    window.history.replaceState(null, "", "/title/t");
+    const page = drawing();
+    await page.draw(createElement(TitlePage, { id: "t" }));
+    const button = (words: string, within = "") =>
+      [...page.box.querySelectorAll(`${within} button`)].find((one) => one.textContent === words);
+    await page.press(button("Delete title"));
+    await page.press(button("Delete", "dialog"));
+    await act(async () => {});
+    expect(window.location.pathname).toBe("/t/vinyl");
+    page.done();
   });
 });

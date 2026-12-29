@@ -1,83 +1,75 @@
-// Category tabs: what the address means, and what choosing a tab changes.
-import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+// One type's collection: what the server is asked, and what Clear empties.
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Tabs } from "../src/parts/Tabs";
-import { activeCount, clearing, tabChange, usable } from "../src/screens/Collection";
+import { api } from "../src/api/client";
+import { activeCount, apiQuery, clearing, Collection } from "../src/screens/Collection";
+import { drawing } from "./drawn";
 
-const categories = [{ key: "first" }, { key: "second" }];
+const session = vi.hoisted(() => ({
+  users: [],
+  locations: [],
+  categories: [{ key: "first", label: "First", filters: [], sorts: [] }],
+}));
+vi.mock("../src/session", () => ({ useSession: () => session }));
+
 const address = (text: string) => new URLSearchParams(text);
 
-/** The address after choosing a tab, as `Collection` writes it. */
-function chosen(from: string, category: string) {
-  const next = address(from);
-  for (const [name, value] of Object.entries(tabChange(address(from), category))) {
-    if (value) next.set(name, value);
-    else next.delete(name);
-  }
-  return Object.fromEntries(next);
-}
+let page: ReturnType<typeof drawing>;
+let asked: string[];
+let total: number;
 
-describe("choosing a tab", () => {
-  it("a tab change keeps the search, status, owner, location and a general sort", () => {
-    const general = "q=x&status=both&owner=shared&location=l1&sort=year&order=desc";
-    expect(chosen(`${general}&category=first`, "second")).toEqual({
-      ...Object.fromEntries(address(general)),
-      category: "second",
-    });
-    expect(chosen(`${general}&category=first`, "")).toEqual(Object.fromEntries(address(general)));
+beforeEach(() => {
+  asked = [];
+  total = 0;
+  vi.spyOn(api, "get").mockImplementation(async (path: string) => {
+    asked.push(path);
+    return { items: [], total } as never;
   });
-
-  it("a tab change clears the category's own filters and sort", () => {
-    expect(chosen("category=first&f.genre=Jazz&sort=artist&order=desc", "second")).toEqual({
-      category: "second",
-      order: "desc",
-    });
-  });
+  page = drawing();
 });
 
-describe("the filters", () => {
-  it("the category is not counted as a filter", () => {
-    expect(activeCount(address("category=first"))).toBe(0);
-    expect(activeCount(address("category=first&owner=shared&f.genre=Jazz"))).toBe(2);
-  });
-
-  it("Clear keeps the search and the tab", () => {
-    expect(clearing(address("q=x&category=first&owner=shared&sort=year"))).toEqual({
-      owner: "",
-      sort: "",
-    });
-  });
+afterEach(() => {
+  page.done();
+  vi.restoreAllMocks();
 });
 
-describe("an address from elsewhere", () => {
-  it("an unknown category counts as all, without its filters or sort", () => {
-    const query = address("category=nowhere&f.genre=Jazz&sort=artist&q=x&owner=shared");
-    expect(Object.fromEntries(usable(query, categories))).toEqual({ q: "x", owner: "shared" });
-    expect(query.get("category")).toBe("nowhere");
+const draw = (type: string, query = "") =>
+  page.draw(createElement(Collection, { type, query: address(query) }));
+
+describe("a type's collection", () => {
+  it("asks for its own type whatever the address says", () => {
+    const sent = apiQuery("first", address("category=second&q=x"));
+    expect(sent.getAll("category")).toEqual(["first"]);
+    expect(sent.get("owned")).toBe("true");
   });
 
-  it("usable returns the same object for a known one", () => {
-    for (const text of ["", "category=second&f.genre=Jazz"]) {
-      const query = address(text);
-      expect(usable(query, categories)).toBe(query);
-    }
+  it("Clear keeps the search", () => {
+    expect(clearing(address("q=x&owner=shared&sort=year"))).toEqual({ owner: "", sort: "" });
   });
-});
 
-describe("the tab strip", () => {
-  it("marks one tab selected and lets only it take focus", () => {
-    const tabs = [
-      { key: "", label: "All" },
-      { key: "first", label: "First" },
-      { key: "second", label: "Second" },
-    ];
-    const html = renderToString(
-      <Tabs id="t" label="Categories" tabs={tabs} chosen="first" onChoose={() => {}} />,
-    );
-    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
-    expect(html.match(/tabindex="-1"/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="Categories"');
+  it("a sort is not a filter", () => {
+    expect(activeCount(address("sort=year&order=desc"))).toBe(0);
+    expect(activeCount(address("owner=shared&f.genre=Jazz"))).toBe(2);
+  });
+
+  it("names the type when there is nothing", async () => {
+    await draw("first");
+    expect(page.text()).toContain("Nothing in First yet");
+    await draw("first", "q=zz");
+    expect(page.text()).toContain("Nothing in First matches");
+  });
+
+  it("says when there is no such type", async () => {
+    await draw("nowhere");
+    expect(page.text()).toContain("There is no type like that here");
+  });
+
+  it("lists a type this app does not know", async () => {
+    total = 1;
+    await draw("elsewhere");
+    expect(page.text()).toContain("1 title");
+    expect(page.text()).not.toContain("There is no type");
   });
 });

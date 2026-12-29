@@ -123,7 +123,7 @@ describe.each([...VERSIONS, PICTURED])("a copy from $version", (was) => {
     const account = (await heldAccount())!;
     expect(account.categories.some((category) => category.accounts)).toBe(false);
     session.now = { ...account, users: [], locations: [] };
-    const page = createElement(Import, { query: new URLSearchParams() });
+    const page = createElement(Import, { type: "magic" });
     expect(renderToString(page)).toContain("Moxfield");
   });
 });

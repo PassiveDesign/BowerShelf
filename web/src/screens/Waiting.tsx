@@ -1,6 +1,7 @@
 // What was added on this phone and is not on the server yet.
 import { useCallback, useEffect, useState } from "react";
 
+import { typePath } from "../addresses";
 import { database } from "../local/copy";
 import type { Queued } from "../local/db";
 import { useLink } from "../local/link";
@@ -82,10 +83,7 @@ export function Waiting() {
                   {entry.type === "title" ? (
                     <Link
                       className="button-link"
-                      to={`/add?${new URLSearchParams({
-                        category: String(entry.data.category),
-                        waiting: entry.id,
-                      })}`}
+                      to={typePath(String(entry.data.category), "add", { waiting: entry.id })}
                     >
                       Correct
                     </Link>

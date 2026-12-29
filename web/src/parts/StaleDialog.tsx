@@ -1,5 +1,6 @@
 import { fieldLabel, valueWords, type Words } from "../forms/labels";
 import type { Stale } from "../forms/useSave";
+import { usePlace } from "../place";
 import { navigate } from "../router";
 import { Dialog } from "./Dialog";
 
@@ -15,6 +16,7 @@ export function StaleDialog({
   onKeepTheirs: () => void;
   onClose: () => void;
 }) {
+  const { to } = usePlace();
   return (
     <Dialog title="Someone else changed this first" onClose={onClose}>
       {stale.deleted ? (
@@ -41,7 +43,7 @@ export function StaleDialog({
           Close
         </button>
         {stale.deleted ? (
-          <button type="button" className="primary" onClick={() => navigate("/bin")}>
+          <button type="button" className="primary" onClick={() => navigate(to("/bin"))}>
             Open the bin
           </button>
         ) : (

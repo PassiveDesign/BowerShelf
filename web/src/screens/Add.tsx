@@ -1,8 +1,9 @@
 // Add something by hand: the title, then either a copy or a wishlist entry.
 import { useEffect, useState, type FormEvent } from "react";
 
+import { typePath } from "../addresses";
 import type { Copy, Entry, TitleRecord } from "../api/types";
-import { modules, moduleFor } from "../categories";
+import { moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { CopyFields, copyFieldNames } from "../forms/CopyFields";
 import {
@@ -178,13 +179,16 @@ function startFrom(query: URLSearchParams, entry: Queued | undefined): Start {
   };
 }
 
-export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams }) {
+export function Add({
+  type,
+  query = new URLSearchParams(),
+}: {
+  type: string;
+  query?: URLSearchParams;
+}) {
   const { categories } = useSession();
-  const offered = categories.filter((category) => moduleFor(category.key));
-  const [chosen, setChosen] = useState(
-    query.get("category") ?? offered[0]?.key ?? modules[0]!.key,
-  );
-  const module = moduleFor(chosen);
+  const category = categories.find((one) => one.key === type);
+  const module = category ? moduleFor(type) : undefined;
   // A refused addition being corrected is read before the form is made.
   const waiting = query.get("waiting");
   const [entry, setEntry] = useState<Queued | null | undefined>(waiting ? null : undefined);
@@ -195,38 +199,28 @@ export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams
       setEntry(db ? (await queued(db)).find((held) => held.id === waiting) : undefined);
     })();
   }, [waiting]);
+  const imports = module ? [...(category?.imports ?? []), ...(category?.accounts ?? [])] : [];
 
   return (
     <div className="page">
       <Heading>Add</Heading>
-      {/* On one line, so that the form stays where it was. */}
-      <p className="actions">
-        <Link to="/scan">Scan a barcode instead</Link>
-        {offered
-          .find((category) => category.key === chosen)
-          ?.accounts?.map((account) => (
-            <Link key={account.key} to={`/import?category=${chosen}`}>
-              Import from {account.label} instead
+      {module ? (
+        // On one line, so that the form stays where it was.
+        <p className="actions">
+          {module.barcodes ? (
+            <Link to={typePath(type, "scan")}>Scan a barcode instead</Link>
+          ) : null}
+          {imports.map((spec) => (
+            <Link key={spec.key} to={typePath(type, "import")}>
+              Import from {spec.label} instead
             </Link>
           ))}
-      </p>
-      <div className="field">
-        <label htmlFor="category">Category</label>
-        <select id="category" value={chosen} onChange={(event) => setChosen(event.target.value)}>
-          {offered.map((category) => (
-            <option key={category.key} value={category.key}>
-              {category.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      {offered.find((category) => category.key === chosen)?.imports.length ? (
-        <p>
-          <Link to={`/import?category=${chosen}`}>Import a file instead</Link>
         </p>
-      ) : null}
+      ) : (
+        <p>Update BowerShelf to add these.</p>
+      )}
       {module && entry !== null ? (
-        <NewTitle key={chosen} module={module} start={startFrom(query, entry)} />
+        <NewTitle key={type} module={module} start={startFrom(query, entry)} />
       ) : null}
     </div>
   );
