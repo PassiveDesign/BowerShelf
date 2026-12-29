@@ -1,5 +1,7 @@
 .git
 .env*
+# Invented values only; the packaging tests read it.
+!.env.example
 LOCAL-ENV.md
 plan*.md
 research
