@@ -8,6 +8,7 @@ import { discard, queued, retry } from "../local/queue";
 import { countQueue, run, useSync } from "../local/sync";
 import { Confirm } from "../parts/Confirm";
 import { Empty } from "../parts/Empty";
+import { Heading } from "../parts/Heading";
 import { personName } from "../people";
 import { Link } from "../router";
 import { useSession } from "../session";
@@ -46,7 +47,7 @@ export function Waiting() {
 
   return (
     <div className="page">
-      <h1>Waiting to upload</h1>
+      <Heading>Waiting to upload</Heading>
       {entries && entries.length === 0 ? <Empty title="Nothing is waiting" /> : null}
       <ul className="list">
         {entries?.map((entry) => {

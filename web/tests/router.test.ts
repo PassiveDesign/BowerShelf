@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { moved } from "../src/addresses";
 import { arrivedByBack, match, navigate, onPopState, parseRoute } from "../src/router";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -56,6 +57,13 @@ describe("router", () => {
     go("/collection");
     onPopState({ entry: 1 });
     expect([main.scrollTop, arrivedByBack()]).toEqual([900, true]);
+  });
+
+  it("a replaced old address leaves nothing to go back to", () => {
+    const { location, states } = browser();
+    const to = moved("/collection", new URLSearchParams("category=vinyl"))!;
+    navigate(to, { replace: true });
+    expect([location.pathname, states]).toEqual(["/t/vinyl", []]);
   });
 
   it("replaces without adding to the history", () => {

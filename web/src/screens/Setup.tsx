@@ -5,6 +5,7 @@ import type { User } from "../api/types";
 import { errorFor, unplaced } from "../forms/errors";
 import { Field } from "../forms/Field";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import type { Gate } from "../session";
 
 const FIELDS = ["code", "username", "display_name", "password"];
@@ -54,7 +55,7 @@ export function Setup({ gate }: { gate: Gate }) {
 
   return (
     <form className="page sign-in" onSubmit={submit} noValidate>
-      <h1>Create the first account</h1>
+      <Heading>Create the first account</Heading>
       {input(
         "code",
         "Setup code",

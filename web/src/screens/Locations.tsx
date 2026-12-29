@@ -8,6 +8,7 @@ import { errorFor } from "../forms/errors";
 import { useSave } from "../forms/useSave";
 import { Confirm } from "../parts/Confirm";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { Sheet } from "../parts/Sheet";
 import { StaleDialog } from "../parts/StaleDialog";
@@ -85,7 +86,7 @@ export function Locations() {
 
   return (
     <div className="page">
-      <h1>Locations</h1>
+      <Heading>Locations</Heading>
       <form className="search-row" onSubmit={add}>
         <input
           aria-label="New location"

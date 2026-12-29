@@ -3,6 +3,7 @@ import { useLoad } from "../api/load";
 import type { Service } from "../api/types";
 import { modules } from "../categories";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { VendorBadge } from "../parts/VendorBadge";
 import { useSession } from "../session";
 
@@ -14,7 +15,7 @@ export function About() {
   const { data, error } = useLoad<Service[]>("/lookups");
   return (
     <div className="page">
-      <h1>About</h1>
+      <Heading>About</Heading>
       <p>BowerShelf {settings.version}, under the MIT licence.</p>
       <p>
         <a href="/third-party.txt" target="_blank" rel="noopener">

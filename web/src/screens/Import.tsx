@@ -15,6 +15,7 @@ import { Field } from "../forms/Field";
 import { counted } from "../lib/words";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { personName } from "../people";
 import { Link } from "../router";
@@ -311,7 +312,7 @@ export function Import({ query }: { query: URLSearchParams }) {
 
   return (
     <div className="page">
-      <h1>Import</h1>
+      <Heading>Import</Heading>
       {choices.length > 1 ? (
         <div className="block">
           <Field label="Import from">

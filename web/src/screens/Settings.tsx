@@ -12,6 +12,7 @@ import { Backups } from "../parts/Backups";
 import { Confirm } from "../parts/Confirm";
 import { Export } from "../parts/Export";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { when } from "../parts/SyncBanner";
 import { useToast } from "../parts/Toast";
@@ -195,7 +196,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <h1>Settings</h1>
+      <Heading>Settings</Heading>
       <Field label="Theme">
         {(props) => (
           <select

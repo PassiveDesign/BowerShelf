@@ -12,6 +12,7 @@ import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useUndo } from "../parts/useUndo";
 import { personName } from "../people";
@@ -224,7 +225,7 @@ export function Needs() {
 
   return (
     <div className="page">
-      <h1>Needs details</h1>
+      <Heading>Needs details</Heading>
       <ErrorNote message={problem || scans.error?.message || flags.error?.message} />
       {items && items.length === 0 ? <Empty title="Nothing needs details" /> : null}
       {stopped ? <p role="status">{stopped}</p> : null}

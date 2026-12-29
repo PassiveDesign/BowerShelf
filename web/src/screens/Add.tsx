@@ -26,6 +26,7 @@ import type { Queued } from "../local/db";
 import { useLink } from "../local/link";
 import { queued } from "../local/queue";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { Lookup } from "../parts/Lookup";
 import { useToast } from "../parts/Toast";
 import { Link, navigate } from "../router";
@@ -197,7 +198,7 @@ export function Add({ query = new URLSearchParams() }: { query?: URLSearchParams
 
   return (
     <div className="page">
-      <h1>Add</h1>
+      <Heading>Add</Heading>
       {/* On one line, so that the form stays where it was. */}
       <p className="actions">
         <Link to="/scan">Scan a barcode instead</Link>

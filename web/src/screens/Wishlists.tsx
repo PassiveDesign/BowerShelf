@@ -11,6 +11,7 @@ import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
 import { Empty } from "../parts/Empty";
+import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { ErrorNote } from "../parts/ErrorNote";
 import { useToast } from "../parts/Toast";
@@ -143,7 +144,7 @@ export function Wishlists({ query }: { query: URLSearchParams }) {
 
   return (
     <div className="page">
-      <h1>Wishlists</h1>
+      <Heading>Wishlists</Heading>
       <div className="tabs-row" role="tablist" aria-label="Whose list">
         {people.map((one) => (
           <button

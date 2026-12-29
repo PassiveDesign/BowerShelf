@@ -42,6 +42,8 @@ const positions = new Map<number, number>();
 let entry = 0;
 let newest = 0;
 let back = false;
+let shown = ""; // the path on screen
+let moved = false; // another path was opened, and no heading has taken the focus for it
 
 const current = () => window.location.pathname + window.location.search;
 const scroller = () => document.querySelector("main");
@@ -50,7 +52,10 @@ function remember(): void {
   positions.set(entry, scroller()?.scrollTop ?? 0);
 }
 
+const pathNow = () => parseRoute(window.location.pathname).path;
+
 function changed(): void {
+  shown = pathNow();
   for (const listener of listeners) listener();
 }
 
@@ -74,7 +79,9 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   } else {
     remember();
     entry = ++newest;
+    const before = pathNow();
     window.history.pushState({ entry }, "", to);
+    if (pathNow() !== before) moved = true;
     scrollTo(0);
   }
   changed();
@@ -85,8 +92,16 @@ export function arrivedByBack(): boolean {
   return back;
 }
 
+/** Whether a page was just opened from another, for its heading to take the focus. Once. */
+export function takeFocus(): boolean {
+  const was = moved;
+  moved = false;
+  return was;
+}
+
 export function onPopState(state: unknown): void {
   remember();
+  if (pathNow() !== shown) moved = true;
   entry = (state as { entry?: number } | null)?.entry ?? 0;
   back = true;
   changed();
@@ -94,7 +109,10 @@ export function onPopState(state: unknown): void {
 }
 
 function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener("popstate", popState);
+  if (listeners.size === 0) {
+    shown = pathNow();
+    window.addEventListener("popstate", popState);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

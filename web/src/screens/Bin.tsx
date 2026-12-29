@@ -6,6 +6,7 @@ import { useLoad } from "../api/load";
 import type { BinItem, Page } from "../api/types";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { Pager } from "../parts/Pager";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useToast } from "../parts/Toast";
@@ -49,7 +50,7 @@ export function Bin() {
 
   return (
     <div className="page">
-      <h1>Bin</h1>
+      <Heading>Bin</Heading>
       <ErrorNote message={problem || error?.message} />
       {data && data.total === 0 ? <Empty title="The bin is empty" /> : null}
       <NeedsConnection />

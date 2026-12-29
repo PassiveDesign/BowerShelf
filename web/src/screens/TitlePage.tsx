@@ -15,6 +15,7 @@ import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { Photos } from "../parts/Photos";
 import { Refresh } from "../parts/Refresh";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
@@ -296,7 +297,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           />
         )}
         <div>
-          <h1>{title.name}</h1>
+          <Heading>{title.name}</Heading>
           {module.creators(title.details) ? (
             <p className="muted">{module.creators(title.details)}</p>
           ) : null}

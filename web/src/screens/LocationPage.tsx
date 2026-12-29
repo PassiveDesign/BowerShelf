@@ -8,6 +8,7 @@ import { moduleFor } from "../categories";
 import { Dialog } from "../parts/Dialog";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { Pager } from "../parts/Pager";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useToast } from "../parts/Toast";
@@ -63,7 +64,7 @@ export function LocationPage({ id }: { id: string }) {
 
   return (
     <div className="page">
-      <h1>{name}</h1>
+      <Heading>{name}</Heading>
       <ErrorNote message={problem || error?.message} />
       {data && data.total === 0 ? <Empty title="Nothing here" /> : null}
       {items.length > 0 ? (

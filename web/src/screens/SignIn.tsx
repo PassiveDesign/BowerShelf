@@ -4,6 +4,7 @@ import { api, messageOf } from "../api/client";
 import type { User } from "../api/types";
 import { Field } from "../forms/Field";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import type { Gate } from "../session";
 
 export function SignIn({ gate }: { gate: Gate }) {
@@ -28,7 +29,7 @@ export function SignIn({ gate }: { gate: Gate }) {
 
   return (
     <form className="page sign-in" onSubmit={submit} noValidate>
-      <h1>Sign in</h1>
+      <Heading>Sign in</Heading>
       <Field label="Username">
         {(props) => (
           <input

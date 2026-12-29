@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { navigate } from "../router";
 import { fromTyped } from "../scan/barcode";
 import { Camera, cameraMissing } from "../scan/Camera";
@@ -58,7 +59,7 @@ export function Scan({ query }: { query: URLSearchParams }) {
 
   return (
     <div className="page">
-      <h1>Scan</h1>
+      <Heading>Scan</Heading>
       {reader.at === "failed" ? (
         <>
           <p role="status">{reader.words}</p>

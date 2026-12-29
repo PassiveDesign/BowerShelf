@@ -8,6 +8,7 @@ import { run, useSync } from "../local/sync";
 import { BackupLine } from "../parts/Backups";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { ListRow } from "../parts/ListRow";
 import { when } from "../parts/SyncBanner";
 import { Link, navigate } from "../router";
@@ -85,7 +86,7 @@ export function Home() {
 
   return (
     <div className="page">
-      <h1>Home</h1>
+      <Heading>Home</Heading>
       <form className="search-row" role="search" onSubmit={search}>
         <input
           type="search"

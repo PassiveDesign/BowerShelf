@@ -10,6 +10,7 @@ import { pagesFor, type Pages } from "../lib/pages";
 import { Dialog } from "../parts/Dialog";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
+import { Heading } from "../parts/Heading";
 import { ListRow } from "../parts/ListRow";
 import { panelId, tabId, Tabs } from "../parts/Tabs";
 import { VirtualList } from "../parts/VirtualList";
@@ -255,7 +256,7 @@ export function Collection({ query }: { query: URLSearchParams }) {
 
   return (
     <div className="page">
-      <h1>Collection</h1>
+      <Heading>Collection</Heading>
       <Tabs
         id={id}
         label="Categories"

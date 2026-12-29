@@ -1,10 +1,11 @@
+import { Heading } from "../parts/Heading";
 import { Link } from "../router";
 
 /** What the phone's bottom tabs have no room for. */
 export function More() {
   return (
     <div className="page">
-      <h1>More</h1>
+      <Heading>More</Heading>
       <ul className="list">
         {[
           ["/scan", "Scan", "Do we own this?"],
