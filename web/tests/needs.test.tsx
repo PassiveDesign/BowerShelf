@@ -10,7 +10,7 @@ import { addAddress, lookUpInTurn, ScanItem, type Asked } from "../src/screens/N
 vi.mock("../src/session", () => ({
   useSession: () => ({
     users: [{ id: "u1", display_name: "First" }],
-    categories: [{ key: "vinyl", lookups: [] }],
+    categories: [{ key: "vinyl", label: "Vinyl", lookups: [] }],
   }),
 }));
 
@@ -85,6 +85,21 @@ describe("a saved barcode", () => {
       note: "Blue sleeve",
       scan: "s1",
     });
+  });
+
+  it("shows the type of an owned title", () => {
+    const html = renderToString(
+      createElement(ScanItem, {
+        scan,
+        owned: [{ id: "t", name: "Blue Hour", category: "vinyl" }],
+        online: false,
+        onLookUp: () => {},
+        onAgain: () => {},
+        onAddCopy: () => {},
+        onDismiss: () => {},
+      }),
+    ).replaceAll("<!-- -->", "");
+    expect(html).toContain("Now in the collection, in Vinyl:");
   });
 
   it("asks for the type of a saved barcode nobody claims", () => {

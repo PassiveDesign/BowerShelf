@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { useLink } from "../local/link";
 import { useSync } from "../local/sync";
+import { usePlace } from "../place";
 import { Link } from "../router";
 import { useSession } from "../session";
 import { useUpdate } from "../worker";
@@ -21,6 +22,7 @@ export function when(moment: string): string {
 /** One notice in the top bar, the first that applies, so that nothing on the page moves. */
 export function SyncBanner() {
   const { signInAgain } = useSession();
+  const { to } = usePlace();
   const { state } = useLink();
   const { progress, refused, syncedAt } = useSync();
   const update = useUpdate();
@@ -45,7 +47,7 @@ export function SyncBanner() {
     action = <progress value={progress.done} max={progress.total} aria-label="Copying" />;
   } else if (refused) {
     words = (
-      <Link to="/waiting">
+      <Link to={to("/waiting")}>
         {refused} {refused === 1 ? "addition was" : "additions were"} not accepted
       </Link>
     );

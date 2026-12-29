@@ -14,6 +14,7 @@ import { Sheet } from "../parts/Sheet";
 import { StaleDialog } from "../parts/StaleDialog";
 import { useUndo } from "../parts/useUndo";
 import { unknownModule } from "../categories/unknown";
+import { usePlace } from "../place";
 import { Link } from "../router";
 import { useSession } from "../session";
 
@@ -56,6 +57,7 @@ function Rename({ location, onDone, onClose }: {
 
 export function Locations() {
   const { locations, refresh } = useSession();
+  const { to } = usePlace();
   const counts = useLoad<Record<string, number>>("/locations/counts");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
@@ -103,7 +105,7 @@ export function Locations() {
           <li key={location.id} className="wish">
             <span className="row-text">
               <b>
-                <Link to={`/locations/${location.id}`}>{location.name}</Link>
+                <Link to={to(`/locations/${location.id}`)}>{location.name}</Link>
               </b>
               <small>{held(location.id)}</small>
             </span>
@@ -127,7 +129,7 @@ export function Locations() {
         <li className="wish">
           <span className="row-text">
             <b>
-              <Link to="/locations/none">No location</Link>
+              <Link to={to("/locations/none")}>No location</Link>
             </b>
             <small>{held("none")}</small>
           </span>

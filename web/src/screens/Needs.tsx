@@ -119,6 +119,7 @@ export function ScanItem({
   const { users, categories } = useSession();
   const { type } = usePlace();
   const byHand = addAddress(scan, {}, categories, type);
+  const label = (key: string) => categories.find((one) => one.key === key)?.label ?? key;
   // A busy service is worth asking again.
   const again = !!asked && "reply" in asked && busy(asked.reply) !== "";
   return (
@@ -136,7 +137,8 @@ export function ScanItem({
       {scan.note ? <p>{scan.note}</p> : null}
       {owned.map((title) => (
         <p key={title.id}>
-          Now in the collection: <Link to={`/title/${title.id}`}>{title.name}</Link>{" "}
+          Now in the collection, in {label(title.category)}:{" "}
+          <Link to={`/title/${title.id}`}>{title.name}</Link>{" "}
           {moduleFor(title.category) ? (
             <button type="button" onClick={() => onAddCopy(title)}>
               Add a copy
@@ -170,10 +172,11 @@ export function ScanItem({
 }
 
 function Name({ side }: { side: Side }) {
-  const { users } = useSession();
+  const { users, categories } = useSession();
+  const label = categories.find((one) => one.key === side.category)?.label ?? side.category;
   return (
     <span>
-      <Link to={`/title/${side.title_id}`}>{side.name}</Link>
+      {label}: <Link to={`/title/${side.title_id}`}>{side.name}</Link>
       {side.owner ? ` (${personName(users, side.owner)}’s copy)` : ""}
     </span>
   );

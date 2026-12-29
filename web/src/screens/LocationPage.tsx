@@ -19,7 +19,7 @@ import { useSession } from "../session";
 const SIZE = 500; // the most that can be moved at once
 
 export function LocationPage({ id }: { id: string }) {
-  const { users, locations } = useSession();
+  const { users, locations, categories } = useSession();
   const toast = useToast();
   const [offset, setOffset] = useState(0);
   const { data, error, reload } = useLoad<Page<LocatedCopy>>(
@@ -108,6 +108,8 @@ export function LocationPage({ id }: { id: string }) {
               </b>
               <small>
                 {[
+                  categories.find((one) => one.key === item.title.category)?.label ??
+                    item.title.category,
                   personName(users, item.owner),
                   moduleFor(item.title.category)?.condition(item),
                   item.quantity > 1 ? `×${item.quantity}` : "",

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
 import type { BackupStatus } from "../api/types";
+import { usePlace } from "../place";
 import { Link } from "../router";
 import { ErrorNote } from "./ErrorNote";
 import { ServerButton } from "./ServerButton";
@@ -47,10 +48,11 @@ export function attentionWords(status: BackupStatus, now = Date.now()): string {
 
 export function BackupLine() {
   const { data } = useLoad<BackupStatus>("/backups");
+  const { to } = usePlace();
   const words = data ? attentionWords(data) : "";
   return words ? (
     <p>
-      <Link to="/settings">{words}</Link>
+      <Link to={to("/settings")}>{words}</Link>
     </p>
   ) : null;
 }

@@ -30,7 +30,9 @@ export function daysLeft(expires: string, now: number): string {
 }
 
 export function Bin() {
-  const { refresh } = useSession();
+  const { refresh, categories } = useSession();
+  const label = (key: string | null) =>
+    key && (categories.find((one) => one.key === key)?.label ?? key);
   const toast = useToast();
   const [offset, setOffset] = useState(0);
   const { data, error, reload } = useLoad<Page<BinItem>>(`/bin?limit=${SIZE}&offset=${offset}`);
@@ -59,7 +61,9 @@ export function Bin() {
           <li key={item.deletion_id} className="wish">
             <span className="row-text">
               <b>{item.name}</b>
-              <small>{[KINDS[item.type], item.detail].filter(Boolean).join(" · ")}</small>
+              <small>
+                {[label(item.category), KINDS[item.type], item.detail].filter(Boolean).join(" · ")}
+              </small>
               <small>
                 Deleted {day.format(new Date(item.deleted_at))} ·{" "}
                 {daysLeft(item.expires_at, Date.now())}

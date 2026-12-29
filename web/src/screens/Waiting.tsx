@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { typePath } from "../addresses";
-import { database } from "../local/copy";
+import { current, database } from "../local/copy";
 import type { Queued } from "../local/db";
 import { useLink } from "../local/link";
 import { discard, queued, retry } from "../local/queue";
@@ -28,15 +28,22 @@ const STATES: Record<Queued["state"], string> = {
 };
 
 export function Waiting() {
-  const { user, users } = useSession();
+  const { user, users, categories } = useSession();
   const { version } = useLink();
   const { busy } = useSync();
   const [entries, setEntries] = useState<Queued[]>();
+  // The type of the title that a waiting copy or wish is of, from the phone's copy.
+  const [types, setTypes] = useState<ReadonlyMap<string, string>>(new Map());
   const [dropping, setDropping] = useState<Queued | null>(null);
 
   const load = useCallback(async () => {
     const db = await database();
     setEntries(db ? await queued(db) : []);
+    // The copy has the queue over it, so a title that is itself waiting is there too.
+    const copy = await current();
+    setTypes(
+      new Map([...(copy?.titles.values() ?? [])].map((title) => [title.id, title.category])),
+    );
   }, []);
   useEffect(() => void load(), [load, version, busy]);
 
@@ -53,15 +60,20 @@ export function Waiting() {
       <ul className="list">
         {entries?.map((entry) => {
           const mine = entry.user_id === user.id;
+          const own =
+            entry.type === "title"
+              ? String(entry.data.category)
+              : types.get(String(entry.data.title_id));
+          const type = own && (categories.find((one) => one.key === own)?.label ?? own);
           const name = entry.label || String(entry.data.code ?? "") || KINDS[entry.type];
           return (
             <li key={entry.id} className="wish">
               <span className="row-text">
                 <b>{name}</b>
                 <small>
-                  {[KINDS[entry.type], personName(users, entry.user_id), STATES[entry.state]].join(
-                    " · ",
-                  )}
+                  {[type, KINDS[entry.type], personName(users, entry.user_id), STATES[entry.state]]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </small>
                 {entry.problem ? (
                   <small>

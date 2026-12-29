@@ -11,7 +11,12 @@ const badgeOf = (service: string) =>
   modules.flatMap((module) => module.lookups ?? []).find((lookup) => lookup.key === service)?.badge;
 
 export function About() {
-  const { settings } = useSession();
+  const { settings, categories } = useSession();
+  const types = (service: string) =>
+    modules
+      .filter((module) => module.lookups?.some((lookup) => lookup.key === service))
+      .map((module) => categories.find((one) => one.key === module.key)?.label ?? module.label)
+      .join(", ");
   const { data, error } = useLoad<Service[]>("/lookups");
   return (
     <div className="page">
@@ -28,6 +33,7 @@ export function About() {
         {data?.map((service) => (
           <li key={service.key} className="block">
             <h3>{service.label}</h3>
+            {types(service.key) ? <p className="muted">For {types(service.key)}</p> : null}
             {service.notice ? <p>{service.notice}</p> : null}
             {service.page ? (
               <p>
