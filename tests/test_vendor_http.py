@@ -12,7 +12,9 @@ from bowershelf.lookups.contract import (
     Failed,
     NotConfigured,
     NotFound,
+    Queued,
     Refused,
+    Unreadable,
     Vendor,
 )
 from bowershelf.lookups.http import MAX_IMAGE, MAX_JSON, Web
@@ -390,3 +392,45 @@ def test_a_vendor_can_mean_something_else_by_a_status(
         net.web.get_json(vendor, URL)
     if isinstance(caught.value, Busy):
         assert caught.value.seconds == 45
+
+
+def queued() -> httpx2.Response:
+    return httpx2.Response(202, content=b"<message>not read</message>")
+
+
+def test_a_queued_reply_is_told_apart_only_where_it_is_expected(net: Net) -> None:
+    net.answer(queued())
+    with pytest.raises(Queued):
+        net.web.get_xml(VENDOR, URL, queues=True)
+    assert net.web.state(VENDOR) == "ok"
+    net.clock.advance(seconds=5)
+    with pytest.raises(Queued):  # no strike and no block: the next call goes out
+        net.web.get_xml(VENDOR, URL, queues=True)
+    assert len(net.vendors.calls) == 2
+    net.clock.advance(seconds=5)
+    with pytest.raises(Failed, match="could not be reached"):
+        net.web.get_xml(VENDOR, URL)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'<items totalitems="2"><item objectid="1">',
+        b'<!DOCTYPE items [<!ENTITY a "b">]><items/>',
+        b"\xff\xfe<items/>",
+        b"<items>" + b" " * MAX_JSON + b"</items>",
+    ],
+    ids=["cut off", "doctype", "not utf-8", "too large"],
+)
+def test_a_reply_that_cannot_be_used_is_unreadable(net: Net, content: bytes) -> None:
+    net.answer(httpx2.Response(200, content=content))
+    with pytest.raises(Unreadable, match="Vendor One could not be reached"):
+        net.web.get_xml(VENDOR, URL)
+
+
+def test_other_statuses_are_read_only_when_named(net: Net) -> None:
+    net.answer(httpx2.Response(400, content=b"<errors/>"))
+    with pytest.raises(Failed):
+        net.web.get_xml(VENDOR, URL)
+    net.clock.advance(seconds=5)
+    assert net.web.get_xml(VENDOR, URL, reads=frozenset({200, 400})).tag == "errors"

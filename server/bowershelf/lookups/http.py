@@ -22,7 +22,9 @@ from bowershelf.lookups.contract import (
     LookupProblem,
     NotConfigured,
     NotFound,
+    Queued,
     Refused,
+    Unreadable,
     UsedUp,
     Vendor,
 )
@@ -178,24 +180,28 @@ class Web:
         url: str,
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
+        *,
+        queues: bool = False,
+        reads: frozenset[int] = frozenset({200}),
     ) -> ElementTree.Element:
+        """``queues``: a 202 is ``Queued``. ``reads``: the statuses whose reply is read."""
         address = httpx2.URL(url)
         if params:
             address = address.copy_merge_params(params)
         sent = {"Accept": "application/xml", **(headers or {})}
-        content = self._call(vendor, "GET", address, sent, {}, MAX_JSON)
+        content = self._call(vendor, "GET", address, sent, {}, MAX_JSON, queues=queues, reads=reads)
         try:
             text = content.decode("utf-8")
         except UnicodeDecodeError:
-            raise self._failed(vendor, "a reply that cannot be read") from None
+            raise self._failed(vendor, "a reply that cannot be read", Unreadable) from None
         upper = text.upper()
         if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
-            raise self._failed(vendor, "a reply that declares its own entities")
+            raise self._failed(vendor, "a reply that declares its own entities", Unreadable)
         try:
             # Safe here: with no DOCTYPE nothing can be declared, expanded or fetched.
             return ElementTree.fromstring(text)  # noqa: S314
         except (ElementTree.ParseError, ValueError):
-            raise self._failed(vendor, "a reply that cannot be read") from None
+            raise self._failed(vendor, "a reply that cannot be read", Unreadable) from None
 
     def token(self, vendor: Vendor, make: Callable[[], tuple[str, float]]) -> str:
         """The token held for a vendor, or a new one: ``make`` gives it and its seconds."""
@@ -264,10 +270,10 @@ class Web:
             host.blocked_until = now + wait
             host.used_up = True
 
-    def _failed(self, vendor: Vendor, what: str) -> Failed:
+    def _failed(self, vendor: Vendor, what: str, kind: type[Failed] = Failed) -> Failed:
         self._states[vendor.key] = "failed"
         logger.warning("Lookup with %s failed: %s", vendor.label, what)
-        return Failed(f"{vendor.label} could not be reached")
+        return kind(f"{vendor.label} could not be reached")
 
     def _turn(self, vendor: Vendor, host: _Host, gap: float) -> None:
         """Wait for this host's turn, or refuse at once while it wants to be left alone."""
@@ -292,6 +298,8 @@ class Web:
         limit: int,
         *,
         redirects: bool = False,
+        queues: bool = False,
+        reads: frozenset[int] = frozenset({200}),
     ) -> bytes:
         headers = {**headers, "User-Agent": self._agent(vendor)}
         deadline: float | None = None
@@ -316,7 +324,11 @@ class Web:
                     status = reply.status_code
                     if status in (200, 429):
                         self._count(vendor, host, reply.headers)
-                    if status == 200:
+                    if status == 202 and queues:
+                        host.strikes = 0
+                        self._states[vendor.key] = "ok"
+                        raise Queued(f"{vendor.label} is getting it ready")
+                    if status in reads:
                         content = self._read(vendor, reply, limit, deadline)
                         host.strikes = 0
                         self._states[vendor.key] = "ok"
@@ -341,14 +353,14 @@ class Web:
             if self._closed:
                 raise Failed("The server is stopping")
             if self._clock.now().timestamp() > deadline:
-                raise self._failed(vendor, "a reply that took too long")
+                raise self._failed(vendor, "a reply that took too long", Unreadable)
 
         reply.stream = _Watched(cast(httpx2.SyncByteStream, reply.stream), check)
         content = bytearray()
         for chunk in reply.iter_bytes(64 * 1024):
             content += chunk
             if len(content) > limit:
-                raise self._failed(vendor, "a reply that is too large")
+                raise self._failed(vendor, "a reply that is too large", Unreadable)
         return bytes(content)
 
     def _next(self, vendor: Vendor, address: httpx2.URL, location: str | None) -> httpx2.URL:

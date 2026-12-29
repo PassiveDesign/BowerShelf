@@ -45,6 +45,14 @@ class Failed(LookupProblem):
     """Anything else."""
 
 
+class Unreadable(Failed):
+    """A reply came and cannot be used."""
+
+
+class Queued(LookupProblem):
+    """The service has taken the question and has no answer yet."""
+
+
 @dataclass(frozen=True)
 class Vendor:
     key: str
