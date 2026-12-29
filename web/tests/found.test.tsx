@@ -19,6 +19,7 @@ vi.mock("../src/session", () => ({
     categories: [
       {
         key: "vinyl",
+        label: "Vinyl",
         lookups: [{ key: "discogs", label: "Discogs", inputs: ["barcode", "text"] }],
       },
     ],
@@ -49,6 +50,27 @@ const show = (known: Known, online = false) =>
   ).replaceAll("<!-- -->", "");
 
 describe("what a scan says", () => {
+  it("says which type an owned and a wanted title is in", () => {
+    expect(show(knownAbout(CODE, snapshot([title, owned])))).toContain("Vinyl · Second · Attic");
+    expect(show(knownAbout(CODE, snapshot([title, wish])))).toContain(
+      "On First’s wishlist, in Vinyl: ",
+    );
+  });
+
+  it("finds a title of another type from inside a type", () => {
+    const html = renderToString(
+      createElement(FoundView, {
+        code: CODE,
+        known: knownAbout(CODE, snapshot([title, owned])),
+        online: true,
+        type: "books",
+        onAddCopy: () => {},
+      }),
+    );
+    expect(html).toContain("You own this");
+    expect(html).toContain("Vinyl · Second · Attic");
+  });
+
   it("says you own this, whose and where", () => {
     const page = show(knownAbout(CODE, snapshot([title, owned, wish])), true);
     for (const words of ["You own this", "Blue Hour", "Second · Attic", "Add a copy"]) {

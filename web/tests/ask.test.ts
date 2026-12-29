@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ByTitle, CategoryInfo, ScanReply, ShopAnswer } from "../src/api/types";
-import { askScan, byHand, firstLists, forgetAsked, searchOnce } from "../src/scan/ask";
+import { addByHand, askScan, byHand, firstLists, forgetAsked, searchOnce } from "../src/scan/ask";
 
 const CODE = "9780261103573";
 const reply = (over: Partial<ScanReply> = {}): ScanReply => ({
@@ -62,8 +62,76 @@ describe("asking about a code", () => {
       ({ key, lookups: [{ key: "a", scans }] }) as unknown as CategoryInfo;
     const categories = [category("magic", null), category("vinyl", ["978"])];
     expect(byHand(CODE, categories)).toBe("vinyl");
-    expect(byHand("4006381333931", categories)).toBe("vinyl"); // the first with barcodes
+    expect(byHand("4006381333931", categories)).toBeUndefined(); // never the first
     expect(byHand(CODE, [category("magic", null)])).toBeUndefined();
+  });
+});
+
+describe("adding by hand", () => {
+  const category = (key: string, label: string, scans: string[]) =>
+    ({ key, label, lookups: [{ key: "a", scans }] }) as unknown as CategoryInfo;
+  const categories = [category("vinyl", "Vinyl", []), category("book", "Books", ["978"])];
+
+  it("a book's number still goes to books", () => {
+    expect(addByHand(CODE, categories, "vinyl", { barcode: CODE })).toEqual({
+      to: `/t/book/add?barcode=${CODE}`,
+      words: "Add by hand to Books",
+    });
+  });
+
+  it("asks which type it is when nothing says", () => {
+    const fields = { barcode: "4006381333931" };
+    expect(addByHand(fields.barcode, categories, undefined, fields).to).toBe(
+      `/add?barcode=${fields.barcode}`,
+    );
+    expect(addByHand(fields.barcode, categories, "vinyl", fields).to).toBe(
+      `/t/vinyl/choose?barcode=${fields.barcode}`,
+    );
+  });
+});
+
+describe("a scan from a type", () => {
+  const video: ByTitle = { category: "video_game", lookup: "igdb", label: "IGDB" };
+  const board: ByTitle = { category: "board_game", lookup: "bgg", label: "BoardGameGeek" };
+  const shop = (categories: string[]): ShopAnswer => ({
+    asked: true,
+    label: "UPCitemdb",
+    title: "Invented Quest",
+    problem: null,
+    categories,
+  });
+
+  it("a type is part of the question", async () => {
+    const asked = server(reply());
+    await askScan(CODE);
+    await askScan(CODE, { type: "vinyl" });
+    await askScan(CODE, { type: "vinyl" });
+    expect(asked).toHaveBeenCalledTimes(2);
+    const bodies = asked.mock.calls.map((call) =>
+      JSON.parse(String((call as unknown as [string, RequestInit])[1].body)),
+    );
+    expect(bodies.map((body) => body.category)).toEqual([undefined, "vinyl"]);
+  });
+
+  it("the type's own list is searched first", () => {
+    const lists = [video, board];
+    expect(firstLists(shop([]), lists, undefined, "video_game")).toEqual([video]);
+    expect(firstLists(shop(["video_game"]), lists, undefined, "video_game")).toEqual([video]);
+    expect(firstLists(shop(["board_game"]), lists, undefined, "video_game")).toEqual([board]);
+    expect(firstLists(shop([]), lists, undefined, "vinyl")).toEqual(lists);
+    expect(firstLists(shop([]), lists, "board_game", "video_game")).toEqual([board]);
+  });
+
+  it("going wider keeps earlier searches", async () => {
+    const found = JSON.stringify({ candidates: [], more: false });
+    const searches = vi.fn(async () => new Response(found, { status: 200 }));
+    vi.stubGlobal("fetch", searches);
+    await searchOnce(CODE, video, "Quest");
+    server(reply());
+    await askScan(CODE, { shop: false, keep: true });
+    vi.stubGlobal("fetch", searches);
+    await searchOnce(CODE, video, "Quest");
+    expect(searches).toHaveBeenCalledTimes(1);
   });
 });
 

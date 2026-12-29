@@ -1,5 +1,5 @@
 // What a scan's answer offers, on Scan and on Needs details. Nothing is chosen for the person.
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, messageOf } from "../api/client";
 import type {
@@ -30,7 +30,18 @@ function useLabel(): (key: string) => string {
   return (key) => categories.find((item) => item.key === key)?.label ?? key;
 }
 
-function Found({ found, go }: { found: ScanFound; go: Go }) {
+/** Said of a match of another type than the one it was scanned from. */
+function Elsewhere({ category, type }: { category: string; type?: string }) {
+  const label = useLabel();
+  if (type === undefined || category === type) return null;
+  return (
+    <p className="muted">
+      Choosing one adds it to {label(category)}, not {label(type)}.
+    </p>
+  );
+}
+
+function Found({ found, go, type }: { found: ScanFound; go: Go; type?: string }) {
   const label = useLabel();
   const first = found.categories[0]!;
   const known = lookupOf(first, found.lookup);
@@ -39,33 +50,56 @@ function Found({ found, go }: { found: ScanFound; go: Go }) {
       ? `${found.label} needs a key`
       : found.problem?.message;
   const mine = (candidate: Candidate) => candidate.categories ?? [];
+
+  // Inside a type: first what is of that type or of none, then each other type by itself.
+  const sections = new Map<string | null, Candidate[]>();
+  for (const candidate of found.candidates) {
+    const of = mine(candidate);
+    const other = type === undefined || !of.length || of.includes(type) ? null : of[0]!;
+    sections.set(other, [...(sections.get(other) ?? []), candidate]);
+  }
+  const ordered = [...sections].sort(([a], [b]) => Number(a !== null) - Number(b !== null));
+
+  const matches = (candidates: Candidate[], more: boolean) => (
+    <Matches
+      category={first}
+      lookup={found.lookup}
+      reply={{ candidates, more }}
+      credit={known?.credit ?? ""}
+      badge={known?.badge}
+      tag={(candidate) => mine(candidate).map(label).join(", ") || "Other format"}
+      choices={(candidate) =>
+        (mine(candidate).length === 1 ? mine(candidate) : found.categories)
+          .filter((key) => moduleFor(key))
+          .map((key) => ({ key, words: `Use as ${label(key)}` }))
+      }
+      onUse={(candidate, typed, category) =>
+        go({
+          category: category ?? first,
+          lookup: found.lookup,
+          ref: candidate.ref,
+          ...(typed.trim() ? { etched: typed.trim() } : {}),
+        })
+      }
+    />
+  );
+
   return (
     <section className="block" aria-label={`Found on ${found.label}`}>
       <h3>{found.label}</h3>
       <ErrorNote message={problem} />
-      {found.candidates.length ? (
-        <Matches
-          category={first}
-          lookup={found.lookup}
-          reply={{ candidates: found.candidates, more: found.more }}
-          credit={known?.credit ?? ""}
-          badge={known?.badge}
-          tag={(candidate) => mine(candidate).map(label).join(", ") || "Other format"}
-          choices={(candidate) =>
-            (mine(candidate).length === 1 ? mine(candidate) : found.categories)
-              .filter((key) => moduleFor(key))
-              .map((key) => ({ key, words: `Use as ${label(key)}` }))
-          }
-          onUse={(candidate, typed, category) =>
-            go({
-              category: category ?? first,
-              lookup: found.lookup,
-              ref: candidate.ref,
-              ...(typed.trim() ? { etched: typed.trim() } : {}),
-            })
-          }
-        />
-      ) : null}
+      {ordered.map(([other, candidates], index) => {
+        const more = found.more && index === ordered.length - 1;
+        return other === null ? (
+          <Fragment key="">{matches(candidates, more)}</Fragment>
+        ) : (
+          <section key={other} className="block" aria-label={label(other)}>
+            <h4>{label(other)}</h4>
+            <Elsewhere category={other} type={type} />
+            {matches(candidates, more)}
+          </section>
+        );
+      })}
     </section>
   );
 }
@@ -84,12 +118,18 @@ function ByName({
   title,
   choices,
   first,
+  rest,
+  onNothing,
+  type,
   go,
 }: {
   code: string;
   title: string;
   choices: ByTitle[];
   first: ByTitle[]; // searched without a press
+  rest: ByTitle[]; // searched when those find nothing
+  onNothing?: () => void;
+  type?: string;
   go: Go;
 }) {
   const label = useLabel();
@@ -99,7 +139,12 @@ function ByName({
   );
   const turns = useRef<Record<string, number>>({});
 
-  function show(choice: ByTitle, words: string, ask: () => Promise<SearchReply>) {
+  /** Whether candidates came: false for an empty reply and for every error. */
+  function show(
+    choice: ByTitle,
+    words: string,
+    ask: () => Promise<SearchReply>,
+  ): Promise<boolean> {
     const { category } = choice;
     const turn = (turns.current[category] ?? 0) + 1;
     turns.current[category] = turn;
@@ -109,24 +154,42 @@ function ByName({
       setLists((before) => ({ ...before, [category]: { words, ...list } }));
     };
     put({ busy: true });
-    ask().then(
-      (reply) => put({ busy: false, reply }),
+    return ask().then(
+      (reply) => {
+        put({ busy: false, reply });
+        return reply.candidates.length > 0;
+      },
       (error: unknown) => {
         const unset = error instanceof ApiError && error.code === "lookup_not_configured";
         put({ busy: false, problem: unset ? `${choice.label} needs a key` : messageOf(error) });
+        return false;
       },
     );
   }
 
   // Once, when first drawn: drawing again asks nobody.
   useEffect(() => {
-    for (const choice of first) show(choice, title, () => searchOnce(code, choice, title));
+    let gone = false;
+    const look = (choice: ByTitle) =>
+      show(choice, title, () => searchOnce(code, choice, title));
+    const came = first.map(look);
+    if (onNothing) {
+      void Promise.all(came).then((found) => {
+        if (gone || found.some(Boolean)) return;
+        onNothing();
+        // A list the person has searched by hand is theirs.
+        for (const choice of rest) if (!turns.current[choice.category]) void look(choice);
+      });
+    }
+    return () => {
+      gone = true;
+    };
   }, []);
 
   function search(choice: ByTitle) {
     const { category, lookup } = choice;
     const asked = { category, lookup, by: "text", text };
-    show(choice, text, () =>
+    void show(choice, text, () =>
       api.post<SearchReply>("/lookups/search", asked, { quiet: true, wait: 60_000 }),
     );
   }
@@ -156,6 +219,7 @@ function ByName({
           <section key={choice.category} className="block" aria-label={label(choice.category)}>
             <h4>{label(choice.category)}</h4>
             <p className="muted">Searched for “{list.words}”</p>
+            <Elsewhere category={choice.category} type={type} />
             {list.busy ? <p role="status">Looking on {choice.label}…</p> : null}
             <ErrorNote message={list.problem} />
             {list.reply ? (
@@ -188,8 +252,12 @@ function Shop({
   answer,
   said,
   onAnswer,
+  onNothing,
+  type,
   go,
 }: {
+  onNothing?: () => void;
+  type?: string;
   reply: ScanReply;
   turn: number;
   answer: ShopReply;
@@ -219,6 +287,9 @@ function Shop({
   }
 
   const byName = shop.asked || !elsewhere;
+  const first = shop.title ? firstLists(shop, choices, said, type) : [];
+  // Only the type's own list is searched: then the server has not asked beyond the shop.
+  const own = !said && first.length === 1 && first[0]!.category === type;
   return (
     <section className="block" aria-label="Search by name">
       {shop.asked ? (
@@ -236,7 +307,10 @@ function Shop({
           code={reply.code}
           title={shop.title}
           choices={choices}
-          first={shop.title ? firstLists(shop, choices, said) : []}
+          first={first}
+          rest={own ? choices.filter((choice) => choice.category !== type) : []}
+          onNothing={own ? onNothing : undefined}
+          type={type}
           go={go}
         />
       ) : (
@@ -266,7 +340,28 @@ function Shop({
 
 const NOWHERE = "This barcode is not in the lists BowerShelf can ask.";
 
-export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAgain: () => void }) {
+/** The other services' answer, asked after the type's own list found nothing. */
+export interface WiderAnswer {
+  found?: ScanFound[];
+  problem?: string;
+  onRetry: () => void;
+}
+
+export function Result({
+  reply,
+  go,
+  onAgain,
+  type,
+  onNothing,
+  wider,
+}: {
+  reply: ScanReply;
+  go: Go;
+  onAgain: () => void;
+  type?: string;
+  onNothing?: () => void;
+  wider?: WiderAnswer;
+}) {
   const label = useLabel();
   // What was asked for here counts only until the page is given a newer reply.
   const [later, setLater] = useState<Later>();
@@ -293,6 +388,7 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
                   )}
                 </b>
                 <small>{label(item.category)}</small>
+                <Elsewhere category={item.category} type={type} />
               </span>
               {moduleFor(item.category) ? (
                 <button
@@ -331,7 +427,9 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
         </p>
       ) : null}
       {found.map((one) =>
-        one.candidates.length || one.problem ? <Found key={one.lookup} found={one} go={go} /> : null,
+        one.candidates.length || one.problem ? (
+          <Found key={one.lookup} found={one} go={go} type={type} />
+        ) : null,
       )}
       <Shop
         reply={reply}
@@ -339,8 +437,26 @@ export function Result({ reply, go, onAgain }: { reply: ScanReply; go: Go; onAga
         answer={answer}
         said={fresh?.said}
         onAnswer={setLater}
+        onNothing={onNothing}
+        type={type}
         go={go}
       />
+      {!wider ? null : wider.problem ? (
+        <>
+          <ErrorNote message={wider.problem} />
+          <div>
+            <ServerButton onClick={wider.onRetry}>Look in the other lists</ServerButton>
+          </div>
+        </>
+      ) : !wider.found ? (
+        <p role="status">Looking in the other lists…</p>
+      ) : (
+        wider.found.map((one) =>
+          one.candidates.length || one.problem ? (
+            <Found key={one.lookup} found={one} go={go} type={type} />
+          ) : null,
+        )
+      )}
     </>
   );
 }

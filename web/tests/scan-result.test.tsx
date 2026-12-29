@@ -1,16 +1,23 @@
+// @vitest-environment jsdom
 // What a scan's answer shows. Nothing is chosen for the person.
-import { createElement } from "react";
+import { act, createElement, type ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api, ApiError } from "../src/api/client";
 import type { Candidate, ScanFound, ScanReply } from "../src/api/types";
+import { forgetAsked } from "../src/scan/ask";
 import { Result } from "../src/scan/Result";
+import { drawing } from "./drawn";
 
 vi.mock("../src/session", () => ({
   useSession: () => ({
     categories: [
       { key: "vinyl", label: "Vinyl", lookups: [{ key: "discogs" }] },
       { key: "magic", label: "MTG", lookups: [{ key: "scryfall" }] },
+      { key: "cd", label: "CDs", lookups: [{ key: "discogs" }] },
+      { key: "video_game", label: "Video games", lookups: [{ key: "igdb" }] },
+      { key: "board_game", label: "Board games", lookups: [{ key: "bgg" }] },
     ],
   }),
 }));
@@ -132,5 +139,136 @@ describe("a scan's answer", () => {
     const html = show({ found: [found([], { problem })] });
     expect(html).toContain("Discogs needs a key");
     expect(html).not.toContain("not in the lists");
+  });
+});
+
+const quest = { asked: true, label: "UPCitemdb", title: "Invented Quest", problem: null };
+const names = [
+  { category: "video_game", lookup: "igdb", label: "IGDB" },
+  { category: "board_game", lookup: "bgg", label: "BoardGameGeek" },
+];
+const match = { candidates: [candidate("9", ["video_game"])], more: false };
+const none = { candidates: [], more: false };
+
+describe("a scan's answer inside a type", () => {
+  let page: ReturnType<typeof drawing>;
+  let searched: [string, string][];
+  let own: () => Promise<unknown>;
+  let onNothing: () => void;
+
+  async function inside(over: Partial<ComponentProps<typeof Result>> = {}) {
+    onNothing = vi.fn();
+    vi.spyOn(api, "post").mockImplementation(async (_, body) => {
+      const { category, text } = body as { category: string; text: string };
+      searched.push([category, text]);
+      return (category === "video_game" ? await own() : none) as never;
+    });
+    page = drawing();
+    await page.draw(
+      createElement(Result, {
+        reply: reply({ shop: quest, by_title: names }),
+        go: () => {},
+        onAgain: () => {},
+        type: "video_game",
+        onNothing,
+        ...over,
+      }),
+    );
+  }
+
+  const start = () => {
+    searched = [];
+    own = async () => none;
+  };
+  start();
+
+  afterEach(() => {
+    page?.done();
+    vi.restoreAllMocks();
+    forgetAsked();
+    start();
+  });
+
+  it("puts another type's match under its name and says where it goes", async () => {
+    const go = vi.fn();
+    await inside({
+      reply: reply({
+        found: [found([candidate("1", ["cd"]), candidate("2", ["vinyl"])])],
+      }),
+      type: "vinyl",
+      go,
+    });
+    const under = page.box.querySelector('section[aria-label="CDs"]')!;
+    expect(under.textContent).toContain("Thing 1");
+    expect(under.textContent).toContain("Choosing one adds it to CDs, not Vinyl.");
+    expect(under.textContent).not.toContain("Thing 2");
+    // Its own type's comes first.
+    expect(page.text().indexOf("Thing 2")).toBeLessThan(page.text().indexOf("Thing 1"));
+    await page.press(under.querySelector("button"));
+    expect(go).toHaveBeenCalledWith(expect.objectContaining({ category: "cd", ref: "1" }));
+  });
+
+  it("goes wider when the type's own list is empty", async () => {
+    await inside();
+    expect(onNothing).toHaveBeenCalledTimes(1);
+    expect(searched).toEqual([
+      ["video_game", "Invented Quest"],
+      ["board_game", "Invented Quest"],
+    ]);
+  });
+
+  it.each([
+    ["lookup_not_configured", new ApiError(503, "lookup_not_configured", "No key"), "needs a key"],
+    ["lookup_busy", new ApiError(503, "lookup_busy", "Busy now"), "Busy now"],
+    ["no answer", new ApiError(0, "offline", "Could not reach"), "Could not reach"],
+  ])("goes wider when the type's own list has a problem: %s", async (_, error, words) => {
+    own = async () => {
+      throw error;
+    };
+    await inside();
+    expect(onNothing).toHaveBeenCalledTimes(1);
+    expect(searched.map(([category]) => category)).toEqual(["video_game", "board_game"]);
+    expect(page.text()).toContain(words);
+  });
+
+  it("does not go wider when the type's own list has a match", async () => {
+    own = async () => match;
+    await inside();
+    expect(onNothing).not.toHaveBeenCalled();
+    expect(searched).toHaveLength(1);
+  });
+
+  it("leaves a list the person searched alone when going wider", async () => {
+    let finish: (value: unknown) => void = () => {};
+    own = () => new Promise((done) => (finish = done));
+    await inside();
+    const board = [...page.box.querySelectorAll("button")].find(
+      (button) => button.textContent === "Board games",
+    );
+    await page.press(board);
+    await act(async () => finish(none));
+    expect(onNothing).toHaveBeenCalledTimes(1);
+    expect(searched.filter(([category]) => category === "board_game")).toHaveLength(1);
+  });
+
+  it("shows the wider matches under their own type", async () => {
+    own = async () => match;
+    const wider = { found: [found([candidate("5", ["cd"])])], onRetry: () => {} };
+    await inside({ wider });
+    const under = page.box.querySelector('section[aria-label="CDs"]')!;
+    expect(under.textContent).toContain("Thing 5");
+    expect(under.textContent).toContain("Choosing one adds it to CDs, not Video games.");
+  });
+
+  it("offers to look in the other lists again when that fails", async () => {
+    const onRetry = vi.fn();
+    own = async () => match;
+    await inside({ wider: { problem: "Could not reach BowerShelf", onRetry } });
+    const again = [...page.box.querySelectorAll("button")].find(
+      (button) => button.textContent === "Look in the other lists",
+    );
+    expect(page.text()).toContain("Could not reach BowerShelf");
+    await page.press(again);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

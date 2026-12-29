@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
+import { usePlace } from "../place";
 import { navigate } from "../router";
 import { fromTyped } from "../scan/barcode";
 import { Camera, cameraMissing } from "../scan/Camera";
@@ -16,6 +17,7 @@ type Reader =
 
 export function Scan({ query }: { query: URLSearchParams }) {
   const code = query.get("code") ?? "";
+  const { type, to } = usePlace();
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState("");
   const [reader, setReader] = useState<Reader>({ at: "loading" });
@@ -44,7 +46,7 @@ export function Scan({ query }: { query: URLSearchParams }) {
     };
   }, [turn]);
   const show = (found: string) =>
-    navigate(found ? `/scan?code=${found}` : "/scan", { replace: true });
+    navigate(to(found ? `/scan?code=${found}` : "/scan"), { replace: true });
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,7 +97,7 @@ export function Scan({ query }: { query: URLSearchParams }) {
         <button type="submit">Look up</button>
       </form>
       <ErrorNote message={problem} />
-      {code ? <Found code={code} /> : null}
+      {code ? <Found code={code} type={type ?? undefined} /> : null}
     </div>
   );
 }

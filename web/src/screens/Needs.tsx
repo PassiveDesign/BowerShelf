@@ -1,9 +1,10 @@
 // Saved barcodes that still need details, and records that may be the same thing.
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { typePath } from "../addresses";
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
-import type { Duplicate, Scan, ScanReply, Side } from "../api/types";
+import type { CategoryInfo, Duplicate, Scan, ScanReply, Side } from "../api/types";
 import { moduleFor } from "../categories";
 import { current } from "../local/copy";
 import { useLink } from "../local/link";
@@ -16,8 +17,9 @@ import { Heading } from "../parts/Heading";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
 import { useUndo } from "../parts/useUndo";
 import { personName } from "../people";
+import { usePlace } from "../place";
 import { Link, navigate } from "../router";
-import { askScan, byHand } from "../scan/ask";
+import { addByHand, askScan } from "../scan/ask";
 import { Result } from "../scan/Result";
 import { useSession } from "../session";
 
@@ -68,15 +70,25 @@ export async function lookUpInTurn(
   return "";
 }
 
-/** Where "Add by hand" and "Use this" go: the form, filled in from the saved scan. */
-export function addAddress(scan: Scan, fields: Record<string, string>): string {
-  return `/add?${new URLSearchParams({
+/**
+ * Where "Add by hand" and "Use this" go: the form, filled in from the saved scan. Without a
+ * type among the fields, the one the code claims, or the question which it is.
+ */
+export function addAddress(
+  scan: Scan,
+  { category, ...fields }: Record<string, string>,
+  categories: readonly CategoryInfo[] = [],
+  type?: string | null,
+): { to: string; words: string } {
+  const all = {
     ...fields,
     barcode: scan.code,
     owner: scan.owner,
     ...(scan.note ? { note: scan.note } : {}),
     scan: scan.id,
-  })}`;
+  };
+  if (category) return { to: typePath(category, "add", all), words: "Add by hand" };
+  return addByHand(scan.code, categories, type, all);
 }
 
 export interface Owned {
@@ -105,7 +117,8 @@ export function ScanItem({
   onDismiss: () => void;
 }) {
   const { users, categories } = useSession();
-  const category = byHand(scan.code, categories);
+  const { type } = usePlace();
+  const byHand = addAddress(scan, {}, categories, type);
   // A busy service is worth asking again.
   const again = !!asked && "reply" in asked && busy(asked.reply) !== "";
   return (
@@ -135,7 +148,7 @@ export function ScanItem({
       {asked && "reply" in asked ? (
         <Result
           reply={asked.reply}
-          go={(fields) => navigate(addAddress(scan, fields))}
+          go={(fields) => navigate(addAddress(scan, fields).to)}
           onAgain={onAgain}
         />
       ) : null}
@@ -145,11 +158,8 @@ export function ScanItem({
             Look up
           </button>
         ) : null}
-        <Link
-          className="button-link"
-          to={addAddress(scan, category ? { category } : {})}
-        >
-          Add by hand
+        <Link className="button-link" to={byHand.to}>
+          {byHand.words}
         </Link>
         <ServerButton disabled={scan.waiting} className="danger-quiet" onClick={onDismiss}>
           Dismiss

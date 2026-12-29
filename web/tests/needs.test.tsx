@@ -77,14 +77,30 @@ describe("a saved barcode", () => {
   });
 
   it("fills the form from what was saved", () => {
-    const address = new URL(addAddress(scan, { category: "vinyl" }), "http://local");
+    const address = new URL(addAddress(scan, { category: "vinyl" }).to, "http://local");
+    expect(address.pathname).toBe("/t/vinyl/add");
     expect(Object.fromEntries(address.searchParams)).toEqual({
-      category: "vinyl",
       barcode: scan.code,
       owner: "shared",
       note: "Blue sleeve",
       scan: "s1",
     });
+  });
+
+  it("asks for the type of a saved barcode nobody claims", () => {
+    const html = renderToString(
+      createElement(ScanItem, {
+        scan,
+        owned: [],
+        online: false,
+        onLookUp: () => {},
+        onAgain: () => {},
+        onAddCopy: () => {},
+        onDismiss: () => {},
+      }),
+    );
+    expect(html).toContain('href="/add?barcode=0036000291452&amp;');
+    expect(html).not.toContain("/t/vinyl/add");
   });
 
   const scans = ["a", "b", "c"].map((id) => ({ id, code: id }));
