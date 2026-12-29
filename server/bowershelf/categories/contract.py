@@ -1,9 +1,9 @@
 """What a category module provides. Core code knows categories only through this."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -90,7 +90,9 @@ class ImportRow:
     price_cents: int | None = None
     copy_details: dict[str, Any] = field(default_factory=dict)
     notes: str | None = None
-    wants: tuple[str, ...] = ()  # what ``match`` needs
+    wants: tuple[str, ...] = ()  # what ``match`` needs; an account's: the service's id first
+    # Added to a title only when the import creates it.
+    title_details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,59 @@ class ImportSpec:
     # By line: what was found, or in words why not.
     match: Callable[[Access, list[ImportRow]], dict[int, Found | str]]
     identities: Callable[[dict[str, Any]], tuple[str, ...]]  # what makes two titles the same
+
+
+@dataclass(frozen=True)
+class Listing:
+    """One reply about an account's collection."""
+
+    rows: list[ImportRow]
+    sent: int  # how many entries came, before any was left out
+    said: int | None = None  # how many the service says there are
+    unread: int = 0  # entries whose id or kind could not be understood
+
+
+@dataclass(frozen=True)
+class Collected:
+    """An account's whole collection, put together from its replies."""
+
+    rows: list[ImportRow]  # lines numbered from 1
+    notes: tuple[str, ...] = ()
+    # Starts of ``like_key`` whose absence says nothing. "" means all of them.
+    doubtful: tuple[str, ...] = ()
+    # Notes said only when something with that start of ``like_key`` was imported before.
+    absent: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class AccountImport:
+    """A collection kept by a service, asked for by the name of an account."""
+
+    key: str
+    label: str
+    hint: str
+    vendor: Vendor
+    account_label: str
+    parts: tuple[str, ...]  # the questions that make up the collection
+    # One call. ``Queued``: ask again later.
+    ask: Callable[[Access, str, str], Listing]  # access, account, part
+    join: Callable[[Mapping[str, Listing]], Collected]
+    batch: int  # the most ids for one call of ``fetch``
+    cached: Callable[[Access, Sequence[str]], dict[str, Found]]  # no call
+    fetch: Callable[
+        [Access, Sequence[str]], dict[str, Found]
+    ]  # one call; what is not there is left out
+    identities: Callable[[dict[str, Any]], tuple[str, ...]]
+
+
+class Importer(Protocol):
+    """What comparing with earlier imports needs to know about where rows came from."""
+
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def identities(self) -> Callable[[dict[str, Any]], tuple[str, ...]]: ...
 
 
 @dataclass(frozen=True)
@@ -124,6 +179,7 @@ class Category:
     # Where a title's cover can be fetched from, going by its details.
     cover: Callable[[dict[str, Any]], CoverRef | None] | None = None
     imports: tuple[ImportSpec, ...] = ()
+    accounts: tuple[AccountImport, ...] = ()  # collections asked for by name
     # What makes two titles the same, going by their details. See duplicates.py.
     identities: Callable[[dict[str, Any]], tuple[str, ...]] | None = None
     # Names of export columns, where the field's key with spaces is not good enough.

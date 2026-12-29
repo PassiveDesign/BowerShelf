@@ -116,6 +116,13 @@ def _check(category: Category) -> None:
             continue
         if provider.vendor not in category.vendors:
             raise RegistryError(f"{category.key}: lookup {lookup.key} uses an unlisted service")
+    for account in category.accounts:
+        if account.vendor not in category.vendors:
+            raise RegistryError(f"{category.key}: import {account.key} uses an unlisted service")
+    importers = [spec.key for spec in category.imports]
+    importers += [account.key for account in category.accounts]
+    if len(importers) != len(set(importers)):
+        raise RegistryError(f"{category.key}: an import key is repeated")
     if set(category.column_names) - title - copy:
         raise RegistryError(f"{category.key}: column names are given to unknown fields")
     title_columns, copy_columns = export_columns(category)

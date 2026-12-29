@@ -272,3 +272,52 @@ def bgg_thing(number: int = 13) -> str:
         '<link type="boardgameexpansion" id="4" value="Its Expansion"/>'
         "</item></items>"
     )
+
+
+def bgg_entry(
+    number: int | str | None = 1,
+    *,
+    name: str | None = None,
+    year: str = "1995",
+    collid: int | None = None,
+    own: str = "1",
+    kind: str = "thing",
+    subtype: str = "boardgame",
+    versions: tuple[str, ...] = (),
+    marks: str = 'prevowned="0" wishlist="0" fortrade="0"',
+) -> str:
+    """One entry of a collection. ``None`` for the number leaves out its id."""
+    objectid = "" if number is None else f' objectid="{number}"'
+    entry = "" if collid is None else f' collid="{collid}"'
+    version = "".join(
+        f'<item type="boardgameversion" id="{900 + place}">'
+        f'<name type="primary" value="{each}"/></item>'
+        for place, each in enumerate(versions)
+    )
+    return (
+        f'<item objecttype="{kind}"{objectid} subtype="{subtype}"{entry}>'
+        f'<name sortindex="1">{name or f"Tableau {number}"}</name>'
+        f"<yearpublished>{year}</yearpublished>"
+        f'<status own="{own}" {marks}/><numplays>3</numplays><comment>Invented</comment>'
+        + (f"<version>{version}</version>" if versions else "")
+        + "</item>"
+    )
+
+
+def bgg_collection(*entries: str, total: int | str | None = -1) -> str:
+    """A collection reply. ``total``: what it says it holds; the entries unless given."""
+    said = len(entries) if total == -1 else total
+    head = "" if said is None else f' totalitems="{said}"'
+    return f'<?xml version="1.0" encoding="utf-8"?><items{head}>{"".join(entries)}</items>'
+
+
+def bgg_errors(message: str) -> str:
+    return f"<errors><error><message>{message}</message></error></errors>"
+
+
+def bgg_things(*numbers: int) -> str:
+    """One ``/thing`` reply about several games."""
+    items = "".join(
+        bgg_thing(number).partition("<items>")[2].removesuffix("</items>") for number in numbers
+    )
+    return f'<?xml version="1.0" encoding="utf-8"?><items>{items}</items>'

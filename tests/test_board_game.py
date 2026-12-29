@@ -6,12 +6,14 @@ from typing import Any
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from bowershelf.categories.board_game.bgg import Bgg, kept, things
 from bowershelf.config import Settings
 from tests.conftest import Account, FakeClock, FakeVendors
 from tests.records import add, copy
-from tests.vendor_replies import bgg_search, bgg_thing
+from tests.vendor_replies import bgg_search, bgg_thing, bgg_things
 
 API = "boardgamegeek.com"
 KEY = "BOWERSHELF_BGG_TOKEN"
@@ -184,3 +186,21 @@ def test_by_hand_with_filters_sorts_and_duplicates(
     ).json()
     assert reply["results"][0]["possible_duplicates"] != [], reply
     assert vendors.calls == []
+
+
+def test_several_games_are_asked_for_in_one_call_and_then_known(
+    app: FastAPI, client: TestClient, account: Account, vendors: FakeVendors
+) -> None:
+    access = app.state.lookups
+    reply = httpx2.Response(200, text=bgg_things(1, 2, 99))
+    vendors.register("GET", API, "/xmlapi2/thing", reply)
+    with pytest.raises(ValueError, match="At most 20"):
+        things(access, [str(number) for number in range(1, 22)])
+    assert vendors.calls == []
+    found = things(access, ["1", "2", "3"])
+    assert sorted(found) == ["1", "2"]  # 3 did not come back, 99 was not asked for
+    [call] = vendors.calls
+    assert call.url.params["id"] == "1,2,3"
+    assert sorted(kept(access, ["1", "2", "3", "99"])) == ["1", "2"]
+    assert Bgg().fetch(access, "2", False) == found["2"]
+    assert len(vendors.calls) == 1

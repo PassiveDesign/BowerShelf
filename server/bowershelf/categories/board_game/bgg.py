@@ -4,7 +4,8 @@ A search is kept under a digest of its words, because they may be a shop's, and 
 BoardGameGeek answered is in it. Its values are kept as sent.
 """
 
-from dataclasses import asdict
+from collections.abc import Sequence
+from dataclasses import asdict, replace
 from typing import Any
 from xml.etree import ElementTree
 
@@ -28,13 +29,20 @@ _TEXT = 500
 _LIST = 100
 
 
-def _get(web: Web, path: str, params: dict[str, str | int]) -> ElementTree.Element:
+def get(
+    web: Web,
+    path: str,
+    params: dict[str, str | int],
+    *,
+    queues: bool = False,
+    reads: frozenset[int] = frozenset({200}),
+) -> ElementTree.Element:
     headers = {"Authorization": f"Bearer {web.key(KEY_NAME)}"}
-    return web.get_xml(BGG, f"{API}{path}", params, headers)
+    return web.get_xml(BGG, f"{API}{path}", params, headers, queues=queues, reads=reads)
 
 
 def _probe(web: Web) -> None:
-    _get(web, "/thing", {"id": 13})
+    get(web, "/thing", {"id": 13})
 
 
 BGG = Vendor(
@@ -50,7 +58,7 @@ BGG = Vendor(
 )
 
 
-def _number(text: str | None, most: int = 10**12) -> int | None:
+def number_of(text: str | None, most: int = 10**12) -> int | None:
     """``0`` means not given."""
     if not text or not text.isascii() or not text.isdecimal() or len(text) > 13:
         return None
@@ -80,14 +88,15 @@ def _links(item: ElementTree.Element, kind: str, *, inbound: bool = False) -> li
 
 
 def _thing(item: ElementTree.Element) -> dict[str, Any]:
-    low, high = _number(_value(item, "minplayers"), 999), _number(_value(item, "maxplayers"), 999)
+    low = number_of(_value(item, "minplayers"), 999)
+    high = number_of(_value(item, "maxplayers"), 999)
     values: dict[str, Any] = {
         "designers": _links(item, "boardgamedesigner"),
         "publishers": _links(item, "boardgamepublisher"),
         "min_players": low,
         "max_players": None if low and high and high < low else high,
-        "play_time": _number(_value(item, "playingtime"), 100_000),
-        "min_age": _number(_value(item, "minage"), 99),
+        "play_time": number_of(_value(item, "playingtime"), 100_000),
+        "min_age": number_of(_value(item, "minage"), 99),
         "expansion_of": ", ".join(_links(item, "boardgameexpansion", inbound=True))[:_TEXT],
     }
     return {key: value for key, value in values.items() if value not in (None, "", [])}
@@ -95,6 +104,49 @@ def _thing(item: ElementTree.Element) -> dict[str, Any]:
 
 def _picture(url: str) -> str | None:
     return image_address(BGG, url)
+
+
+def _found(item: ElementTree.Element) -> Found | None:
+    """One ``/thing`` item, or ``None`` without an id and a name."""
+    number, name = number_of(item.get("id")), _name(item)
+    if number is None or not name:
+        return None
+    thumbnail = (item.findtext("thumbnail") or "").strip()
+    return Found(
+        ref=str(number),
+        link=f"{PAGE}{number}",
+        name=name,
+        year=number_of(_value(item, "yearpublished"), 9999),
+        barcodes=[],
+        details={**_thing(item), "bgg_id": number},
+        image=_picture(thumbnail),
+    )
+
+
+# The most ids BoardGameGeek takes in one call.
+MOST_IDS = 20
+
+
+def kept(access: Access, refs: Sequence[str]) -> dict[str, Found]:
+    """Those already known. No call."""
+    access.web.key(KEY_NAME)  # without a key, not even the cache answers
+    stored = access.cache.get_many(BGG, [f"thing:{ref}" for ref in refs])
+    return {key.removeprefix("thing:"): Found(**value) for key, value in stored.items()}
+
+
+def things(access: Access, refs: Sequence[str]) -> dict[str, Found]:
+    """Up to ``MOST_IDS`` in one call. What is not there is left out."""
+    if len(refs) > MOST_IDS:
+        raise ValueError(f"At most {MOST_IDS} ids in one call")
+    reply = get(access.web, "/thing", {"id": ",".join(refs)})
+    wanted = set(refs)
+    found = {
+        one.ref: one
+        for item in reply.findall("item")
+        if (one := _found(item)) is not None and one.ref in wanted
+    }
+    access.cache.put_many(BGG, {f"thing:{ref}": asdict(one) for ref, one in found.items()})
+    return found
 
 
 class Bgg:
@@ -109,15 +161,13 @@ class Bgg:
         stored = access.cache.get(BGG, key)
         if stored is not None:
             return Results([Candidate(**item) for item in stored["candidates"]], stored["more"])
-        reply = _get(
-            access.web, "/search", {"query": words, "type": "boardgame,boardgameexpansion"}
-        )
+        reply = get(access.web, "/search", {"query": words, "type": "boardgame,boardgameexpansion"})
         found: dict[int, Candidate] = {}
         for item in reply.findall("item"):
-            number, name = _number(item.get("id")), _name(item)
+            number, name = number_of(item.get("id")), _name(item)
             if number is None or not name or number in found:
                 continue
-            year = _number(_value(item, "yearpublished"), 9999)
+            year = number_of(_value(item, "yearpublished"), 9999)
             found[number] = Candidate(str(number), name, str(year or ""), f"{PAGE}{number}")
         results = Results(list(found.values())[:_MOST], len(found) > _MOST)
         access.cache.put_many(BGG, {key: asdict(results)})
@@ -125,25 +175,19 @@ class Bgg:
 
     def fetch(self, access: Access, ref: str, fresh: bool) -> Found:
         access.web.key(KEY_NAME)
-        number = _number(ref)
+        number = number_of(ref)
         if number is None:
             raise BadQuery("That is not a BoardGameGeek id")
         key = f"thing:{number}"
         stored = None if fresh else access.cache.get(BGG, key)
         if stored is not None:
             return Found(**stored)
-        item = _get(access.web, "/thing", {"id": number}).find("item")
-        if item is None or not _name(item):
+        item = get(access.web, "/thing", {"id": number}).find("item")
+        found = None if item is None else _found(item)
+        if found is None:
             raise NotFound("BoardGameGeek has nothing like that")
-        thumbnail = (item.findtext("thumbnail") or "").strip()
-        found = Found(
-            ref=str(number),
-            link=f"{PAGE}{number}",
-            name=_name(item),
-            year=_number(_value(item, "yearpublished"), 9999),
-            barcodes=[],
-            details={**_thing(item), "bgg_id": number},
-            image=_picture(thumbnail),
-        )
+        # Under the id that was asked for.
+        details = {**found.details, "bgg_id": number}
+        found = replace(found, ref=str(number), link=f"{PAGE}{number}", details=details)
         access.cache.put_many(BGG, {key: asdict(found)})
         return found

@@ -41,6 +41,14 @@ class UsedUp(Busy):
     """The service allows no more calls until its count starts again."""
 
 
+class NoAccount(LookupProblem):
+    """The service does not know that account."""
+
+
+class Hidden(LookupProblem):
+    """The service would not show that account's collection."""
+
+
 class Failed(LookupProblem):
     """Anything else."""
 

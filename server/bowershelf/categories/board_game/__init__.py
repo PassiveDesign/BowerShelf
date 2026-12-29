@@ -4,8 +4,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
-from bowershelf.categories.board_game.bgg import BGG, Bgg
+from bowershelf.categories.board_game import collection
+from bowershelf.categories.board_game.bgg import BGG, MOST_IDS, Bgg, kept, things
 from bowershelf.categories.contract import (
+    AccountImport,
     BarcodePolicy,
     Category,
     Details,
@@ -113,6 +115,22 @@ CATEGORY = Category(
     ),
     vendors=(BGG, UPCITEMDB),
     identities=_identities,
+    accounts=(
+        AccountImport(
+            "bgg",
+            "BoardGameGeek",
+            "Games you own there, with expansions",
+            BGG,
+            "BoardGameGeek username",
+            collection.PARTS,
+            ask=collection.ask,
+            join=collection.join,
+            batch=MOST_IDS,
+            cached=kept,
+            fetch=things,
+            identities=_identities,
+        ),
+    ),
     filters=(
         FilterSpec("designer", "Designer", "title", "designers"),
         FilterSpec("publisher", "Publisher", "title", "publishers"),

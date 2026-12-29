@@ -38,6 +38,16 @@ def describe(category: Category) -> dict[str, Any]:
         "imports": [
             {"key": spec.key, "label": spec.label, "hint": spec.hint} for spec in category.imports
         ],
+        "accounts": [
+            {
+                "key": spec.key,
+                "label": spec.label,
+                "hint": spec.hint,
+                "service": spec.vendor.key,
+                "account_label": spec.account_label,
+            }
+            for spec in category.accounts
+        ],
         "filters": [asdict(spec) for spec in category.filters],
         "sorts": [asdict(spec) for spec in category.sorts],
         "views": asdict(category.views),

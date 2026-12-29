@@ -21,6 +21,7 @@
       }
     ],
     "imports": [],
+    "accounts": [],
     "filters": [
       {
         "key": "genre",
@@ -476,6 +477,7 @@
       }
     ],
     "imports": [],
+    "accounts": [],
     "filters": [
       {
         "key": "genre",
@@ -888,6 +890,7 @@
       }
     ],
     "imports": [],
+    "accounts": [],
     "filters": [
       {
         "key": "author",
@@ -1216,6 +1219,7 @@
       }
     ],
     "imports": [],
+    "accounts": [],
     "filters": [
       {
         "key": "platform",
@@ -1488,6 +1492,15 @@
       }
     ],
     "imports": [],
+    "accounts": [
+      {
+        "key": "bgg",
+        "label": "BoardGameGeek",
+        "hint": "Games you own there, with expansions",
+        "service": "bgg",
+        "account_label": "BoardGameGeek username"
+      }
+    ],
     "filters": [
       {
         "key": "designer",
@@ -1820,6 +1833,7 @@
         "hint": "In Moxfield, open your collection and export it as CSV"
       }
     ],
+    "accounts": [],
     "filters": [
       {
         "key": "set",
