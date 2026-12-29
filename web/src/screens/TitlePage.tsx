@@ -171,6 +171,7 @@ function Sources({
 }) {
   const toast = useToast();
   const [problem, setProblem] = useState("");
+  const [removing, setRemoving] = useState(false);
   const { categories } = useSession();
   const storesCovers =
     categories.find((item) => item.key === title.category)?.stores_covers !== false;
@@ -189,6 +190,8 @@ function Sources({
     }
   }
 
+  const stored = title.cover?.type === "cover" ? title.cover : null;
+
   return (
     <>
       {found.map(({ lookup, id, page }) => (
@@ -202,6 +205,17 @@ function Sources({
               lookup.credit
             )}
           </p>
+          {lookup.coverCredit && stored?.source === lookup.key ? (
+            <p className="muted">
+              {page ? (
+                <a href={page} target="_blank" rel="noopener">
+                  {lookup.coverCredit}
+                </a>
+              ) : (
+                lookup.coverCredit
+              )}
+            </p>
+          ) : null}
           <VendorBadge badge={lookup.badge} />
           <div className="actions">
             <Refresh
@@ -219,7 +233,34 @@ function Sources({
           </div>
         </div>
       ))}
+      {stored ? (
+        <div className="actions">
+          <ServerButton
+            className="danger-quiet"
+            disabled={title.waiting}
+            onClick={() => setRemoving(true)}
+          >
+            Remove this cover
+          </ServerButton>
+        </div>
+      ) : null}
       <ErrorNote message={problem} />
+      {removing && stored ? (
+        <Confirm
+          title="Remove this cover?"
+          message={
+            storesCovers
+              ? "It is not fetched again unless you choose Look for a cover."
+              : "It is not fetched again."
+          }
+          action="Remove"
+          onClose={() => setRemoving(false)}
+          onConfirm={async () => {
+            await api.remove(`/covers/${stored.id}`);
+            onChanged();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -258,6 +299,9 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           <h1>{title.name}</h1>
           {module.creators(title.details) ? (
             <p className="muted">{module.creators(title.details)}</p>
+          ) : null}
+          {title.cover?.type === "cover" && title.cover.album ? (
+            <p className="muted">Album cover: your pressing may look different</p>
           ) : null}
           {title.waiting ? <p className="muted">Waiting to upload</p> : null}
           <div className="actions">

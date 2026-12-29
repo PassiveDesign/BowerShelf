@@ -67,6 +67,7 @@ const book: CategoryModule = {
       key: "openlibrary",
       label: "Open Library",
       credit: "Book data from Open Library.",
+      coverCredit: "Cover from Open Library.",
       inputs: [
         { by: "isbn", label: "ISBN" },
         { by: "text", label: "Title or author" },

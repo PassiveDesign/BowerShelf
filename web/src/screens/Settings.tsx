@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { api, ApiError, messageOf, type FieldError } from "../api/client";
 import { useLoad } from "../api/load";
-import type { Service } from "../api/types";
+import type { CoverCounts, Service } from "../api/types";
 import { errorFor, unplaced } from "../forms/errors";
 import { Field } from "../forms/Field";
 import { current, database } from "../local/copy";
@@ -119,6 +119,9 @@ function Lookups() {
                 {keyWords(service)} · {STATES[service.state]}
               </small>
               {service.notice ? <small>{service.notice}</small> : null}
+              {service.stores_covers == null ? null : (
+                <small>Saved covers: {service.stores_covers ? "on" : "off"}</small>
+              )}
             </span>
             <ServerButton
               aria-label={`Check ${service.label}`}
@@ -130,7 +133,22 @@ function Lookups() {
           </li>
         ))}
       </ul>
+      <CoverLine />
     </section>
+  );
+}
+
+/** How the covers stand. Only the server is asked, and it asks no service. */
+function CoverLine() {
+  const { data } = useLoad<CoverCounts>("/covers");
+  if (!data) return null;
+  const { waiting, not_found } = data;
+  return (
+    <p>
+      {waiting || not_found
+        ? `Covers: ${waiting} waiting, ${not_found} not found.`
+        : "No covers are waiting."}
+    </p>
   );
 }
 

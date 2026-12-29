@@ -71,6 +71,7 @@ const boardGame: CategoryModule = {
       key: "bgg",
       label: "BoardGameGeek",
       credit: "Game data from BoardGameGeek.",
+      coverCredit: "Cover from BoardGameGeek.",
       inputs: [{ by: "text", label: "Game name" }],
       ref: game,
       page: (details) => {

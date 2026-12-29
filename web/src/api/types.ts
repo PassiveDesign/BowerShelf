@@ -273,6 +273,12 @@ export interface Service {
   state: "no_key" | "unused" | "ok" | "busy" | "refused" | "failed";
   notice: string;
   page?: string;
+  stores_covers?: boolean | null; // null: there is no setting for it
+}
+
+export interface CoverCounts {
+  waiting: number;
+  not_found: number;
 }
 
 export interface ImportRow {

@@ -41,6 +41,7 @@ export interface LookupModule {
   key: string;
   label: string;
   credit: string; // the words to show beside the vendor's data
+  coverCredit?: string; // the words to show when the stored cover is this vendor's
   inputs: readonly { by: string; label: string; hint?: string }[];
   ref(details: Details): string | null; // the vendor's id, when the title has one
   page(details: Details): string | null; // the vendor's public page
