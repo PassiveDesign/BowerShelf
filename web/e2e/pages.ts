@@ -380,7 +380,8 @@ export const SCREENS: Screen[] = [
       await at(page, "/t/board_game?f.players=3", heading(page, "Collection"));
       const sheet = page.getByRole("button", { name: /^Filters/ });
       if (await sheet.isVisible()) await sheet.click();
-      await expect(page.getByLabel("Time available")).toBeVisible();
+      // Twice in the page: the sheet's, and the one beside the list that a phone hides.
+      await expect(page.getByLabel("Time available").filter({ visible: true })).toBeVisible();
     },
   },
   {

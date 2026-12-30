@@ -1,7 +1,7 @@
 // "Pick one for me": from the collection and back, with and without a connection.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
-import { api, dialog, isPhone, menu, named, record, state } from "./helpers";
+import { api, dialog, isPhone, named, record, state } from "./helpers";
 import { phone, settled, upToDate } from "./offline";
 
 test.use({ storageState: state("main", "first") });
@@ -163,6 +163,8 @@ test.describe("signed out and in", () => {
       await page.getByLabel("Username").fill("first");
       await page.getByLabel("Password").fill(process.env.E2E_PASSPHRASE!);
       await page.getByLabel("Password").press("Enter");
+      await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
+      await page.goto("/"); // signed in again where one signed out: the copy's state is on Home
       await upToDate(page);
     };
     await page.goto("/");
@@ -172,8 +174,7 @@ test.describe("signed out and in", () => {
     await shown(page);
     await expect.poll(async () => (await remembered(page)).keys.length).toBe(1);
 
-    await menu(page, "More").click();
-    await page.getByRole("link", { name: /^Settings/ }).click();
+    await page.goto("/settings");
     await page.getByRole("button", { name: "Sign out" }).click();
     const asked = dialog(page, "Sign out?");
     await expect(page.getByRole("heading", { name: "Sign in" }).or(asked)).toBeVisible();
@@ -203,8 +204,8 @@ test("players, time, skipped games and expansions", async ({ page, request }, in
   const expansion = page.getByText("1 expansion matches too. They are never picked.");
   await expect(expansion).toBeVisible();
 
-  await page.getByLabel("Players", { exact: true }).selectOption("3");
-  await page.getByLabel("Time available").selectOption("60");
+  await page.getByRole("combobox", { name: "Players" }).selectOption("3");
+  await page.getByRole("combobox", { name: "Time available" }).selectOption("60");
   await counted(page, 1);
   await expect(h2(page)).toHaveText(`${tag} fits`);
   await expect(
