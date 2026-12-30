@@ -24,6 +24,20 @@ OTHERS = (
     ("board_game", "BG"),
 )
 FEW = 50
+# Records without the word the searches look for, to pick among.
+PRESSINGS = 5000
+GENRES = (
+    "Ambient",
+    "Blues",
+    "Classical",
+    "Dub",
+    "Folk",
+    "Funk",
+    "Jazz",
+    "Pop",
+    "Rock",
+    "Soul",
+)
 
 
 def main() -> None:
@@ -82,7 +96,10 @@ def main() -> None:
         for category, initials in OTHERS:
             for number in range(1, FEW + 1):
                 put(category, f"Title {initials}{number:02d}", {}, {})
-    print(f"seeded {TITLES} cards and {FEW * len(OTHERS)} other titles")
+        for number in range(1, PRESSINGS + 1):
+            pressed = {"artists": ["Artist One"], "genres": [GENRES[number % len(GENRES)]]}
+            put("vinyl", f"Pressing {number:04d}", pressed, {})
+    print(f"seeded {TITLES} cards, {PRESSINGS} records and {FEW * len(OTHERS)} other titles")
 
 
 if __name__ == "__main__":

@@ -231,3 +231,23 @@ def test_speed_of_confirming_an_import_of_2000(
     taken = time.perf_counter() - started
     print(f"TIME confirm an import of {MOST_ROWS} {taken * 1000:.0f}")
     assert taken < 30
+
+
+def test_speed_of_picking(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    fill(app, account, clock)
+
+    def titles(turn: int) -> None:
+        reply = client.get("/api/v1/pick/titles?category=vinyl")
+        assert len(reply.json()["ids"]) == MANY, reply.text
+
+    def offers(turn: int) -> None:
+        reply = client.get("/api/v1/pick/offers?category=vinyl")
+        assert reply.json()["owners"] == ["shared"], reply.text
+
+    measures = (
+        timed("which of 5,000 titles can be picked", 20, titles),
+        timed("what 5,000 titles offer to narrow by", 20, offers),
+    )
+    assert all(taken < 300 for taken in measures), measures

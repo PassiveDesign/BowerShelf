@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { isPhone, state, titles, url } from "./helpers";
+import { phone, settled } from "./offline";
 
 test.use({ baseURL: url("big"), storageState: state("big", "first") });
 
@@ -64,4 +65,62 @@ test("a Home search shows every type without scrolling through MTG", async ({ pa
   await page.getByRole("link", { name: "See all 5,000 in MTG" }).click();
   await expect(page).toHaveURL(/\/t\/magic\?q=title$/);
   await expect(page.getByText("5,000 titles")).toBeVisible();
+});
+
+/** Press Pick again 40 times, timing each inside the page until another name is there. */
+const picks = (page: Page) =>
+  page.evaluate(async () => {
+    const button = [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === "Pick again",
+    )!;
+    const name = () => document.querySelector(".title-head h2")?.textContent;
+    const frame = () => new Promise(requestAnimationFrame);
+    const taken: number[] = [];
+    for (let turn = 0; turn < 40; turn += 1) {
+      while (button.getAttribute("aria-disabled") === "true") await frame();
+      const before = name();
+      const started = performance.now();
+      button.click();
+      while (name() === before) await frame();
+      taken.push(performance.now() - started);
+    }
+    return taken.sort((a, b) => a - b);
+  });
+
+function said(what: string, taken: number[]): number {
+  const [median, p95] = [taken[19]!, taken[37]!];
+  console.log(`TIME ${what} median ${median.toFixed(1)} p95 ${p95.toFixed(1)}`);
+  return p95;
+}
+
+async function pickerReady(page: Page): Promise<void> {
+  await expect(page.getByText("Choosing from 5,050 titles")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".title-head h2")).toBeVisible();
+}
+
+test("a pick among 5,000 appears within 300 ms", async ({ page }) => {
+  await page.goto("/t/vinyl/p/pick");
+  await pickerReady(page);
+  expect(said("pick among 5,000", await picks(page))).toBeLessThan(300);
+});
+
+test("and from the copy with no connection", async ({}, info) => {
+  test.setTimeout(240_000);
+  const device = await phone(info, "big");
+  try {
+    const page = await device.start();
+    await settled(page);
+    await page.goto("/t/vinyl/p/pick");
+    await pickerReady(page);
+    await device.line.cut();
+    // The first of them finds out that the server has gone.
+    const before = await page.locator(".title-head h2").textContent();
+    await page.getByRole("button", { name: "Pick again" }).click();
+    await expect(page.locator(".title-head h2")).not.toHaveText(before!, { timeout: 30_000 });
+    await expect(page.getByText(/^Offline\./)).toBeVisible({ timeout: 30_000 });
+    await pickerReady(page);
+    expect(said("pick among 5,000 offline", await picks(page))).toBeLessThan(300);
+  } finally {
+    await device.done();
+  }
 });

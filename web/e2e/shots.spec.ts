@@ -227,6 +227,17 @@ const GAMES = [
   ["bgg-done", "import done"],
 ] as const;
 
+/** What is new in 1.4. A title here has no cover; one with a cover is among the covers. */
+const PICKS = [
+  ["picker-vinyl", "picker of vinyl"],
+  ["picker-games", "picker of board games"],
+  ["picker-skipped", "picker with filters and skipped games"],
+  ["picker-nothing", "picker with nothing matching"],
+  ["picker-again", "picker starting again"],
+  ["filters-games", "board game filters"],
+  ["settings-unreachable", "settings with saved covers"],
+] as const;
+
 test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions, request }, info) => {
   test.setTimeout(900_000);
   const data = await furnish(request, info, "shots");
@@ -253,7 +264,7 @@ test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
         await context.close();
       };
-      for (const [file, screen] of GAMES) {
+      for (const [file, screen] of [...GAMES, ...PICKS]) {
         const found = SCREENS.find((item) => item.name === screen)!;
         await shot(file, false, async (page) => {
           await page.setViewportSize({ width, height: 1400 });
@@ -310,6 +321,7 @@ test("takes screenshots of the covers", async ({ browser, contextOptions }, info
   }
   const screens = [
     ["covers-list", "/?q=Invented", 1000],
+    ["covers-picker", "/t/vinyl/p/pick?q=Invented", 1200],
     ["covers-book", `/title/${made.book.id}`, 1200],
     ["covers-game", `/title/${made.game.id}`, 1200],
     ["covers-album", `/title/${made.album.id}`, 1200],

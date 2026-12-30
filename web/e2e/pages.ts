@@ -320,7 +320,65 @@ const simple = (name: string, path: string, title: string): Screen => ({
   open: (page) => at(page, path, heading(page, title)),
 });
 
+/** Games of one test's own: one that fits, and one that does not say how many play it. */
+async function games(page: Page): Promise<string> {
+  const server = await api(page.request);
+  const tag = `Played ${Date.now()}`;
+  for (const [name, details] of [
+    ["Fits", { min_players: 2, max_players: 4, play_time: 30 }],
+    ["Silent", { play_time: 30 }],
+  ] as const) {
+    const copies = [{ owner: "shared" }];
+    const body = { category: "board_game", name: `${tag} ${name}`, details, copies };
+    await server.post("/titles", body);
+  }
+  return encodeURIComponent(tag);
+}
+
 export const SCREENS: Screen[] = [
+  {
+    name: "picker of vinyl",
+    open: (page) => at(page, "/t/vinyl/p/pick", page.locator(".title-head h2")),
+  },
+  {
+    name: "picker of board games",
+    open: async (page) => {
+      const tag = await games(page);
+      await at(page, `/t/board_game/p/pick?q=${tag}`, page.locator(".title-head h2"));
+    },
+  },
+  {
+    name: "picker with filters and skipped games",
+    open: async (page) => {
+      const tag = await games(page);
+      const path = `/t/board_game/p/pick?q=${tag}&f.players=3&f.time=60`;
+      await at(page, path, page.getByText(/^1 title skipped/));
+      await expect(page.locator(".title-head h2")).toBeVisible();
+    },
+  },
+  {
+    name: "picker with nothing matching",
+    open: (page) => at(page, "/t/vinyl/p/pick?q=zzzzqqq", heading(page, "Nothing matches")),
+  },
+  {
+    name: "picker starting again",
+    open: async (page) => {
+      const tag = await games(page);
+      await at(page, `/t/board_game/p/pick?q=${tag}%20Fits`, page.locator(".title-head h2"));
+      await page.getByRole("button", { name: "Pick again" }).click();
+      await expect(page.getByText(/Starting again\.$/).first()).toBeVisible();
+    },
+  },
+  {
+    name: "board game filters",
+    open: async (page) => {
+      await games(page);
+      await at(page, "/t/board_game?f.players=3", heading(page, "Collection"));
+      const sheet = page.getByRole("button", { name: /^Filters/ });
+      if (await sheet.isVisible()) await sheet.click();
+      await expect(page.getByLabel("Time available")).toBeVisible();
+    },
+  },
   {
     name: "sign-in",
     signedOut: true,
@@ -519,7 +577,14 @@ export const SCREENS: Screen[] = [
         route.fulfill({ json: SAVED_SERVICES }),
       );
       await page.route("**/api/v1/covers", (route) =>
-        route.fulfill({ json: { waiting: 12, not_found: 3, failed: 2, unreachable: [] } }),
+        route.fulfill({
+          json: {
+            waiting: 12,
+            not_found: 3,
+            failed: 2,
+            unreachable: [{ key: "musicbrainz", label: "MusicBrainz" }],
+          },
+        }),
       );
       const counted = "Covers: 12 waiting, 3 not found, 2 could not be fetched.";
       await at(page, "/settings", page.getByText(counted));

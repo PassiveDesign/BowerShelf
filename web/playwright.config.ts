@@ -27,12 +27,12 @@ export default defineConfig({
     // connection is taken away by a relay, which needs nothing from the service worker.
     {
       name: "firefox",
-      testMatch: /(covers|games|reader|scan|pressings|lost|offline|still|types)\.spec\.ts/,
+      testMatch: /(bgg-off|covers|games|picker|reader|scan|pressings|lost|offline|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
     },
     {
       name: "firefox-wide",
-      testMatch: /(covers|games|reader|scan|pressings|lost|still|types)\.spec\.ts/,
+      testMatch: /(covers|games|picker|reader|scan|pressings|lost|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
     },
   ],
