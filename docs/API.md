@@ -1,7 +1,7 @@
-# API, version 1.2.0
+# API, version 1.3.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.2.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.3.0"}`.
 
 ## Accounts and sessions
 
@@ -60,6 +60,8 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 | `POST /api/v1/titles` | `id?`, `category`, `name`, `year?`, `barcodes?`, `details`, `copies`, `wishlist?` |
 | `GET /api/v1/titles` | `q`, `category`, `barcode`, `owner`, `location_id`, `owned`, `wishlist` (`any` or a user id), `filter=key:value` (repeatable), `sort`, `order`, `limit` (50, at most 200), `offset`; returns `{items, total}` |
 | `GET /api/v1/titles/{id}` | The title with its `cover`, `copies`, `photos` and `wishlist` |
+| `GET /api/v1/search?q=` | `{groups: [{category, total, items}]}`: owned titles that match, at most 5 `items` in each group, `total` of them all. Empty `q`: no groups |
+| `GET /api/v1/recent?category=` | `{items}`: at most 8 of that category, the newest copy first. An unknown key gives none |
 | `POST /api/v1/copies` | A copy with `title_id` |
 | `GET /api/v1/copies?location_id=<id>\|none` | `{items, total}`, each copy with `title: {id, name, category}`; `limit` (50, at most 500), `offset` |
 | `POST /api/v1/copies/move` | `{copies: [{id, version}], location_id}`, 1 to 500, all or nothing; 409 `stale_copies` with `ids` |
@@ -89,6 +91,7 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
   `album` (`true` when it is the album's picture, not this pressing's). **Changed in 0.3.0:** it was a photo id.
 - Sorts are `name`, `created_at`, `year`, `price` (the cheapest copy; no currency conversion) and, with
   `category`, that category's own. Category filters need `category`.
+  A `category` the server no longer knows is listed if a title has it; else it is `422 unknown_category`.
 - `category` and `title_id` cannot change. Inside `details`, a key left out stays as it is and `null` clears it.
 - `PATCH` on a title accepts `cover_photo_id`, a photo of one of its copies (422 `unknown_photo`), or `null`.
 - A title always has a copy or a wishlist entry: the last copy cannot be deleted alone when there is no
@@ -101,7 +104,7 @@ photos. Every `DELETE` of a record answers with `X-BowerShelf-Deletion-Id`, the 
 
 | Request | Notes |
 |---|---|
-| `GET /api/v1/bin` | `{items, total}`, newest first: `{deletion_id, type, name, detail, deleted_at, expires_at}` |
+| `GET /api/v1/bin` | `{items, total}`, newest first: `{deletion_id, type, name, detail, category, deleted_at, expires_at}`; `category` is `null` for a record that has none |
 | `POST /api/v1/bin/{deletion_id}/restore` | Restores the whole group: `{title_id, restored: [{type, id}]}` |
 
 A restore is refused with 409 `parent_deleted`, `name_taken` or `already_on_list`, and 403
@@ -152,6 +155,11 @@ Lookups only suggest. None of these writes a record.
 ### Scanning
 
 A scan asks each service at most once. `code` is a barcode; a bad one is `422 bad_barcode`.
+
+`category` (optional) says where the scan started. That category's own services, and the shop list if it has
+one, are asked first, and the others only if those find nothing; an unknown key counts as none. A service's
+clean answer to a code is kept in memory for an hour, so that scanning it again from elsewhere does not ask
+twice. `again` asks anew.
 
 - `remembered` lists what this barcode was confirmed as before. If there is any, nobody is asked, unless
   `again` is true.
@@ -270,7 +278,7 @@ entry in order. Each entry is saved on its own: one that fails does not stop the
 |---|---|
 | `GET /api/v1/scans` | `{items}`: `id`, `user_id`, `code`, `owner`, `note`, `title_id` and the usual record fields |
 | `DELETE /api/v1/scans/{id}?version=n` | 204, to the bin, with `X-BowerShelf-Deletion-Id` |
-| `GET /api/v1/duplicates` | `{items}`: a flag with `kind` (`title` or `copy`), `first` and `second`, each `{id, title_id, name, owner}` |
+| `GET /api/v1/duplicates` | `{items}`: a flag with `kind` (`title` or `copy`), `first` and `second`, each `{id, title_id, name, owner, category}` |
 | `DELETE /api/v1/duplicates/{id}?version=n` | 204: keep both. Neither record changes |
 
 Two titles with a vendor's identity each are the same only if they share one. Otherwise a shared barcode,

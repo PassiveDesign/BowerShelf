@@ -154,7 +154,7 @@ def submitted[Changes: Body](model: type[Changes], changes: dict[str, Any]) -> d
 def _category(registry: Registry, key: str) -> Category:
     category = registry.get(key)
     if category is None:
-        raise api_error(422, "unknown_category", "There is no such category")
+        raise api_error(422, "unknown_category", "There is no such type")
     return category
 
 
@@ -198,7 +198,7 @@ def _check_copy(
 ) -> None:
     """The rules that hold for a new copy and for a saved one."""
     if copy["quantity"] > 1 and not category.allows_stacks:
-        raise api_error(422, "stacks_not_allowed", "Add each copy on its own in this category")
+        raise api_error(422, "stacks_not_allowed", "Add each copy on its own for this type")
     if copy["price_cents"] is None:
         if copy["currency"] is not None:
             raise api_error(422, "currency_without_price", "A currency needs a price")

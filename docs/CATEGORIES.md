@@ -109,5 +109,8 @@ Then refresh the description the web tests compare against:
 PYTHONPATH=server python scripts/describe_categories.py > web/tests/categories.json
 ```
 
+**Not built:** a category may later add a page of its own, such as a random picker, at `/t/<key>/p/<path>`,
+through an optional `pages` field of `CategoryModule`. The prefix `p` is kept free for this.
+
 An app that does not have a category's module still shows its titles, copies and every detail, and never
 sends those details back. `web/tests/dummy/stamps` is the web example, proved by `contract.test.tsx`.

@@ -92,9 +92,9 @@ start_readme() {
     data="$work/compose/config"
     mkdir "$work/compose"
     cp "$repo/docker-compose.yml" "$work/compose/"
-    docker tag "$image" ghcr.io/passivedesign/bowershelf:1.2.0
-    grep -q 'bowershelf:1\.2\.0' "$work/compose/docker-compose.yml" ||
-        sed -i 's#\(image: ghcr.io/passivedesign/bowershelf:\).*#\11.2.0#' "$work/compose/docker-compose.yml"
+    docker tag "$image" ghcr.io/passivedesign/bowershelf:1.3.0
+    grep -q 'bowershelf:1\.3\.0' "$work/compose/docker-compose.yml" ||
+        sed -i 's#\(image: ghcr.io/passivedesign/bowershelf:\).*#\11.3.0#' "$work/compose/docker-compose.yml"
     (cd "$work/compose" && documented README.md compose)
 }
 

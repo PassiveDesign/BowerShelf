@@ -73,7 +73,7 @@ _REASONS = {
     "failed": "{label} could not be reached",
     "trouble": "{label} had a problem. Try again later",
     "missing": "{label} has no details for this game",
-    "unfit": "The details do not fit this category",
+    "unfit": "The details do not fit this type",
 }
 
 

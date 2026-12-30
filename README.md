@@ -7,6 +7,9 @@ Sign in, browse, search and filter, add and edit, with photos, locations, wishli
 or type them in, scan barcodes, import a Magic collection from Moxfield, and export everything. It backs itself
 up every night.
 
+**Home** has a tile for each type (Vinyl, CDs, Books, Video games, Board games, MTG), a search of all of them
+and the combined wishlist. Inside a type, **Collection**, **Add** and **Wishlist** show that type only.
+
 ## What you need
 
 - A machine that runs Docker (x86-64), with a folder on a local disk for its data.
@@ -94,7 +97,7 @@ is in [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Export
 
-Under **Settings**, download everything as one file (JSON and photos), or one category as CSV for a
+Under **Settings**, download everything as one file (JSON and photos), or one type as CSV for a
 spreadsheet. An export holds no passwords. A CSV cell that a spreadsheet would run as a formula gets a `'` in
 front: to read it back, drop one `'` from a cell that starts with `'` and then, after any further `'` or
 spaces, `=`, `+`, `-`, `@`, their full-width forms, a tab or a line break. No form of CSV is safe in every
@@ -160,7 +163,7 @@ Backups made earlier still hold them until 14 newer ones exist.
 
 ## Importing from Moxfield
 
-Export your collection from Moxfield as CSV, then open **More, Import**. Choose the file, its owner, a
+Export your collection from Moxfield as CSV, then open **MTG**, then **Add**, **Import from Moxfield CSV instead**. Choose the file, its owner, a
 location and the currency the prices are in (the file does not say). You see a preview before anything
 is written. Importing the same file again adds nothing, and an import never deletes. Each owner's
 imports are remembered separately. Before a large import, choose **Back up now** under
@@ -170,8 +173,8 @@ Settings.
 
 This needs the BoardGameGeek token above, registered by your own household, for non-commercial use.
 
-On BoardGameGeek, mark the games you have as **owned**. In BowerShelf open **More, Import**, choose
-**BoardGameGeek**, type your username, choose the owner and a location, look at the preview and confirm.
+On BoardGameGeek, mark the games you have as **owned**. In BowerShelf open **Board games**, then **Add**,
+**Import from BoardGameGeek instead**, type your username, choose the owner and a location, look at the preview and confirm.
 
 - **What comes in:** games and expansions marked as owned. Not the wishlist, previously owned, for trade,
   ratings, plays or **comments**.
@@ -197,7 +200,7 @@ See [docs/UPGRADE.md](docs/UPGRADE.md). BowerShelf makes a backup before it chan
 - [Backup and restore](docs/BACKUP.md)
 - [Upgrading](docs/UPGRADE.md)
 - [API](docs/API.md)
-- [Adding a category](docs/CATEGORIES.md)
+- [Adding a type](docs/CATEGORIES.md)
 - [Changelog](CHANGELOG.md)
 
 ## Licences

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- **Types first:** Home has a tile for each type. Inside a type, Collection, Add and Wishlist show that type
+  only, and its name stays at the top. A collection shows its newest additions above the list.
+- **Search on Home** covers every type, with the matches grouped by type.
+- **Wishlists:** each type has its own, and Home links to one of all of them.
+- **Scans** check every type for what you have. From inside a type, that type's services are asked first, and
+  a match of another type says where it will go. A barcode nobody claims asks which type it is.
+- **Imports** are under their type's Add page, no longer under More.
+- Old addresses and bookmarks still lead to the right page.
+- Fixed: the speed test that sometimes failed on a busy build machine.
+- **Upgrading:** nothing in the database changes. 1.2.0 can open it afterwards.
+
 ## 1.2.0
 
 - **Album covers for records and CDs:** when there is no picture of your pressing, the album's is used, and the

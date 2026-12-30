@@ -142,7 +142,7 @@ def _copy(
     title = live_title(writer.connection, str(body.title_id))
     category = registry.get(title["category"])
     if category is None:
-        raise api_error(422, "unknown_category", "There is no such category")
+        raise api_error(422, "unknown_category", "There is no such type")
     _keep_location(writer, body, result["notes"])
     before = store.live_copies(writer.connection, title["id"])
     copy = create_copy_of(writer, category, title["id"], body, currency)

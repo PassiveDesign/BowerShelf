@@ -107,7 +107,7 @@ def answering() -> Iterator[None]:
 def _lookup(registry: Registry, category_key: str, key: str) -> tuple[Category, LookupSpec]:
     category = registry.get(category_key)
     if category is None:
-        raise api_error(422, "unknown_category", "There is no such category")
+        raise api_error(422, "unknown_category", "There is no such type")
     for spec in category.lookups:
         if spec.key == key and spec.provider is not None:
             return category, spec
@@ -153,7 +153,7 @@ def fetch(body: Fetch, user: CurrentUser, registry: RegistryDep, access: AccessD
     try:
         details = category.title_details.model_validate(found.details)
     except ValidationError:
-        raise api_error(502, "lookup_failed", "The reply does not fit this category") from None
+        raise api_error(502, "lookup_failed", "The reply does not fit this type") from None
     return {
         "ref": found.ref,
         "link": found.link,

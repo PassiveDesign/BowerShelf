@@ -40,7 +40,7 @@ export function TitleFacts({
   return (
     <>
       <dl className="facts-list">
-        <dt>Category</dt>
+        <dt>Type</dt>
         <dd>{label}</dd>
         {title.year === null ? null : (
           <>

@@ -179,7 +179,7 @@ def got_it(
         title = live_title(connection, entry["title_id"])
         category = registry.get(title["category"])
         if category is None:
-            raise api_error(422, "unknown_category", "There is no such category")
+            raise api_error(422, "unknown_category", "There is no such type")
         create_copy_of(writer, category, title["id"], body.new_copy, currency)
         writer.remove("wishlist", entry, uuid4().hex)
         return title_view(connection, title, user)

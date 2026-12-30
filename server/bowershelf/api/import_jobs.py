@@ -71,7 +71,7 @@ JobsDep = Annotated[ImportJobs, Depends(_jobs)]
 def _importer(registry: Registry, category_key: str, key: str) -> tuple[Category, AccountImport]:
     category = registry.get(category_key)
     if category is None:
-        raise api_error(422, "unknown_category", "There is no such category")
+        raise api_error(422, "unknown_category", "There is no such type")
     spec = next((item for item in category.accounts if item.key == key), None)
     if spec is None:
         raise api_error(422, "unknown_import", "There is no such import")

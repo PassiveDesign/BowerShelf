@@ -69,7 +69,7 @@ def _read(body: Preview, registry: Registry, access: Access, default_currency: s
     """The file, understood and looked up. No transaction is open meanwhile."""
     category = registry.get(body.category)
     if category is None:
-        raise api_error(422, "unknown_category", "There is no such category")
+        raise api_error(422, "unknown_category", "There is no such type")
     spec = next((item for item in category.imports if item.key == body.importer), None)
     if spec is None:
         raise api_error(422, "unknown_import", "There is no such import")

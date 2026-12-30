@@ -113,7 +113,7 @@ def everything(request: Request, user: CurrentUser) -> Download:
 def category(request: Request, user: CurrentUser, key: str, registry: RegistryDep) -> Download:
     found = registry.get(key)
     if found is None:
-        raise api_error(404, "unknown_category", "There is no such category")
+        raise api_error(404, "unknown_category", "There is no such type")
     held = _start(request)
     name = f"bowershelf-{found.key}-{_date(request, held)}.csv"
     return Download(export.category_csv(held, found), held, "text/csv; charset=utf-8", name)
