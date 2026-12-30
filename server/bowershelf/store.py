@@ -228,6 +228,8 @@ class DetailFilter:
     scope: Literal["title", "copy"]
     path: str
     value: str
+    match: Literal["equals", "spans", "at_most"] = "equals"  # see FilterSpec
+    upper: str = ""
 
 
 @dataclass(frozen=True)
@@ -268,6 +270,19 @@ def _copy_conditions(query: TitleQuery) -> tuple[list[str], list[Any]]:
     return clauses, values
 
 
+def _fits(item: DetailFilter) -> tuple[str, list[Any]]:
+    """Whether a title's numbers allow what is asked for; NULL where it does not say."""
+    if item.match == "spans":
+        low, high, number = f"$.{item.path}", f"$.{item.upper}", int(item.value)
+        missing = "json_extract(t.details, ?) IS NULL OR json_extract(t.details, ?) IS NULL"
+        within = "json_extract(t.details, ?) <= ? AND json_extract(t.details, ?) >= ?"
+        return (
+            f"CASE WHEN {missing} THEN NULL ELSE {within} END",
+            [low, high, low, number, high, number],
+        )
+    return "json_extract(t.details, ?) <= ?", [f"$.{item.path}", int(item.value)]
+
+
 def _where(query: TitleQuery) -> tuple[str, list[Any]]:
     clauses = ["t.deleted_at IS NULL"]
     values: list[Any] = []
@@ -286,7 +301,11 @@ def _where(query: TitleQuery) -> tuple[str, list[Any]]:
         values += copy_values
     for item in query.filters:
         # json_each handles both a single value and a list.
-        if item.scope == "title":
+        if item.scope == "title" and item.match != "equals":
+            fits, bound = _fits(item)
+            clauses.append(fits)
+            values += bound
+        elif item.scope == "title":
             clauses.append(
                 "EXISTS (SELECT 1 FROM json_each(t.details, ?) WHERE CAST(value AS TEXT) = ?)"
             )

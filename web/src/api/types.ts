@@ -142,7 +142,15 @@ export interface CategoryInfo {
   key: string;
   label: string;
   allows_stacks: boolean;
-  filters: { key: string; label: string; scope: "title" | "copy"; path: string }[];
+  filters: {
+    key: string;
+    label: string;
+    scope: "title" | "copy";
+    path: string;
+    /** Missing in an account kept by an older version, which had only "equals". */
+    match?: "equals" | "spans" | "at_most";
+    upper?: string;
+  }[];
   sorts: { key: string; label: string; path: string }[];
   /** Title details that name creators, for search. */
   people: string[];

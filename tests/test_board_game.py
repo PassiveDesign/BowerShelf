@@ -1,6 +1,8 @@
 """Board games: BoardGameGeek, five seconds apart, and hand entry with no key."""
 
+import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +11,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from bowershelf.categories.board_game import CATEGORY
 from bowershelf.categories.board_game.bgg import Bgg, kept, things
+from bowershelf.categories.contract import FilterSpec
+from bowershelf.categories.registry import Registry, RegistryError
 from bowershelf.config import Settings
 from bowershelf.lookups.contract import Trouble
 from tests.conftest import Account, FakeClock, FakeVendors
@@ -218,3 +223,67 @@ def test_an_error_sent_with_200_is_a_problem_of_theirs(app: FastAPI, vendors: Fa
             ask()
     assert kept(access, ["13"]) == {}
     assert len(vendors.calls) == 2  # nothing was remembered
+
+
+CASES = json.loads(
+    (Path(__file__).parents[1] / "web/tests/board-game-cases.json").read_text("utf-8")
+)
+
+
+def listed(client: TestClient, *filters: str) -> list[str]:
+    params = {"category": "board_game", "filter": list(filters)}
+    reply = client.get("/api/v1/titles", params=params)
+    assert reply.status_code == 200, reply.text
+    return [item["name"] for item in reply.json()["items"]]
+
+
+def test_players_and_time_at_their_limits(client: TestClient, account: Account) -> None:
+    shaped: dict[str, str] = {}  # details -> the name of the game that has them
+    for case in CASES:
+        key = json.dumps(case["details"], sort_keys=True)
+        if key not in shaped:
+            shaped[key] = f"Tableau {len(shaped)}"
+            add(client, {**body(shaped[key]), "details": case["details"]})
+    for case in CASES:
+        name = shaped[json.dumps(case["details"], sort_keys=True)]
+        found = listed(client, f"{case['filter']}:{case['value']}")
+        assert (name in found) is (case["fits"] is True), case
+
+
+def test_players_and_time_with_the_other_filters(client: TestClient, account: Account) -> None:
+    for name, players, minutes, complete in (
+        ("Fits", 4, 45, "yes"),
+        ("Too long", 4, 200, "yes"),
+        ("Too few", 2, 45, "yes"),
+        ("Not complete", 4, 45, "no"),
+    ):
+        details = {"min_players": 2, "max_players": players, "play_time": minutes}
+        held = [copy(details={"complete": complete})]
+        add(client, {**body(name), "details": details, "copies": held})
+    assert listed(client, "players:4", "time:60", "complete:yes") == ["Fits"]
+
+
+@pytest.mark.parametrize("value", ["0", "2.5", "two", "", "1234567", "-1"])
+def test_a_filter_that_is_no_number_is_refused(
+    value: str, client: TestClient, account: Account
+) -> None:
+    reply = client.get(
+        "/api/v1/titles", params={"category": "board_game", "filter": f"players:{value}"}
+    )
+    assert reply.status_code == 422
+    assert reply.json()["detail"]["code"] == "bad_filter"
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        FilterSpec("x", "X", "copy", "condition", "at_most"),
+        FilterSpec("x", "X", "title", "min_players", "spans"),
+        FilterSpec("x", "X", "title", "min_players", "spans", "nothing"),
+        FilterSpec("x", "X", "title", "play_time", "at_most", "max_players"),
+    ],
+    ids=["a copy's", "no upper", "an unknown upper", "an upper it has no use for"],
+)
+def test_the_registry_checks_ranges(spec: FilterSpec) -> None:
+    with pytest.raises(RegistryError):
+        Registry([replace(CATEGORY, filters=(spec,))])

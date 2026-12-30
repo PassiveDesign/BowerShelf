@@ -103,6 +103,10 @@ def _check(category: Category) -> None:
     for spec in category.filters:
         if spec.path not in (title if spec.scope == "title" else copy):
             raise RegistryError(f"{category.key}: filter {spec.key} names an unknown field")
+        if spec.match != "equals" and spec.scope != "title":
+            raise RegistryError(f"{category.key}: filter {spec.key} compares numbers of a copy")
+        if (spec.upper not in title) if spec.match == "spans" else bool(spec.upper):
+            raise RegistryError(f"{category.key}: filter {spec.key} has a wrong upper field")
     for sort in category.sorts:
         if sort.path.removesuffix("[0]") not in title:
             raise RegistryError(f"{category.key}: sort {sort.key} names an unknown field")

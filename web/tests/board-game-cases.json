@@ -1,0 +1,20 @@
+[
+  {"filter": "players", "value": "1", "details": {"min_players": 2, "max_players": 4}, "fits": false},
+  {"filter": "players", "value": "2", "details": {"min_players": 2, "max_players": 4}, "fits": true},
+  {"filter": "players", "value": "3", "details": {"min_players": 2, "max_players": 4}, "fits": true},
+  {"filter": "players", "value": "4", "details": {"min_players": 2, "max_players": 4}, "fits": true},
+  {"filter": "players", "value": "5", "details": {"min_players": 2, "max_players": 4}, "fits": false},
+  {"filter": "players", "value": "2", "details": {"min_players": 3, "max_players": 3}, "fits": false},
+  {"filter": "players", "value": "3", "details": {"min_players": 3, "max_players": 3}, "fits": true},
+  {"filter": "players", "value": "4", "details": {"min_players": 3, "max_players": 3}, "fits": false},
+  {"filter": "players", "value": "2", "details": {"min_players": 2}, "fits": null},
+  {"filter": "players", "value": "5", "details": {"min_players": 6}, "fits": null},
+  {"filter": "players", "value": "2", "details": {"max_players": 4}, "fits": null},
+  {"filter": "players", "value": "2", "details": {}, "fits": null},
+  {"filter": "time", "value": "30", "details": {"play_time": 60}, "fits": false},
+  {"filter": "time", "value": "59", "details": {"play_time": 60}, "fits": false},
+  {"filter": "time", "value": "60", "details": {"play_time": 60}, "fits": true},
+  {"filter": "time", "value": "61", "details": {"play_time": 60}, "fits": true},
+  {"filter": "time", "value": "90", "details": {"play_time": 60}, "fits": true},
+  {"filter": "time", "value": "60", "details": {}, "fits": null}
+]

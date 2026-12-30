@@ -77,11 +77,21 @@ describe("category modules", () => {
       })),
     ).toEqual(category.lookups.map(({ key, label, inputs }) => ({ key, label, inputs })));
     for (const filter of category.filters) {
+      // A filter that compares numbers offers its own choices: see "a range offers".
+      if (filter.match !== "equals") continue;
       const fields = filter.scope === "title" ? module.titleFields : module.copyFields;
       const field = fields.find((spec) => spec.key === filter.path)!;
       const offered = module.filters.find((item) => item.key === filter.key)!.options;
       expect(offered, filter.key).toEqual(field.options);
     }
+  });
+
+  it("offers ten numbers of players and five lengths of game", () => {
+    const module = modules.find((item) => item.key === "board_game")!;
+    const offered = (key: string) =>
+      module.filters.find((item) => item.key === key)!.options!.map((option) => option.value);
+    expect(offered("players")).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(offered("time")).toEqual(["30", "60", "90", "120", "180"]);
   });
 
   it("shows BoardGameGeek's logo as its terms ask", () => {

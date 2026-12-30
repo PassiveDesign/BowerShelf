@@ -147,6 +147,8 @@ CATEGORY = Category(
         ),
     ),
     filters=(
+        FilterSpec("players", "Players", "title", "min_players", "spans", "max_players"),
+        FilterSpec("time", "Time available", "title", "play_time", "at_most"),
         FilterSpec("designer", "Designer", "title", "designers"),
         FilterSpec("publisher", "Publisher", "title", "publishers"),
         FilterSpec("condition", "Condition", "copy", "condition"),

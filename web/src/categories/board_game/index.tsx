@@ -54,6 +54,22 @@ const boardGame: CategoryModule = {
     ),
   copyDefaults: {},
   filters: [
+    {
+      key: "players",
+      label: "Players",
+      options: Array.from({ length: 10 }, (_, index) => ({
+        value: String(index + 1),
+        label: index ? `${index + 1} players` : "1 player",
+      })),
+    },
+    {
+      key: "time",
+      label: "Time available",
+      options: [30, 60, 90, 120, 180].map((minutes) => ({
+        value: String(minutes),
+        label: `Up to ${minutes} minutes`,
+      })),
+    },
     { key: "designer", label: "Designer" },
     { key: "publisher", label: "Publisher" },
     { key: "condition", label: "Condition", options: CONDITIONS },

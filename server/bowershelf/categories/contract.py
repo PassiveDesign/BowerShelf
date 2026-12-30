@@ -58,6 +58,10 @@ class FilterSpec:
     label: str
     scope: Literal["title", "copy"]
     path: str  # a field of the details model for that scope
+    # "spans": `path` is at most the number asked for and `upper` at least it.
+    # "at_most": `path` is at most it. Both are for title fields that are whole numbers.
+    match: Literal["equals", "spans", "at_most"] = "equals"
+    upper: str = ""
 
 
 @dataclass(frozen=True)

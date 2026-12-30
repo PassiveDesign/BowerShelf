@@ -28,31 +28,41 @@
         "key": "genre",
         "label": "Genre",
         "scope": "title",
-        "path": "genres"
+        "path": "genres",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "style",
         "label": "Style",
         "scope": "title",
-        "path": "styles"
+        "path": "styles",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "label",
         "label": "Label",
         "scope": "title",
-        "path": "label"
+        "path": "label",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "media_condition",
         "label": "Media condition",
         "scope": "copy",
-        "path": "media_condition"
+        "path": "media_condition",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "sleeve_condition",
         "label": "Sleeve condition",
         "scope": "copy",
-        "path": "sleeve_condition"
+        "path": "sleeve_condition",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -485,31 +495,41 @@
         "key": "genre",
         "label": "Genre",
         "scope": "title",
-        "path": "genres"
+        "path": "genres",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "style",
         "label": "Style",
         "scope": "title",
-        "path": "styles"
+        "path": "styles",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "label",
         "label": "Label",
         "scope": "title",
-        "path": "label"
+        "path": "label",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "media_condition",
         "label": "Media condition",
         "scope": "copy",
-        "path": "media_condition"
+        "path": "media_condition",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "case_condition",
         "label": "Case condition",
         "scope": "copy",
-        "path": "case_condition"
+        "path": "case_condition",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -899,43 +919,57 @@
         "key": "author",
         "label": "Author",
         "scope": "title",
-        "path": "authors"
+        "path": "authors",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "publisher",
         "label": "Publisher",
         "scope": "title",
-        "path": "publisher"
+        "path": "publisher",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "language",
         "label": "Language",
         "scope": "title",
-        "path": "language"
+        "path": "language",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "format",
         "label": "Format",
         "scope": "title",
-        "path": "format"
+        "path": "format",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "series",
         "label": "Series",
         "scope": "title",
-        "path": "series"
+        "path": "series",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "condition",
         "label": "Condition",
         "scope": "copy",
-        "path": "condition"
+        "path": "condition",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "signed",
         "label": "Signed",
         "scope": "copy",
-        "path": "signed"
+        "path": "signed",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -1229,37 +1263,49 @@
         "key": "platform",
         "label": "Platform",
         "scope": "title",
-        "path": "platform"
+        "path": "platform",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "region",
         "label": "Region",
         "scope": "title",
-        "path": "region"
+        "path": "region",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "genre",
         "label": "Genre",
         "scope": "title",
-        "path": "genres"
+        "path": "genres",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "developer",
         "label": "Developer",
         "scope": "title",
-        "path": "developer"
+        "path": "developer",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "completeness",
         "label": "Completeness",
         "scope": "copy",
-        "path": "completeness"
+        "path": "completeness",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "condition",
         "label": "Condition",
         "scope": "copy",
-        "path": "condition"
+        "path": "condition",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -1508,34 +1554,60 @@
     ],
     "filters": [
       {
+        "key": "players",
+        "label": "Players",
+        "scope": "title",
+        "path": "min_players",
+        "match": "spans",
+        "upper": "max_players"
+      },
+      {
+        "key": "time",
+        "label": "Time available",
+        "scope": "title",
+        "path": "play_time",
+        "match": "at_most",
+        "upper": ""
+      },
+      {
         "key": "designer",
         "label": "Designer",
         "scope": "title",
-        "path": "designers"
+        "path": "designers",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "publisher",
         "label": "Publisher",
         "scope": "title",
-        "path": "publishers"
+        "path": "publishers",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "condition",
         "label": "Condition",
         "scope": "copy",
-        "path": "condition"
+        "path": "condition",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "complete",
         "label": "Complete",
         "scope": "copy",
-        "path": "complete"
+        "path": "complete",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "sleeved",
         "label": "Sleeved",
         "scope": "copy",
-        "path": "sleeved"
+        "path": "sleeved",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -1845,37 +1917,49 @@
         "key": "set",
         "label": "Set",
         "scope": "title",
-        "path": "set_code"
+        "path": "set_code",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "rarity",
         "label": "Rarity",
         "scope": "title",
-        "path": "rarity"
+        "path": "rarity",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "colour",
         "label": "Colour",
         "scope": "title",
-        "path": "colours"
+        "path": "colours",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "finish",
         "label": "Finish",
         "scope": "copy",
-        "path": "finish"
+        "path": "finish",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "language",
         "label": "Language",
         "scope": "copy",
-        "path": "language"
+        "path": "language",
+        "match": "equals",
+        "upper": ""
       },
       {
         "key": "condition",
         "label": "Condition",
         "scope": "copy",
-        "path": "condition"
+        "path": "condition",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [

@@ -38,6 +38,19 @@ function asText(value: unknown): string | null {
 const has = (details: Record<string, unknown>, path: string, value: string) =>
   listed(details[path]).some((item) => asText(item) === value);
 
+type Filter = CategoryInfo["filters"][number] & { value: string };
+
+/** As the server's: whether a title allows what is asked for; null where it does not say. */
+export function fits(filter: Filter, details: Record<string, unknown>): boolean | null {
+  if (!filter.match || filter.match === "equals") return has(details, filter.path, filter.value);
+  const number = Number(filter.value);
+  const low = details[filter.path] as number | null | undefined;
+  if (filter.match === "at_most") return low === null || low === undefined ? null : low <= number;
+  const high = details[filter.upper ?? ""] as number | null | undefined;
+  if (low === null || low === undefined || high === null || high === undefined) return null;
+  return low <= number && high >= number;
+}
+
 type Value = string | number | null;
 
 /** SQLite's order: nothing, then numbers, then text without regard to ASCII case. */
@@ -142,7 +155,11 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
     const colon = text.indexOf(":");
     const spec = category?.filters.find((one) => one.key === text.slice(0, colon));
     if (colon < 0 || !spec) throw invalid("unknown_filter", "There is no such filter");
-    return { ...spec, value: text.slice(colon + 1) };
+    const value = text.slice(colon + 1);
+    if (spec.match && spec.match !== "equals" && !/^[1-9][0-9]{0,5}$/.test(value)) {
+      throw invalid("bad_filter", "That filter needs a whole number");
+    }
+    return { ...spec, value };
   });
   const ofCopy = filters.filter((filter) => filter.scope === "copy");
 
@@ -161,11 +178,7 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
     ) {
       return false;
     }
-    if (
-      !filters.every(
-        (filter) => filter.scope !== "title" || has(title.details, filter.path, filter.value),
-      )
-    ) {
+    if (!filters.every((filter) => filter.scope !== "title" || fits(filter, title.details))) {
       return false;
     }
     if (owned !== null && copies.length > 0 !== (owned === "true")) return false;

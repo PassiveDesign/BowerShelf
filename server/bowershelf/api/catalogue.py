@@ -4,6 +4,7 @@ Every save names the version it was made against. The read, the comparison and t
 write happen in one write transaction, so a stale save is always refused.
 """
 
+import re
 import sqlite3
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -396,6 +397,28 @@ def create_title(
         return title_view(connection, title, user)
 
 
+_NUMBER = re.compile(r"[1-9][0-9]{0,5}")
+
+
+def read_filters(chosen: Category | None, texts: list[str]) -> tuple[store.DetailFilter, ...]:
+    """A category's filters as they are written in a request, ``key:value``."""
+    known = {spec.key: spec for spec in chosen.filters} if chosen else {}
+    found = []
+    for text in texts:
+        key, colon, value = text.partition(":")
+        if not colon:
+            raise api_error(422, "bad_filter", "A filter is written key:value")
+        if chosen is None:
+            raise api_error(422, "category_required", "That filter needs a type")
+        if key not in known:
+            raise api_error(422, "unknown_filter", "There is no such filter")
+        spec = known[key]
+        if spec.match != "equals" and not _NUMBER.fullmatch(value):
+            raise api_error(422, "bad_filter", "That filter needs a whole number")
+        found.append(store.DetailFilter(spec.scope, spec.path, value, spec.match, spec.upper))
+    return tuple(found)
+
+
 @router.get("/titles")
 def list_titles(
     user: CurrentUser,
@@ -423,17 +446,7 @@ def list_titles(
         except BarcodeError as error:
             raise api_error(422, "bad_barcode", str(error)) from None
 
-    known = {spec.key: spec for spec in chosen.filters} if chosen else {}
-    detail_filters = []
-    for text in filters or []:
-        key, colon, value = text.partition(":")
-        if not colon:
-            raise api_error(422, "bad_filter", "A filter is written key:value")
-        if chosen is None:
-            raise api_error(422, "category_required", "That filter needs a type")
-        if key not in known:
-            raise api_error(422, "unknown_filter", "There is no such filter")
-        detail_filters.append(store.DetailFilter(known[key].scope, known[key].path, value))
+    detail_filters = read_filters(chosen, filters or [])
 
     sort_path = None
     if sort not in ("name", "created_at", "year", "price"):
@@ -447,7 +460,7 @@ def list_titles(
         barcode=barcode,
         owner=None if owner is None else str(owner),
         location_id=None if location_id is None else str(location_id),
-        filters=tuple(detail_filters),
+        filters=detail_filters,
         sort=sort,
         sort_path=sort_path,
         descending=order == "desc",
