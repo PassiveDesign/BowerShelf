@@ -63,6 +63,12 @@ describe("a type's address", () => {
     expect(typePath("vinyl", "", { q: "a b" })).toBe("/t/vinyl?q=a+b");
   });
 
+  it("a type's picker reads back", () => {
+    const path = typePath("k", "p/pick", { q: "a" });
+    expect(path).toBe("/t/k/p/pick?q=a");
+    expect(placed(path.split("?")[0]!)).toEqual({ type: "k", page: "/p/pick" });
+  });
+
   it("a broken encoding is no type", () => {
     expect(placed("/t/%E0%A4%A")).toEqual({ type: null, page: "/t/%E0%A4%A" });
     expect(placed("/t")).toEqual({ type: null, page: "/t" });

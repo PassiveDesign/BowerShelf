@@ -2,6 +2,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 import type { AdditionType, CategoryInfo, FieldProblem, Settings, User } from "../api/types";
+import type { Memory } from "../pick/round";
 
 /** The complete copy that screens read. */
 export interface Current {
@@ -28,7 +29,11 @@ interface Meta {
   current: Current;
   staging: Staging;
   account: Account;
+  [key: `picks:${string}`]: Memory; // what the picker has shown; see pick/memory.ts
 }
+
+/** The same, where there is no database. */
+export const picksInMemory = new Map<string, Memory>();
 
 export interface Stored {
   generation: number;

@@ -17,7 +17,9 @@ import { Import } from "./screens/Import";
 import { LocationPage } from "./screens/LocationPage";
 import { Locations } from "./screens/Locations";
 import { More } from "./screens/More";
+import { moduleFor } from "./categories";
 import { Needs } from "./screens/Needs";
+import { Picker } from "./screens/Picker";
 import { Scan } from "./screens/Scan";
 import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
@@ -100,6 +102,9 @@ function screen(page: string, type: string | null, query: URLSearchParams): Reac
     if (page === "/wishlist") return <Wishlists type={type} query={query} />;
     if (page === "/import") return <Import type={type} />;
     if (page === "/choose") return <Choose key={query.toString()} query={query} />;
+    if (page === "/p/pick" && moduleFor(type)?.picker) {
+      return <Picker type={type} query={query} />;
+    }
   } else {
     if (page === "/") return <Home query={query} />;
     if (page === "/add") return <Choose key={query.toString()} query={query} />;

@@ -1,7 +1,16 @@
 // The one database of this phone, and reading the copy in it.
 import type { Local } from "../api/client";
 import { answer } from "./answers";
-import { currentRecords, forgetCopy, meta, open, setMeta, type Account, type Db } from "./db";
+import {
+  currentRecords,
+  forgetCopy,
+  meta,
+  open,
+  picksInMemory,
+  setMeta,
+  type Account,
+  type Db,
+} from "./db";
 import { queued } from "./queue";
 import { snapshot, type Snapshot } from "./snapshot";
 
@@ -40,6 +49,7 @@ export function askToKeep(): void {
 export async function forget(): Promise<void> {
   const db = await database();
   if (db) await forgetCopy(db);
+  picksInMemory.clear();
   if (typeof caches !== "undefined") await caches.delete(PICTURES);
   held = false;
   kept = undefined;

@@ -16,6 +16,7 @@ import { ListRow } from "../parts/ListRow";
 import { Recent } from "../parts/Recent";
 import { RunningImport } from "../parts/RunningImport";
 import { VirtualList } from "../parts/VirtualList";
+import { carried } from "../pick/address";
 import { arrivedByBack, Link, navigate } from "../router";
 import { useSession } from "../session";
 
@@ -239,6 +240,7 @@ export function Collection({ type, query }: { type: string; query: URLSearchPara
   useEffect(() => setTyped(inAddress), [inAddress]);
   const { categories } = useSession();
   const label = categories.find((one) => one.key === type)?.label ?? type;
+  const module = moduleFor(type);
 
   const set: Set = (changes) => {
     const next = new URLSearchParams(window.location.search);
@@ -285,6 +287,11 @@ export function Collection({ type, query }: { type: string; query: URLSearchPara
         <button type="button" className="filter-toggle" onClick={() => setFiltering(true)}>
           Filters{count ? ` (${count})` : ""}
         </button>
+        {module?.picker ? (
+          <Link className="button-link" to={typePath(type, "p/pick", carried(query, typed))}>
+            Pick one for me
+          </Link>
+        ) : null}
       </div>
       <div className="filters on-page">
         <Filters type={type} query={query} set={set} />
