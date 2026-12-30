@@ -1,11 +1,11 @@
-// Home, the collection on two tabs, a detail page, the add form and scanning, light and dark.
+// Home, a detail page, the add forms and scanning, light and dark.
 // Then what a phone shows with no connection, backups and the file inputs.
 import { expect, request as requests, test, type Page } from "@playwright/test";
 
 import { film } from "./bars";
 import { collection, stored } from "./collection-of-covers";
-import { api, record, state, url } from "./helpers";
-import { furnish, link, offline, SCREENS } from "./pages";
+import { api, openAdd, record, state, url } from "./helpers";
+import { elsewhere, furnish, offline, SCREENS } from "./pages";
 import { png } from "./picture";
 import { comparison, searched } from "./pressings";
 import { standIns } from "./vendor-pictures";
@@ -74,11 +74,8 @@ test("takes screenshots", async ({ page, request }) => {
   });
 
   const screens = [
-    ["home", "/", "Recently added"],
-    ["list", "/collection?sort=created_at&order=desc", "Invented Sessions"],
-    ["category", "/collection?category=vinyl&sort=created_at&order=desc", "Invented Sessions"],
+    ["home", "/", "Wishlists:"],
     ["detail", `/title/${title.id}`, "Gatefold sleeve"],
-    ["add", "/add", "What is this?"],
     ["scan", "/scan", ""],
   ];
   // A camera that films a white wall, so that nothing is read.
@@ -112,14 +109,11 @@ test("takes screenshots", async ({ page, request }) => {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
       };
-      await page.goto("/collection?sort=created_at&order=desc");
-      await expect(page.getByText("Invented Card").first()).toBeVisible();
-      await shot("six");
       // Tall enough for a whole form, list or page: the page scrolls inside itself.
       for (const [category, name] of OTHERS) {
         if (category === "magic") continue;
         await page.setViewportSize({ width: width!, height: 2000 });
-        await page.goto(`/add?category=${category}`);
+        await page.goto(`/t/${category}/add`);
         await expect(page.getByText("What is this?")).toBeVisible();
         await shot(`add-${category}`);
         await page.setViewportSize({ width: width!, height: 1200 });
@@ -128,7 +122,7 @@ test("takes screenshots", async ({ page, request }) => {
         await shot(`detail-${category}`);
       }
       await page.setViewportSize({ width: width!, height: 3600 });
-      await page.goto("/add?category=vinyl");
+      await page.goto("/t/vinyl/add");
       await page.getByLabel("Look for").fill("album");
       await page.getByLabel("Look for").press("Enter");
       await expect(page.getByText("Details for 9 of 9")).toBeVisible();
@@ -137,6 +131,78 @@ test("takes screenshots", async ({ page, request }) => {
       await expect(page.locator("mark").first()).toBeVisible();
       await shot("pressings-after");
       await page.setViewportSize({ width: width!, height: height! });
+    }
+  }
+});
+
+/** What is new in 1.3: a type first, then what is inside it. */
+const TYPES = [
+  ["search", "/?q=Invented", "Home"],
+  ["collection-vinyl", "/t/vinyl", "Collection"],
+  ["collection-magic", "/t/magic", "Collection"],
+  ["add-vinyl", "/t/vinyl/add", "Add"],
+  ["add-magic", "/t/magic/add", "Add"],
+  ["wishlist-vinyl", "/t/vinyl/wishlist", "Wishlist"],
+  ["wishlist-magic", "/t/magic/wishlist", "Wishlist"],
+  ["wishlists", "/wishlists", "Wishlists"],
+  ["more-type", "/t/vinyl/more", "More"],
+] as const;
+
+test("takes screenshots of the types", async ({ browser, contextOptions, request }, info) => {
+  test.setTimeout(900_000);
+  const server = await api(request);
+  await server.post("/titles", record("Invented Wanted Record", [], { wishlist: { priority: 1 } }));
+  await server.post("/titles", {
+    category: "magic",
+    name: "Invented Wanted Card",
+    details: { set_code: "inv", collector_number: "2" },
+    wishlist: { priority: 2 },
+  });
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    for (const scheme of ["light", "dark"] as const) {
+      const shot = async (name: string, open: (page: Page) => Promise<void>) => {
+        const context = await browser.newContext({
+          ...contextOptions,
+          ...info.project.use,
+          baseURL: url("main"),
+          viewport: { width, height },
+          colorScheme: scheme,
+          storageState: state("main", "first"),
+        });
+        context.setDefaultTimeout(30_000);
+        const page = await context.newPage();
+        await open(page);
+        await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+        await context.close();
+      };
+      await shot("home-empty", async (page) => {
+        const none = { recent: [], counts: [], wanted: 0 };
+        await page.route("**/api/v1/home", (route) => route.fulfill({ json: none }));
+        await page.goto("/");
+        await expect(page.getByText("Nothing on the shelves yet.")).toBeVisible();
+      });
+      for (const [name, path, heading] of TYPES) {
+        await shot(name, async (page) => {
+          await page.setViewportSize({ width, height: 1200 });
+          await page.goto(path);
+          await expect(
+            page.getByRole("heading", { level: 1, name: heading, exact: true }),
+          ).toBeVisible();
+          if (name === "search") {
+            await expect(page.getByRole("link", { name: /^See all / }).first()).toBeVisible();
+          }
+        });
+      }
+      await shot("scan-other", async (page) => {
+        await film(page, "");
+        await elsewhere(page);
+      });
     }
   }
 });
@@ -203,16 +269,15 @@ test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions
       }
       await shot("offline-scan", false, async (page) => {
         await offline(page);
-        await link(page, "Add").click();
-        await page.getByRole("link", { name: /Scan/ }).first().click();
+        await openAdd(page, "Vinyl");
+        await page.getByRole("link", { name: "Scan a barcode instead" }).click();
         await page.getByLabel("Barcode").fill("4006381333931");
         await page.getByRole("button", { name: "Look up", exact: true }).click();
         await expect(page.getByRole("button", { name: "Save for later" })).toBeVisible();
       });
       await shot("offline-add", false, async (page) => {
         await offline(page);
-        await link(page, "Add").click();
-        await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+        await openAdd(page, "Vinyl");
         await page.getByLabel("Title (required)").fill("Invented Sessions Two");
         await page.getByLabel("Artists").fill("Artist One");
         await expect(page.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
@@ -244,7 +309,7 @@ test("takes screenshots of the covers", async ({ browser, contextOptions }, info
     await stored(server, one);
   }
   const screens = [
-    ["covers-list", "/collection?sort=created_at&order=desc", 1000],
+    ["covers-list", "/?q=Invented", 1000],
     ["covers-book", `/title/${made.book.id}`, 1200],
     ["covers-game", `/title/${made.game.id}`, 1200],
     ["covers-album", `/title/${made.album.id}`, 1200],

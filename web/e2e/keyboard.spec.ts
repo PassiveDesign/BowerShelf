@@ -10,7 +10,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
-import { named, state, url } from "./helpers";
+import { named, state, tile, url } from "./helpers";
 import { upToDate } from "./offline";
 import { bggImport, DIALOGS, furnish, link, SCREENS } from "./pages";
 
@@ -114,15 +114,15 @@ async function walk(page: Page, where: string): Promise<string[]> {
   return faults;
 }
 
-/** Press Tab until this has the focus. */
-async function tabTo(page: Page, target: Locator): Promise<void> {
+/** Press Tab, or the key given, until this has the focus. */
+async function tabTo(page: Page, target: Locator, key = "Tab"): Promise<void> {
   await expect(target).toBeVisible();
   await expect(target).toBeEnabled();
   for (let press = 0; press < 200; press += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(key);
   }
-  throw new Error(`Tab never reached ${target}`);
+  throw new Error(`${key} never reached ${target}`);
 }
 
 const press = async (page: Page, target: Locator, key = "Enter") => {
@@ -221,9 +221,8 @@ for (const scheme of ["light", "dark"] as const) {
 
     // Add a title, choosing "On my wishlist" with the arrows.
     const wish = named(`Keyed ${scheme}`, info);
+    await press(page, tile(page, "Vinyl"));
     await press(page, link(page, "Add").filter({ visible: true }));
-    await tabTo(page, page.getByLabel("Category"));
-    await page.getByLabel("Category").selectOption({ label: "Vinyl" });
     await type(page, page.getByLabel("Title (required)"), wish);
     await tabTo(page, page.getByRole("radio", { name: "I own it" }));
     await page.keyboard.press("ArrowDown");
@@ -239,11 +238,8 @@ for (const scheme of ["light", "dark"] as const) {
     await press(page, button("Save for later"));
     await expect(page.getByText(/saved/i).first()).toBeVisible();
 
-    // Change tab and filter.
-    await page.goto("/collection");
-    await tabTo(page, page.getByRole("tab", { selected: true }));
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: "Vinyl" })).toHaveAttribute("aria-selected", "true");
+    // Filter.
+    await page.goto("/t/vinyl");
     if (info.project.name === "phone") await press(page, button(/^Filters/));
     const genre = page.getByLabel("Genre").filter({ visible: true });
     await tabTo(page, genre);
@@ -264,11 +260,14 @@ for (const scheme of ["light", "dark"] as const) {
     await press(page, button("Delete title"));
     const confirm = page.getByRole("dialog", { name: /^Delete / });
     await press(page, confirm.getByRole("button", { name: "Delete", exact: true }));
-    await press(page, button("Undo"));
+    // After the move the heading has the focus, and the offer to undo is the last thing on the
+    // page: back from the top is the short way to it.
+    await tabTo(page, button("Undo"), "Shift+Tab");
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: data.name })).toBeVisible();
 
     // Choose an import file.
-    await page.goto("/import");
+    await page.goto("/t/magic/import");
     await tabTo(page, page.getByLabel("Moxfield CSV file"));
     const chooser = page.waitForEvent("filechooser");
     await page.keyboard.press("Enter");
@@ -307,9 +306,7 @@ for (const scheme of ["light", "dark"] as const) {
       current = { ...job, state: "done", result };
       return route.fulfill({ status: 201, json: result });
     });
-    await page.goto("/import");
-    await tabTo(page, page.getByLabel("Import from"));
-    await page.getByLabel("Import from").selectOption({ label: "BoardGameGeek" });
+    await page.goto("/t/board_game/import");
     await type(page, page.getByLabel("BoardGameGeek username"), "invented");
     await press(page, button("Preview"));
     await press(page, page.getByRole("checkbox", { name: "Add row 1: Invented Game 1" }), "Space");

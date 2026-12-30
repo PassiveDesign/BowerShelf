@@ -3,7 +3,7 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 import { ean13 } from "./bars";
-import { api, named, state } from "./helpers";
+import { api, named, openAdd, state } from "./helpers";
 import { copied, upToDate } from "./offline";
 import { comparison, pressing, searched } from "./pressings";
 
@@ -47,8 +47,7 @@ async function vendor(
 }
 
 async function search(page: Page): Promise<void> {
-  await copied(page, "/add");
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await copied(page, "/t/vinyl/add");
   await page.getByLabel("Look for").fill("album");
   await page.getByLabel("Look for").press("Enter");
   await expect(page.getByText("Data provided by Discogs.")).toBeVisible();
@@ -174,11 +173,7 @@ test("a matrix code is added offline", async ({ page, context, request }, info) 
   await page.goto("/");
   await upToDate(page);
   await context.setOffline(true);
-  await page
-    .getByRole("navigation", { name: "Pages" })
-    .getByRole("link", { name: "Add", exact: true })
-    .click();
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await openAdd(page, "Vinyl");
   await page.getByLabel("Title (required)").fill(name);
   await page.getByLabel("Matrix / runout", { exact: true }).fill("INV-7007-A");
   await page.getByRole("button", { name: "Add", exact: true }).click();

@@ -2,7 +2,7 @@
 // still uploads what waits, once.
 import { expect, request, test } from "@playwright/test";
 
-import { api, named, record, state, url } from "./helpers";
+import { api, named, openAdd, openType, record, state, titles, url } from "./helpers";
 import { upToDate } from "./offline";
 
 test.use({ storageState: state("main", "first") });
@@ -20,8 +20,7 @@ test("a full new copy arrives, and what waited is uploaded once", async ({ page,
   await context.setOffline(true);
   const link = (words: string) =>
     page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: words, exact: true });
-  await link("Add").click();
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await openAdd(page, "Vinyl");
   await page.getByLabel("Title (required)").fill(name);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -43,7 +42,7 @@ test("a full new copy arrives, and what waited is uploaded once", async ({ page,
     (await home.get(`/titles?q=${encodeURIComponent(words)}`)).total as number;
   await expect.poll(() => count(name)).toBe(1);
   await context.setOffline(true);
-  await link("Collection").click();
+  await openType(page, "Vinyl");
   await page.getByRole("searchbox", { name: "Search your collection" }).fill(kept);
-  await expect(page.getByRole("link", { name: new RegExp(kept) })).toBeVisible();
+  await expect(titles(page).getByRole("link", { name: new RegExp(kept) })).toBeVisible();
 });

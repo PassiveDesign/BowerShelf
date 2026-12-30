@@ -5,7 +5,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 import { bars, ean13, film } from "./bars";
-import { api, dialog, named, record, state } from "./helpers";
+import { api, dialog, named, openAdd, openType, record, state, titles } from "./helpers";
 import { phone, settled, upToDate } from "./offline";
 import { png } from "./picture";
 
@@ -16,7 +16,6 @@ const link = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name, exact: true });
 
 async function addRecord(page: Page, name: string): Promise<void> {
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
   await page.getByLabel("Title (required)").fill(name);
   await page.getByLabel("Artists").fill("Artist One");
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -51,7 +50,7 @@ test("browses and adds offline, and uploads each thing once", async ({}, info) =
   await device.line.cut();
   await page.reload();
   await expect(page.getByText(/^Offline\. Showing the copy/)).toBeVisible();
-  await page.goto(`/collection?q=${encodeURIComponent(name)}`);
+  await page.goto(`/t/vinyl?q=${encodeURIComponent(name)}`);
   await expect(page.getByText("1 title", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -97,7 +96,7 @@ test("a queue sent twice adds nothing twice", async ({ page, context }, info) =>
   await page.goto("/");
   await upToDate(page);
   await context.setOffline(true);
-  await link(page, "Add").click();
+  await openAdd(page, "Vinyl");
   await addRecord(page, name);
 
   const sent: string[][] = [];
@@ -151,10 +150,10 @@ test("a sync cut off half-way keeps the copy", async ({ page, context }, info) =
   await expect.poll(() => asked).toBeGreaterThanOrEqual(3);
 
   await context.setOffline(true);
-  await link(page, "Collection").click();
+  await openType(page, "Vinyl");
   for (const name of names) {
     await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
-    await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    await expect(titles(page).getByRole("link", { name: new RegExp(name) })).toBeVisible();
   }
 
   cutting = false;
@@ -169,7 +168,7 @@ test("flags what someone else added meanwhile", async ({ page, context }, info) 
   await page.goto("/");
   await upToDate(page);
   await context.setOffline(true);
-  await link(page, "Add").click();
+  await openAdd(page, "Vinyl");
   await addRecord(page, name);
   await (await server(info, "second")).post("/titles", record(name));
 
@@ -199,7 +198,7 @@ test("opens offline with an expired session", async ({}, info) => {
   await device.line.cut();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
-  await page.goto(`/collection?q=${encodeURIComponent(name)}`);
+  await page.goto(`/t/vinyl?q=${encodeURIComponent(name)}`);
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
   await link(page, "Add").click();
   await addRecord(page, added);
@@ -227,7 +226,9 @@ test("shows what needs a connection", async ({ page, context }, info) => {
   await page.goto("/");
   await upToDate(page);
   await context.setOffline(true);
-  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await openType(page, "Vinyl");
+  await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
+  await titles(page).getByRole("link", { name: new RegExp(name) }).click();
   for (const words of ["Edit title", "Delete title"]) {
     await expect(page.getByRole("button", { name: words })).toBeVisible();
     await expect(page.getByRole("button", { name: words })).toBeDisabled();

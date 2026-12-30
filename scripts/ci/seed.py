@@ -1,4 +1,4 @@
-"""Fill the large test server with 5,000 invented titles.
+"""Fill the large test server with 5,000 invented cards and a few of each other type.
 
 Piped into the running container: ``docker exec -i ... python - < scripts/ci/seed.py``.
 """
@@ -14,7 +14,16 @@ from bowershelf.store import Record
 from bowershelf.writer import Writer
 
 TITLES = 5000
-GENRES = ("Jazz", "Rock", "Folk", "Pop")
+RARITIES = ("common", "uncommon", "rare", "mythic")
+# Fifty of each other type, with their initials and the details their fields require.
+OTHERS = (
+    ("vinyl", "V"),
+    ("cd", "C"),
+    ("book", "B"),
+    ("video_game", "VG"),
+    ("board_game", "BG"),
+)
+FEW = 50
 
 
 def main() -> None:
@@ -34,14 +43,15 @@ def main() -> None:
             "",
         )
         writer = Writer(connection, user, SystemClock().now(), registry)
-        for number in range(1, TITLES + 1):
+
+        def put(category: str, name: str, details: Record, held: Record) -> None:
             title: Record = {
                 **writer.fresh(canonical_id(None)),
-                "category": "vinyl",
-                "name": f"Title {number:04d}",
+                "category": category,
+                "name": name,
                 "year": None,
                 "barcodes": [],
-                "details": {"genres": [GENRES[number % len(GENRES)]]},
+                "details": details,
                 "details_version": 1,
                 "cover_photo_id": None,
             }
@@ -57,11 +67,22 @@ def main() -> None:
                 "purchase_date": None,
                 "bought_from": None,
                 "notes": None,
-                "details": {},
+                "details": held,
                 "details_version": 1,
             }
             writer.create("copy", copy)
-    print(f"seeded {TITLES} titles")
+
+        for number in range(1, TITLES + 1):
+            details = {
+                "set_code": "inv",
+                "collector_number": str(number),
+                "rarity": RARITIES[number % len(RARITIES)],
+            }
+            put("magic", f"Title {number:04d}", details, {"finish": "nonfoil", "language": "en"})
+        for category, initials in OTHERS:
+            for number in range(1, FEW + 1):
+                put(category, f"Title {initials}{number:02d}", {}, {})
+    print(f"seeded {TITLES} cards and {FEW * len(OTHERS)} other titles")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as requests, test, type Page } from "@playwright/test";
 
-import { state, url } from "./helpers";
+import { menu, state, tile, url } from "./helpers";
+import { upToDate } from "./offline";
 import { DIALOGS, furnish, SCREENS } from "./pages";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -18,6 +19,29 @@ async function check(page: Page, where: string): Promise<string[]> {
   );
   for (const line of found) console.log(`AXE ${line}`);
   return found.filter((line) => /: (serious|critical) /.test(line));
+}
+
+/** One heading, a name for the tab, and nothing sideways on a narrow screen or in large text. */
+async function shape(page: Page, where: string): Promise<string[]> {
+  const faults: string[] = [];
+  const headings = await page.getByRole("heading", { level: 1 }).count();
+  if (headings !== 1) faults.push(`${where}: ${headings} h1 headings`);
+  const title = await page.title();
+  if (!title.endsWith("BowerShelf")) faults.push(`${where}: the page is titled ${title}`);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: size.height });
+  for (const text of ["100%", "200%"]) {
+    const wider = await page.evaluate((text) => {
+      document.documentElement.style.fontSize = text;
+      const main = document.querySelector("main")!;
+      return Math.max(
+        main.scrollWidth - main.clientWidth,
+        document.documentElement.scrollWidth - window.innerWidth,
+      );
+    }, text);
+    if (wider > 0) faults.push(`${where}: ${wider} px sideways at 320 px, text at ${text}`);
+  }
+  return faults;
 }
 
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium is enough for this");
@@ -44,7 +68,9 @@ for (const scheme of ["light", "dark"] as const) {
       await test.step(screen.name, async () => {
         await screen.open(page, data);
         await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
-        bad.push(...(await check(page, `${screen.name} ${scheme} ${info.project.name}`)));
+        const where = `${screen.name} ${scheme} ${info.project.name}`;
+        bad.push(...(await check(page, where)));
+        if (!screen.signedOut) bad.push(...(await shape(page, where)));
       });
       await context.close();
     }
@@ -81,3 +107,36 @@ for (const scheme of ["light", "dark"] as const) {
     expect(bad).toEqual([]);
   });
 }
+
+test("after a move the heading has the focus and names the page", async ({ browser, contextOptions }, info) => {
+  const context = await browser.newContext({
+    ...contextOptions,
+    ...info.project.use,
+    baseURL: url("main"),
+    storageState: state("main", "first"),
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await upToDate(page);
+  const landed = async (name: string, title: string) => {
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeFocused();
+    await expect(page).toHaveTitle(title);
+  };
+  await tile(page, "Vinyl").click();
+  await landed("Collection", "Collection · Vinyl · BowerShelf");
+  await menu(page, "Add").click();
+  await landed("Add", "Add · Vinyl · BowerShelf");
+  await menu(page, "Wishlist").click();
+  await landed("Wishlist", "Wishlist · Vinyl · BowerShelf");
+  await menu(page, "More").click();
+  await landed("More", "More · Vinyl · BowerShelf");
+  await page.getByRole("main").getByRole("link", { name: /^Bin/ }).click();
+  await landed("Bin", "Bin · Vinyl · BowerShelf");
+  await page.goBack();
+  await landed("More", "More · Vinyl · BowerShelf");
+  await menu(page, "Home").click();
+  await landed("Home", "Home · BowerShelf");
+  await page.getByRole("main").getByRole("link", { name: /^Wishlists/ }).click();
+  await landed("Wishlists", "Wishlists · BowerShelf");
+  await context.close();
+});

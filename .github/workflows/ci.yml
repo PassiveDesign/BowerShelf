@@ -108,7 +108,7 @@ jobs:
           - name: repaired
             args: >-
               --project phone --project desktop --repeat-each 30
-              --grep 'eight categories fit without scrolling the page|a queue sent twice adds nothing twice'
+              --grep 'eight types fit without sideways scrolling|a queue sent twice adds nothing twice'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

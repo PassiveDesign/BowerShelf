@@ -40,7 +40,7 @@ test("each category has its cover in the list and on its page", async ({ page, r
   const pictured = [made.vinyl, made.cd, made.book, made.game, made.card];
   for (const one of pictured) await stored(server, one);
 
-  await page.goto(`/collection?q=${encodeURIComponent(mark)}`);
+  await page.goto(`/?q=${encodeURIComponent(mark)}`);
   for (const one of pictured) await drawn(row(page, one).locator("img.cover"));
   await expect(row(page, made.video).locator(".cover.tile")).toBeVisible();
 
@@ -118,7 +118,7 @@ test("covers are there with no connection, on the list and on every page", async
   await device.line.cut();
   await page.reload();
   await expect(page.getByText(/^Offline\. Showing the copy/)).toBeVisible();
-  await page.goto(`/collection?q=${encodeURIComponent(mark)}`);
+  await page.goto(`/?q=${encodeURIComponent(mark)}`);
   for (const one of pictured) await drawn(row(page, one).locator("img.cover"));
   await expect(row(page, made.video).locator(".cover.tile")).toBeVisible();
 

@@ -24,11 +24,16 @@ test("hides the mark from the list's owner", async ({ page, request, browser }, 
     viewport: page.viewportSize(),
   });
   const theirs = await other.newPage();
+  // The same entry on the type's own list.
+  await theirs.goto(`/t/vinyl/wishlist?user=${server.user.id}`);
+  await expect(theirs.getByRole("button", { name: `I’m on it: ${name}` })).toBeVisible();
   await theirs.goto(`/wishlists?user=${server.user.id}`);
   await theirs.getByRole("button", { name: `I’m on it: ${name}` }).click();
   const row = theirs.getByRole("listitem").filter({ hasText: name });
   await expect(row.getByText("Someone is on it")).toBeVisible();
   await expect(row).toContainText("not First");
+  await theirs.goto(`/t/vinyl/wishlist?user=${server.user.id}`);
+  await expect(row.getByText("Someone is on it")).toBeVisible();
   await other.close();
 
   const replies: Promise<string>[] = [];
@@ -37,11 +42,13 @@ test("hides the mark from the list's owner", async ({ page, request, browser }, 
   });
   const screens = [
     "/",
-    "/collection",
-    "/collection?status=wanted",
+    `/?q=${encodeURIComponent(name)}`,
     "/wishlists",
+    "/t/vinyl",
+    "/t/vinyl?status=wanted",
+    "/t/vinyl/wishlist",
     `/title/${title.id}`,
-    "/add",
+    "/t/vinyl/add",
     "/more",
     "/settings",
     "/locations",
@@ -58,7 +65,14 @@ test("hides the mark from the list's owner", async ({ page, request, browser }, 
 
   const seen = await Promise.all(replies);
   expect(seen.length).toBeGreaterThan(screens.length);
-  for (const path of ["/sync?limit=500", `/history/title/${title.id}`, "/wishlist"]) {
+  for (const path of [
+    "/sync?limit=500",
+    `/history/title/${title.id}`,
+    "/wishlist",
+    "/home",
+    "/recent?category=vinyl",
+    `/search?q=${encodeURIComponent(name)}`,
+  ]) {
     seen.push(await (await request.get(`/api/v1${path}`)).text());
   }
   expect(seen.filter((text) => text.includes("marked"))).toEqual([]);

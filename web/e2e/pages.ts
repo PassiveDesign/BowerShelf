@@ -2,8 +2,8 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 
 import { ean13 } from "./bars";
-import { api, named, record, url } from "./helpers";
-import { upToDate } from "./offline";
+import { api, menu, named, openAdd, record, url } from "./helpers";
+import { copied, upToDate } from "./offline";
 import { png } from "./picture";
 import { comparison, searched } from "./pressings";
 
@@ -50,8 +50,7 @@ async function toWaiting(page: Page): Promise<void> {
   await expect(heading(page, "Waiting to upload")).toBeVisible();
 }
 
-export const link = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name, exact: true });
+export const link = menu;
 
 async function at(page: Page, path: string, ready: ReturnType<Page["locator"]>): Promise<void> {
   await page.goto(path);
@@ -69,8 +68,7 @@ export async function offline(page: Page): Promise<void> {
 /** Add a record with no connection, so that it waits. */
 export async function addWaiting(page: Page, name: string): Promise<void> {
   await offline(page);
-  await link(page, "Add").click();
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await openAdd(page, "Vinyl");
   await page.getByLabel("Title (required)").fill(name);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(heading(page, name)).toBeVisible();
@@ -178,7 +176,7 @@ export async function bggImport(page: Page, current: object | null, configured =
   await page.route("**/api/v1/imports/jobs/*/preview", (route) =>
     route.fulfill({ json: COLLECTION }),
   );
-  await at(page, "/import?category=board_game", heading(page, "Import"));
+  await at(page, "/t/board_game/import", heading(page, "Import"));
 }
 
 const imports = (name: string, current: object | null, words: string, configured = true) => ({
@@ -229,6 +227,59 @@ async function gameScan(page: Page, title: string, shown: string): Promise<void>
   await page.getByLabel("Barcode").fill(code);
   await page.getByLabel("Barcode").press("Enter");
   await expect(page.getByText(shown).first()).toBeVisible();
+}
+
+export const ELSEWHERE = "Invented Compact Disc";
+
+/** A scan from Vinyl that finds only a CD, with the server's answers given to the browser. */
+export async function elsewhere(page: Page, code = ean13()): Promise<void> {
+  const candidate = {
+    ref: "7",
+    name: ELSEWHERE,
+    detail: "1995",
+    link: "https://example.test/7",
+    image: null,
+    categories: ["cd"],
+  };
+  await page.route("**/api/v1/scan", (route) =>
+    route.fulfill({
+      json: {
+        code,
+        remembered: [],
+        found: [
+          {
+            lookup: "discogs",
+            label: "Discogs",
+            categories: ["vinyl", "cd"],
+            candidates: [candidate],
+            more: false,
+            problem: null,
+          },
+        ],
+        shop: null,
+        by_title: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/lookups/details", (route) => {
+    const nothing = { year: null, date: "", country: "", format: "", companies: [], codes: [] };
+    return route.fulfill({ json: { ref: "7", notes: "", ...nothing } });
+  });
+  await page.route("**/api/v1/lookups/fetch", (route) =>
+    route.fulfill({
+      json: {
+        ref: "7",
+        link: candidate.link,
+        draft: { name: ELSEWHERE, year: null, barcodes: [], details: {} },
+        image: null,
+      },
+    }),
+  );
+  // The phone's copy is asked first, so it has to be there.
+  await copied(page, "/t/vinyl/scan");
+  await page.getByLabel("Barcode").fill(code);
+  await page.getByLabel("Barcode").press("Enter");
+  await expect(page.getByRole("button", { name: `Use this: ${ELSEWHERE}` })).toBeVisible();
 }
 
 const COVER = "00000000-0000-4000-8000-000000000002";
@@ -294,7 +345,19 @@ export const SCREENS: Screen[] = [
       await at(page, url("main"), heading(page, "This phone has no copy yet"));
     },
   },
-  simple("home", "/", "Recently added"),
+  simple("home", "/", "Home"),
+  {
+    name: "home with nothing",
+    open: async (page) => {
+      const none = { recent: [], counts: [], wanted: 0 };
+      await page.route("**/api/v1/home", (route) => route.fulfill({ json: none }));
+      await at(page, "/", page.getByText("Nothing on the shelves yet."));
+    },
+  },
+  {
+    name: "home with results",
+    open: (page) => at(page, "/?q=Access", page.getByRole("link", { name: /^See all / }).first()),
+  },
   {
     name: "home with a failed backup",
     open: async (page) => {
@@ -302,11 +365,11 @@ export const SCREENS: Screen[] = [
       await at(page, "/", page.getByRole("link", { name: "The last backup failed" }));
     },
   },
-  simple("collection", "/collection", "Collection"),
-  simple("one category", "/collection?category=vinyl", "Collection"),
+  simple("collection of vinyl", "/t/vinyl", "Collection"),
+  simple("collection of MTG", "/t/magic", "Collection"),
   {
     name: "no result",
-    open: (page) => at(page, "/collection?q=zzzzqqq", heading(page, "Nothing matches")),
+    open: (page) => at(page, "/t/vinyl?q=zzzzqqq", heading(page, "Nothing in Vinyl matches")),
   },
   {
     name: "title",
@@ -316,7 +379,7 @@ export const SCREENS: Screen[] = [
     (category): Screen => ({
       name: `add ${category}`,
       open: (page) =>
-        at(page, `/add?category=${category}`, page.getByLabel(/\(required\)$/).first()),
+        at(page, `/t/${category}/add`, page.getByLabel(/\(required\)$/).first()),
     }),
   ),
   {
@@ -329,7 +392,7 @@ export const SCREENS: Screen[] = [
         const { ref } = route.request().postDataJSON() as { ref: string };
         return route.fulfill({ json: comparison(ref) });
       });
-      await at(page, "/add?category=vinyl", page.getByLabel("Look for"));
+      await at(page, "/t/vinyl/add", page.getByLabel("Look for"));
       await page.getByLabel("Look for").fill("album");
       await page.getByLabel("Look for").press("Enter");
       await expect(page.getByText("Details for 3 of 3")).toBeVisible();
@@ -348,8 +411,8 @@ export const SCREENS: Screen[] = [
     name: "scan offline",
     open: async (page) => {
       await offline(page);
-      await link(page, "Add").click();
-      await page.getByRole("link", { name: /Scan/ }).first().click();
+      await openAdd(page, "Vinyl");
+      await page.getByRole("link", { name: "Scan a barcode instead" }).click();
       await page.getByLabel("Barcode").fill("4006381333931");
       await page.getByRole("button", { name: "Look up", exact: true }).click();
       await expect(page.getByRole("button", { name: "Save for later" })).toBeVisible();
@@ -359,8 +422,7 @@ export const SCREENS: Screen[] = [
     name: "add offline",
     open: async (page) => {
       await offline(page);
-      await link(page, "Add").click();
-      await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+      await openAdd(page, "Vinyl");
       await expect(page.getByRole("button", { name: "Search", exact: true })).toBeDisabled();
     },
   },
@@ -373,18 +435,22 @@ export const SCREENS: Screen[] = [
     },
   },
   simple("wishlists", "/wishlists", "Wishlists"),
+  simple("wishlist of vinyl", "/t/vinyl/wishlist", "Wishlist"),
+  simple("wishlist of MTG", "/t/magic/wishlist", "Wishlist"),
+  simple("which type", "/add?barcode=4006381333931", "Which type is it?"),
+  { name: "scan of another type", open: (page) => elsewhere(page) },
   simple("locations", "/locations", "Locations"),
   {
     name: "a location",
     open: (page, data) =>
       at(page, `/locations/${data.shelf}`, page.getByLabel(`Select ${data.name}`)),
   },
-  simple("import", "/import", "Import"),
+  simple("import", "/t/magic/import", "Import"),
   {
     name: "import with a preview",
     open: async (page) => {
       await page.route("**/api/v1/imports/preview", (route) => route.fulfill({ json: PREVIEW }));
-      await at(page, "/import", heading(page, "Import"));
+      await at(page, "/t/magic/import", heading(page, "Import"));
       await page.getByLabel("Moxfield CSV file").setInputFiles({
         name: "haves.csv",
         mimeType: "text/csv",
@@ -459,6 +525,8 @@ export const SCREENS: Screen[] = [
     },
   },
   simple("more", "/more", "More"),
+  simple("more of vinyl", "/t/vinyl/more", "More"),
+  simple("more of MTG", "/t/magic/more", "More"),
   simple("about", "/about", "About"),
 ];
 
@@ -538,7 +606,7 @@ export const DIALOGS: Dialogue[] = [
     title: "Filters",
     phoneOnly: true,
     opener: async (page) => {
-      await at(page, "/collection?category=vinyl", heading(page, "Collection"));
+      await at(page, "/t/vinyl", heading(page, "Collection"));
       return button(page, /^Filters/);
     },
   },

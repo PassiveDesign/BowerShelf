@@ -14,12 +14,13 @@ import {
 import { state, url, type Server } from "./helpers";
 import { line } from "./line";
 
-export async function phone(info: TestInfo, server: Server = "main") {
+/** `target` stands between the phone and the server, when a test needs it to. */
+export async function phone(info: TestInfo, server: Server = "main", target = url(server)) {
   const folder = mkdtempSync(join(tmpdir(), "bowershelf-phone-"));
   const { cookies } = JSON.parse(readFileSync(state(server, "first"), "utf8"));
   const engine = info.project.use.browserName === "firefox" ? firefox : chromium;
   // The phone's own way to the server, which the test can take away.
-  const wire = await line(url(server));
+  const wire = await line(target);
   let context: BrowserContext | undefined;
   return {
     line: wire,

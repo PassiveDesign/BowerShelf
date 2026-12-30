@@ -7,8 +7,7 @@ test.use({ storageState: state("main", "first") });
 
 test("adds a record by hand", async ({ page, request }, info) => {
   const name = named("Hand Entered", info);
-  await page.goto("/add");
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await page.goto("/t/vinyl/add");
   await page.getByLabel("Title (required)").fill(name);
   await page.getByLabel("Artists").fill("Artist One\nArtist Two");
   await page.getByLabel("Year").fill("1973");
@@ -106,7 +105,7 @@ test("deletes and undoes", async ({ page, request }, info) => {
   await expect(confirm).toContainText("1 copy");
   await confirm.getByRole("button", { name: "Delete" }).click();
 
-  await expect(page).toHaveURL(/\/collection$/);
+  await expect(page).toHaveURL(/\/t\/vinyl$/);
   await expect(page.getByText(`Deleted ${name}`)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 

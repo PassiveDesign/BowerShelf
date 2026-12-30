@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { bars, ean13 as barcode, film, isbn, READER } from "./bars";
-import { api, named, record, state } from "./helpers";
+import { api, named, openType, record, state, titles } from "./helpers";
 import { copied, upToDate } from "./offline";
 
 test.use({ storageState: state("main", "first") });
@@ -175,9 +175,9 @@ test("offers typing when the reader cannot load, and tries again", async ({
   });
   await expect(page.getByText("Up to date", { exact: true })).toHaveCount(0);
   // The rest of the app works.
-  await link(page, "Collection").click();
+  await openType(page, "Vinyl");
   await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
-  await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  await expect(titles(page).getByRole("link", { name: new RegExp(name) })).toBeVisible();
 
   await page.goto("/scan");
   await expect(page.getByText("The barcode reader could not be loaded")).toBeVisible();
@@ -245,7 +245,7 @@ test("asks no other site for anything", async ({ page, context, request }, info)
   await expect(page.getByRole("heading", { name: "You own this" })).toBeVisible({
     timeout: 60_000,
   });
-  await page.goto("/collection");
+  await page.goto("/t/vinyl");
   await expect(page.getByText(/^[\d,]+ titles?$/)).toBeVisible();
   const here = new URL(info.project.use.baseURL!).origin;
   expect(asked.filter((address) => new URL(address).origin !== here)).toEqual([]);
@@ -379,13 +379,15 @@ async function answered(page: Page, code: string, lookup: string, categories: st
 test("an ISBN opens the book form", async ({ page }) => {
   const code = isbn();
   await answered(page, code, "openlibrary", ["book"]);
-  await expect(page.getByLabel("Category")).toHaveValue("book");
+  await expect(page.locator(".type-name")).toHaveText("Books");
+  await expect(page).toHaveURL(/\/t\/book\/add\?/);
   await expect(page).toHaveURL(new RegExp(`barcode=${code}`));
 });
 
 test("a scanned CD opens the CD form", async ({ page }) => {
   await answered(page, barcode(), "discogs", ["vinyl", "cd"]);
-  await expect(page.getByLabel("Category")).toHaveValue("cd");
+  await expect(page.locator(".type-name")).toHaveText("CDs");
+  await expect(page).toHaveURL(/\/t\/cd\/add\?/);
 });
 
 test("a shop title can be edited before searching", async ({ page }) => {

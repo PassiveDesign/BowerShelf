@@ -58,10 +58,15 @@ old_image() { # version
     echo "bowershelf:$1"
 }
 
-latest_old="$(old_image 1.1.0)"
+latest_old="$(old_image 1.1.0)" # the newest that cannot read this schema
+previous="$(old_image 1.2.0)"   # the same schema as this release
 
-for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0; do
-    if [ "$version" = 1.1.0 ]; then old="$latest_old"; else old="$(old_image "$version")"; fi
+for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0; do
+    case "$version" in
+        1.1.0) old="$latest_old" ;;
+        1.2.0) old="$previous" ;;
+        *) old="$(old_image "$version")" ;;
+    esac
     data="$work/$version"
     mkdir "$data"
     rm -f "$work/cookies"
@@ -90,6 +95,20 @@ assert before["pictures"] and before["pictures"] == after["pictures"], "pictures
 print(f"{sum(t['rows'] for t in before['tables'].values())} rows and {len(before['pictures'])} pictures")
 PY
     listed="$(docker exec "$name" python -m bowershelf backups)"
+    if [ "$version" = 1.2.0 ]; then
+        # The database does not change, so there is no upgrade to back up before.
+        ! printf '%s\n' "$listed" | grep -q -- '-upgrade' || fail "$version: backups listed: $listed"
+        house summary >/dev/null
+        [ "$(house names)" = "$titles" ] || fail "$version: the titles differ"
+        pass "$version opens with every record and picture"
+        docker stop "$name" >/dev/null
+        start "$previous"
+        house summary >/dev/null
+        [ "$(house names)" = "$titles" ] || fail "$version: titles differ after going back"
+        pass "1.2.0 opens the data of 1.3.0 again"
+        docker rm -f "$name" >/dev/null
+        continue
+    fi
     [ "$(printf '%s\n' "$listed" | grep -c -- '-upgrade')" = 1 ] || fail "$version: backups listed: $listed"
     counted="$(docker exec "$name" sh -c 'cat /config/backups/*-upgrade/manifest.json')"
     python3 - "$before" "$counted" <<'PY' || fail "$version: the backup's counts differ"

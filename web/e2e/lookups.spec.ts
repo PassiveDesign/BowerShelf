@@ -42,8 +42,7 @@ async function pressings(page: Page): Promise<void> {
     const { ref } = route.request().postDataJSON() as { ref: string };
     return route.fulfill({ json: fetched(ref, names[ref]!) });
   });
-  await page.goto("/add");
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await page.goto("/t/vinyl/add");
   await page.getByLabel("Look for").fill("album");
   await page.getByLabel("Look for").press("Enter");
   await expect(page.getByText("Data provided by Discogs.")).toBeVisible();
@@ -103,8 +102,7 @@ test("says which key is missing", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText("No key. Set BOWERSHELF_DISCOGS_TOKEN")).toBeVisible();
 
-  await page.goto("/add");
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await page.goto("/t/vinyl/add");
   await page.getByLabel("Look for").fill("album");
   await page.getByRole("button", { name: "Search" }).click();
   await expect(
@@ -157,7 +155,7 @@ test("previews and confirms an import", async ({ page }) => {
     });
   });
 
-  await page.goto("/import");
+  await page.goto("/t/magic/import");
   await page.getByLabel("Moxfield CSV file").setInputFiles({
     name: "haves.csv",
     mimeType: "text/csv",

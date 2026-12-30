@@ -1,7 +1,7 @@
 // Hard problem 2: what this app does not know is shown, and kept as it was.
 import { expect, test, type Page } from "@playwright/test";
 
-import { api, dialog, named, record, state, url } from "./helpers";
+import { api, dialog, menu, named, record, state, tile, titles, url } from "./helpers";
 
 function sent(page: Page): string[] {
   const bodies: string[] = [];
@@ -13,6 +13,29 @@ function sent(page: Page): string[] {
 
 test.describe("on a server with a category this app has no module for", () => {
   test.use({ baseURL: url("unknown"), storageState: state("unknown", "first") });
+
+  test("an unknown type has a tile and a readable list", async ({ page, request }, info) => {
+    const server = await api(request);
+    const name = named("Listed Stamp", info);
+    await server.post("/titles", {
+      category: "stamps",
+      name,
+      details: { country: "Freedonia" },
+      copies: [{ owner: "shared" }],
+    });
+    const categories = (await server.get("/categories")) as { key: string; label: string }[];
+    const { label } = categories.find((one) => one.key === "stamps")!;
+
+    await page.goto("/");
+    await expect(tile(page, label)).toHaveAccessibleName(/[\d,]+ titles?$/);
+    await tile(page, label).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Collection" })).toBeVisible();
+    await expect(page.locator("header.top .type-name")).toHaveText(label);
+    await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
+    await expect(titles(page).getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    await menu(page, "Add").click();
+    await expect(page.getByText("Update BowerShelf to add these.")).toBeVisible();
+  });
 
   test("shows an unknown category and keeps it intact", async ({ page, request }, info) => {
     const server = await api(request);

@@ -64,3 +64,27 @@ export const record = (name: string, copies: object[] = [{ owner: "shared" }], e
 export const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name });
 
 export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
+
+/** A link of the menu, at the top or at the bottom, whichever the width shows. */
+export const menu = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name, exact: true });
+
+/** A type's tile on Home, named by the type and then how many it holds. */
+export const tile = (page: Page, label: string) =>
+  page
+    .getByRole("navigation", { name: "Types" })
+    .getByRole("link", { name: new RegExp(`^${label}( [\\d,]+ titles?)?$`) });
+
+/** To a type's collection by way of Home, as a person goes, so it works with no connection. */
+export async function openType(page: Page, label: string): Promise<void> {
+  await menu(page, "Home").click();
+  await tile(page, label).click();
+}
+
+export async function openAdd(page: Page, label: string): Promise<void> {
+  await openType(page, label);
+  await menu(page, "Add").click();
+}
+
+/** The list of a collection, apart from the row of newest ones above it. */
+export const titles = (page: Page) => page.getByRole("list", { name: "Titles" });

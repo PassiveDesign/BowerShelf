@@ -112,10 +112,9 @@ async function ownerOf(server: Awaited<ReturnType<typeof api>>, n: number): Prom
 
 /** The form filled in and Preview pressed. */
 async function asked(page: Page, username: string, owner: string, place = ""): Promise<void> {
-  await copied(page, "/import?category=board_game");
-  await expect(page.getByLabel("Import from").locator("option:checked")).toHaveText(
-    "BoardGameGeek",
-  );
+  await copied(page, "/t/board_game/import");
+  // The one way in for its type, so there is nothing to choose.
+  await expect(page.getByLabel("BoardGameGeek username")).toBeVisible();
   await page.getByLabel("BoardGameGeek username").fill(username);
   await page.getByLabel("Owner").selectOption({ label: owner });
   if (place) await page.getByLabel("Location").selectOption({ label: place });
@@ -194,9 +193,8 @@ test.describe.serial("an import", () => {
     await expect(page.getByLabel("BoardGameGeek username")).toHaveValue("nobody");
     await link(page, "Home").click();
     await page.goBack();
-    await expect(page.getByLabel("Import from").locator("option:checked")).toHaveText(
-      "BoardGameGeek",
-    );
+    // The one way in for its type, so there is nothing to choose.
+  await expect(page.getByLabel("BoardGameGeek username")).toBeVisible();
     await expect(words).toBeVisible();
     await page.getByRole("button", { name: "Dismiss" }).click();
     await expect(words).toHaveCount(0);

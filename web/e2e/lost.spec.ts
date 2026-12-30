@@ -12,7 +12,7 @@ import {
 } from "@playwright/test";
 
 import { ean13, film } from "./bars";
-import { api, named, record, state, url } from "./helpers";
+import { api, named, record, state, url, openAdd, openType, titles } from "./helpers";
 import { line, type Line } from "./line";
 import { upToDate } from "./offline";
 
@@ -129,8 +129,7 @@ async function cannotLookUp(page: Page, within = 10_000): Promise<void> {
 }
 
 async function toAdd(page: Page): Promise<void> {
-  await link(page, "Add").click();
-  await page.getByLabel("Category").selectOption({ label: "Vinyl" });
+  await openAdd(page, "Vinyl");
 }
 
 async function addByHand(page: Page, name: string): Promise<void> {
@@ -325,10 +324,10 @@ test("one failed request is not a lost connection", async ({ page }, info) => {
   await page.route("**/api/v1/titles?*", (route) =>
     failed++ ? route.continue() : route.abort(),
   );
-  await link(page, "Collection").click();
+  await openType(page, "Vinyl");
   await expect.poll(() => failed).toBeGreaterThan(0);
   await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
-  await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  await expect(titles(page).getByRole("link", { name: new RegExp(name) })).toBeVisible();
   await page.waitForTimeout(2000);
   expect(await offlineSeen()).toBe(false);
 

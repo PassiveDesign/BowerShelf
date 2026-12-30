@@ -138,6 +138,7 @@ test.describe("signed in", () => {
   });
 
   test("main screens do not scroll sideways or log errors", async ({ page, request }, info) => {
+    test.setTimeout(120_000);
     const server = await api(request);
     const long = `${named("Unbroken", info)} ${"x".repeat(120)}`;
     const title = await server.post("/titles", record(long));
@@ -148,9 +149,13 @@ test.describe("signed in", () => {
     page.on("pageerror", (error) => problems.push(error.message));
     const screens = [
       "/",
-      "/collection",
-      "/add",
-      "/import",
+      "/?q=Unbroken",
+      "/add?barcode=4006381333931",
+      "/t/vinyl",
+      "/t/vinyl/add",
+      "/t/vinyl/wishlist",
+      "/t/vinyl/more",
+      "/t/magic/import",
       `/title/${title.id}`,
       "/wishlists",
       "/more",

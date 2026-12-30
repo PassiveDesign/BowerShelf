@@ -1,7 +1,7 @@
-// The four categories of 0.5.0, the six tabs and who is credited, at both widths.
+// The four categories of 0.5.0, the six tiles and who is credited, at both widths.
 import { expect, test, type Page } from "@playwright/test";
 
-import { api, named, state } from "./helpers";
+import { api, named, openType, state, titles } from "./helpers";
 import { copied, upToDate } from "./offline";
 import { png } from "./picture";
 
@@ -87,7 +87,6 @@ const link = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name, exact: true });
 
 async function fill(page: Page, kind: Kind, name: string): Promise<void> {
-  await page.getByLabel("Category").selectOption({ label: kind.label });
   await page.getByLabel("Title (required)").fill(name);
   for (const [field, value] of kind.typed) {
     await page.getByLabel(field, { exact: true }).fill(value);
@@ -103,7 +102,7 @@ for (const kind of KINDS) {
   test(`adds ${kind.label} by hand`, async ({ page, request }, info) => {
     const server = await api(request);
     const name = named(`By Hand ${kind.key}`, info);
-    await copied(page, "/add");
+    await copied(page, `/t/${kind.key}/add`);
     await fill(page, kind, name);
     const found = await server.get(`/titles?q=${encodeURIComponent(name)}`);
     const title = await server.get(`/titles/${found.items[0].id}`);
@@ -120,10 +119,9 @@ for (const kind of KINDS) {
     await page.goto("/");
     await upToDate(page);
     await context.setOffline(true);
-    await link(page, "Collection").click();
-    await page.getByRole("tab", { name: kind.label, exact: true }).click();
+    await openType(page, kind.label);
     await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
-    await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+    await expect(titles(page).getByRole("link", { name: new RegExp(name) })).toBeVisible();
     await link(page, "Add").click();
     await fill(page, kind, added);
 
@@ -140,27 +138,20 @@ for (const kind of KINDS) {
     // Added in the other order, so that the sort has something to do.
     await server.post("/titles", { category: kind.key, name: `Last ${tag}`, ...last });
     await server.post("/titles", { category: kind.key, name: `First ${tag}`, ...first });
-    const listed = page.getByRole("main").getByRole("link", { name: new RegExp(tag) });
-    const asked = { category: kind.key, q: tag, sort: kind.sort };
-    await page.goto(`/collection?${new URLSearchParams(asked)}`);
+    const listed = titles(page).getByRole("link", { name: new RegExp(tag) });
+    const asked = { q: tag, sort: kind.sort };
+    await page.goto(`/t/${kind.key}?${new URLSearchParams(asked)}`);
     await expect(listed).toHaveText([new RegExp(`First ${tag}`), new RegExp(`Last ${tag}`)]);
     const [filter, value] = kind.filter;
-    await page.goto(`/collection?${new URLSearchParams({ ...asked, [`f.${filter}`]: value })}`);
+    await page.goto(`/t/${kind.key}?${new URLSearchParams({ ...asked, [`f.${filter}`]: value })}`);
     await expect(listed).toHaveText([new RegExp(`First ${tag}`)]);
   });
 }
 
-test("six tabs in order", async ({ page }) => {
-  await page.goto("/collection");
-  await expect(page.getByRole("tab")).toHaveText([
-    "All",
-    "Vinyl",
-    "CDs",
-    "Books",
-    "Video games",
-    "Board games",
-    "MTG",
-  ]);
+test("six tiles in order", async ({ page }) => {
+  await page.goto("/");
+  const names = page.getByRole("navigation", { name: "Types" }).locator("b");
+  await expect(names).toHaveText(["Vinyl", "CDs", "Books", "Video games", "Board games", "MTG"]);
 });
 
 const LOGO_HOST = "https://cf.geekdo-images.com/**";
@@ -227,8 +218,7 @@ test("shows the BGG logo where its data is used", async ({ page, request }, info
       },
     }),
   );
-  await page.goto("/add");
-  await page.getByLabel("Category").selectOption({ label: "Board games" });
+  await page.goto("/t/board_game/add");
   await page.getByLabel("Look for").fill("tableau");
   await page.getByLabel("Look for").press("Enter");
   await expect(page.getByText("Game data from BoardGameGeek.")).toBeVisible();
