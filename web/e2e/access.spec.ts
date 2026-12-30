@@ -2,7 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, request as requests, test, type Page } from "@playwright/test";
 
-import { menu, state, tile, url } from "./helpers";
+import { api, menu, named, record, state, tile, url } from "./helpers";
 import { upToDate } from "./offline";
 import { DIALOGS, furnish, SCREENS } from "./pages";
 
@@ -70,7 +70,7 @@ for (const scheme of ["light", "dark"] as const) {
         await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
         const where = `${screen.name} ${scheme} ${info.project.name}`;
         bad.push(...(await check(page, where)));
-        if (!screen.signedOut) bad.push(...(await shape(page, where)));
+        bad.push(...(await shape(page, where)));
       });
       await context.close();
     }
@@ -123,6 +123,14 @@ test("after a move the heading has the focus and names the page", async ({ brows
     await expect(page).toHaveTitle(title);
   };
   await tile(page, "Vinyl").click();
+  await landed("Collection", "Collection · Vinyl · BowerShelf");
+  const server = await api(page.request);
+  const name = named("Landed", info);
+  await server.post("/titles", record(name));
+  await page.getByRole("searchbox", { name: "Search your collection" }).fill(name);
+  await page.getByRole("main").getByRole("link", { name: new RegExp(name) }).first().click();
+  await landed(name, `${name} · Vinyl · BowerShelf`);
+  await menu(page, "Collection").click();
   await landed("Collection", "Collection · Vinyl · BowerShelf");
   await menu(page, "Add").click();
   await landed("Add", "Add · Vinyl · BowerShelf");

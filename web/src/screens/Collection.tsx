@@ -177,21 +177,11 @@ function Results({
   pages: Pages<ListItem>;
   query: URLSearchParams;
 }) {
-  const { users, categories } = useSession();
+  const { users } = useSession();
   const [, redraw] = useState(0);
   useEffect(() => pages.subscribe(() => redraw((turn) => turn + 1)), [pages]);
   const total = pages.total;
   const narrowed = !!query.get("q") || activeCount(query) > 0;
-  // Neither known here nor holding anything: no type at all.
-  const known = categories.some((one) => one.key === type);
-  const refused = pages.error instanceof ApiError && pages.error.code === "unknown_category";
-  if (!known && !narrowed && (total === 0 || refused)) {
-    return (
-      <Empty title="There is no type like that here">
-        <Link to="/">Go to the home page</Link>
-      </Empty>
-    );
-  }
   return (
     <>
       {/* The newest belong to the list as it stands, not to a search of it. */}
@@ -271,10 +261,26 @@ export function Collection({ type, query }: { type: string; query: URLSearchPara
   );
   const count = activeCount(query);
   const clear = () => set(clearing(query));
+  const [, redraw] = useState(0);
+  useEffect(() => pages.subscribe(() => redraw((turn) => turn + 1)), [pages]);
+  // Neither known here nor holding anything: no type at all.
+  const known = categories.some((one) => one.key === type);
+  const refused = pages.error instanceof ApiError && pages.error.code === "unknown_category";
+  const missing = !known && !inAddress && !count && (pages.total === 0 || refused);
 
+  // The heading is the same element either way, so that the focus stays on it.
+  const heading = <Heading>{missing ? "There is no type like that here" : "Collection"}</Heading>;
+  if (missing) {
+    return (
+      <div className="page">
+        {heading}
+        <Link to="/">Go to the home page</Link>
+      </div>
+    );
+  }
   return (
     <div className="page">
-      <Heading>Collection</Heading>
+      {heading}
       <RunningImport type={type} />
       <div className="search-row" role="search">
         <input

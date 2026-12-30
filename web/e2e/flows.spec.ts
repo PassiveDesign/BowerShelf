@@ -106,7 +106,7 @@ test("deletes and undoes", async ({ page, request }, info) => {
   await confirm.getByRole("button", { name: "Delete" }).click();
 
   await expect(page).toHaveURL(/\/t\/vinyl$/);
-  await expect(page.getByText(`Deleted ${name}`)).toBeVisible();
+  await expect(page.locator(".toast").getByText(`Deleted ${name}`)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/title/${title.id}$`));

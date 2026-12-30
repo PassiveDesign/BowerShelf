@@ -91,7 +91,7 @@ test.describe("signed in", () => {
     await move.getByLabel("Move to").selectOption(shelf.id);
     await move.getByRole("button", { name: "Move", exact: true }).click();
 
-    await expect(page.getByText("Moved 2")).toBeVisible();
+    await expect(page.locator(".toast").getByText("Moved 2")).toBeVisible();
     for (const name of names) await expect(page.getByLabel(`Select ${name}`)).toHaveCount(0);
     expect((await server.get("/locations/counts"))[shelf.id]).toBe(2);
   });
@@ -104,7 +104,7 @@ test.describe("signed in", () => {
 
     await page.goto("/bin");
     await page.getByRole("button", { name: `Restore ${name}` }).click();
-    await expect(page.getByText(`Restored ${name}`)).toBeVisible();
+    await expect(page.locator(".toast").getByText(`Restored ${name}`)).toBeVisible();
     await expect(page.getByRole("button", { name: `Restore ${name}` })).toHaveCount(0);
     expect((await server.get(`/titles/${title.id}`)).copies).toHaveLength(1);
   });

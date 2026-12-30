@@ -14,7 +14,7 @@ import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
 import { Cover } from "../parts/Cover";
-import { Empty } from "../parts/Empty";
+import { EmptyPage } from "../parts/EmptyPage";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
 import { Photos } from "../parts/Photos";
@@ -433,14 +433,14 @@ export function TitlePage({ id }: { id: string }) {
   // A deleted title stays on screen for no longer than it takes to say so.
   if (error) {
     return (
-      <Empty title="This title is not here">
+      <EmptyPage title="This title is not here">
         <ErrorNote message={error.message} />
         <p>
           <Link to={to("/bin")}>Look in the bin</Link>
         </p>
-      </Empty>
+      </EmptyPage>
     );
   }
-  if (!data) return <Empty title="Loading…" />;
+  if (!data) return <EmptyPage title="Loading…" />;
   return <Loaded title={data} reload={reload} />;
 }

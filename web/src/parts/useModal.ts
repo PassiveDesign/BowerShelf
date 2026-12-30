@@ -8,6 +8,13 @@ if (typeof document !== "undefined") {
   document.addEventListener("focusin", (event) => (last = event.target as Element));
 }
 
+// Where the focus goes instead, when what opened the dialog is about to be removed.
+let instead: HTMLElement | null = null;
+
+export function giveBackTo(target: HTMLElement | null): void {
+  if (document.querySelector("dialog[open]")) instead = target;
+}
+
 export function useModal() {
   const ref = useRef<HTMLDialogElement>(null);
   // Closed while still on the page, so that the browser can return the focus itself.
@@ -15,10 +22,14 @@ export function useModal() {
     const dialog = ref.current;
     if (!dialog || dialog.open) return;
     const opener = document.activeElement === document.body ? last : document.activeElement;
+    instead = null;
     dialog.showModal();
     return () => {
       dialog.close();
-      if (document.activeElement === document.body && opener instanceof HTMLElement) {
+      const target = instead;
+      instead = null;
+      if (target?.isConnected) target.focus({ preventScroll: true });
+      else if (document.activeElement === document.body && opener instanceof HTMLElement) {
         if (opener.isConnected) opener.focus({ preventScroll: true });
       }
     };

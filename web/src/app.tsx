@@ -2,7 +2,7 @@ import { Fragment, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { moved, placed, typePath } from "./addresses";
 
-import { Empty } from "./parts/Empty";
+import { EmptyPage } from "./parts/EmptyPage";
 import { SyncBanner } from "./parts/SyncBanner";
 import { ToastProvider } from "./parts/Toast";
 import { PlaceContext, placeOf } from "./place";
@@ -89,9 +89,9 @@ export function Frame({
 }
 
 const nothing = (
-  <Empty title="There is nothing here">
+  <EmptyPage title="There is nothing here">
     <Link to="/">Go to the home page</Link>
-  </Empty>
+  </EmptyPage>
 );
 
 /** `page` is the path without the type it may be inside. */
@@ -125,13 +125,13 @@ function screen(page: string, type: string | null, query: URLSearchParams): Reac
   return nothing;
 }
 
-function SignedOut({ gate }: { gate: Gate }) {
+export function SignedOut({ gate }: { gate: Gate }) {
   const { state } = gate;
   return (
     <Frame>
-      {state.at === "loading" ? <Empty title="Loading…" /> : null}
+      {state.at === "loading" ? <EmptyPage title="Loading…" /> : null}
       {state.at === "failed" && state.offline ? (
-        <Empty title="This phone has no copy yet">
+        <EmptyPage title="This phone has no copy yet">
           <p>
             BowerShelf cannot be reached. Connect once, sign in, and keep the app open until Home
             says <b>Up to date</b>. After that it opens without a connection.
@@ -139,15 +139,15 @@ function SignedOut({ gate }: { gate: Gate }) {
           <button type="button" onClick={gate.retry}>
             Try again
           </button>
-        </Empty>
+        </EmptyPage>
       ) : null}
       {state.at === "failed" && !state.offline ? (
-        <Empty title="BowerShelf did not answer">
+        <EmptyPage title="BowerShelf did not answer">
           <p>{state.message}</p>
           <button type="button" onClick={gate.retry}>
             Try again
           </button>
-        </Empty>
+        </EmptyPage>
       ) : null}
       {state.at === "setup" ? <Setup gate={gate} /> : null}
       {state.at === "signed-out" ? <SignIn gate={gate} /> : null}

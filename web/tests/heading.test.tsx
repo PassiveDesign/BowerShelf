@@ -54,6 +54,14 @@ describe("a page's heading", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("passes the focus to the next when it goes while having it", () => {
+    navigate("/bin");
+    draw("Loading…");
+    expect(document.activeElement?.textContent).toBe("Loading…");
+    act(() => root.render(createElement(Heading, { key: "next", children: "Loaded" })));
+    expect(document.activeElement?.textContent).toBe("Loaded");
+  });
+
   it("names the type, and says no word twice", () => {
     draw("Collection", "k");
     expect(document.title).toBe("Collection · Vinyl · BowerShelf");

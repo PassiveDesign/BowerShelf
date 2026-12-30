@@ -528,6 +528,13 @@ export const SCREENS: Screen[] = [
   simple("more of vinyl", "/t/vinyl/more", "More"),
   simple("more of MTG", "/t/magic/more", "More"),
   simple("about", "/about", "About"),
+  simple("nothing here", "/no/such/page", "There is nothing here"),
+  simple(
+    "a title that is not here",
+    "/title/00000000-0000-4000-8000-00000000dead",
+    "This title is not here",
+  ),
+  simple("a type that is not here", "/t/nowhere", "There is no type like that here"),
 ];
 
 export interface Dialogue {

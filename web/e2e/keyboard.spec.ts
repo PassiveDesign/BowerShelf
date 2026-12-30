@@ -10,7 +10,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
-import { named, state, tile, url } from "./helpers";
+import { api, named, record, state, tile, url } from "./helpers";
 import { upToDate } from "./offline";
 import { bggImport, DIALOGS, furnish, link, SCREENS } from "./pages";
 
@@ -123,6 +123,19 @@ async function tabTo(page: Page, target: Locator, key = "Tab"): Promise<void> {
     await page.keyboard.press(key);
   }
   throw new Error(`${key} never reached ${target}`);
+}
+
+/** Press Undo, reached by Tab from where the focus is in three presses at most. */
+async function undoWithin(page: Page, undo: Locator): Promise<void> {
+  await expect(undo).toBeVisible();
+  for (let press = 0; press < 3; press += 1) {
+    await page.keyboard.press("Tab");
+    if (await undo.evaluate((element) => element === document.activeElement)) {
+      await page.keyboard.press("Enter");
+      return;
+    }
+  }
+  throw new Error("Tab did not reach Undo within three presses");
 }
 
 const press = async (page: Page, target: Locator, key = "Enter") => {
@@ -260,11 +273,22 @@ for (const scheme of ["light", "dark"] as const) {
     await press(page, button("Delete title"));
     const confirm = page.getByRole("dialog", { name: /^Delete / });
     await press(page, confirm.getByRole("button", { name: "Delete", exact: true }));
-    // After the move the heading has the focus, and the offer to undo is the last thing on the
-    // page: back from the top is the short way to it.
-    await tabTo(page, button("Undo"), "Shift+Tab");
-    await page.keyboard.press("Enter");
+    // After the move the heading has the focus, and the offer to undo comes right after it.
+    await undoWithin(page, button("Undo"));
     await expect(page.getByRole("heading", { level: 1, name: data.name })).toBeVisible();
+
+    // The same after deleting a wish, where the page stays and the row goes.
+    const unwanted = named(`Unwanted ${scheme}`, info);
+    const request = await server();
+    await (await api(request)).post("/titles", record(unwanted, [], { wishlist: {} }));
+    await page.goto("/wishlists");
+    await press(page, button(`Delete ${unwanted}`));
+    const off = page.getByRole("dialog", { name: /off your list/ });
+    await press(page, off.getByRole("button", { name: "Delete", exact: true }));
+    await expect(off).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await undoWithin(page, button("Undo"));
+    await expect(button(`Delete ${unwanted}`)).toBeVisible();
 
     // Choose an import file.
     await page.goto("/t/magic/import");

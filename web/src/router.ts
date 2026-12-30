@@ -99,6 +99,11 @@ export function takeFocus(): boolean {
   return was;
 }
 
+/** A heading that had the focus is going: the next one takes it. */
+export function passFocus(): void {
+  moved = true;
+}
+
 export function onPopState(state: unknown): void {
   remember();
   if (pathNow() !== shown) moved = true;
