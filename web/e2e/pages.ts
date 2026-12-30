@@ -377,7 +377,7 @@ export const SCREENS: Screen[] = [
     name: "board game filters",
     open: async (page) => {
       await games(page);
-      // A phone has the filters in a sheet, which the run of dialogs opens ("filters").
+      // A phone has the filters in a sheet, which the run of dialogs opens.
       await at(page, "/t/board_game?f.players=3", heading(page, "Collection"));
     },
   },
@@ -682,6 +682,16 @@ export const DIALOGS: Dialogue[] = [
     phoneOnly: true,
     opener: async (page) => {
       await at(page, "/t/vinyl", heading(page, "Collection"));
+      return button(page, /^Filters/);
+    },
+  },
+  {
+    name: "board game filters",
+    title: "Filters",
+    phoneOnly: true,
+    opener: async (page) => {
+      await games(page);
+      await at(page, "/t/board_game?f.players=3", heading(page, "Collection"));
       return button(page, /^Filters/);
     },
   },
