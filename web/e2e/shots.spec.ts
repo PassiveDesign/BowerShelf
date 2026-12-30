@@ -270,6 +270,12 @@ test("takes screenshots of what is new in 1.0", async ({ browser, contextOptions
         await shot(file, false, async (page) => {
           await page.setViewportSize({ width, height: 1400 });
           await found.open(page, data);
+          if (file === "games-filters") {
+            const sheet = page.getByRole("button", { name: /^Filters/ });
+            if (await sheet.isVisible()) await sheet.click();
+            // Twice in the page: the sheet's, and the one beside the list that a phone hides.
+            await expect(page.getByLabel("Time available").filter({ visible: true })).toBeVisible();
+          }
         });
       }
       for (const [file, screen] of AGAIN) {

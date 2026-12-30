@@ -377,11 +377,8 @@ export const SCREENS: Screen[] = [
     name: "board game filters",
     open: async (page) => {
       await games(page);
+      // A phone has the filters in a sheet, which the run of dialogs opens ("filters").
       await at(page, "/t/board_game?f.players=3", heading(page, "Collection"));
-      const sheet = page.getByRole("button", { name: /^Filters/ });
-      if (await sheet.isVisible()) await sheet.click();
-      // Twice in the page: the sheet's, and the one beside the list that a phone hides.
-      await expect(page.getByLabel("Time available").filter({ visible: true })).toBeVisible();
     },
   },
   {
