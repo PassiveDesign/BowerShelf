@@ -1,7 +1,7 @@
-# API, version 1.3.0
+# API, version 1.4.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.3.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.4.0"}`.
 
 ## Accounts and sessions
 
@@ -70,7 +70,7 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 | `PATCH /api/v1/{titles,copies,locations}/{id}` | `{"version": n, "changes": {...}}` |
 | `DELETE /api/v1/{titles,copies,locations}/{id}?version=n` | 204 |
 | `GET /api/v1/history/{user,location,title,copy}/{id}` | Newest first: `at`, `user_id`, `action`, `version`, `fields` |
-| `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts, views and `people` (the title details that name creators) |
+| `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts, views and `people` (the title details that name creators). A filter has `match` (`equals`, `spans` or `at_most`) and `upper`; `pick` is `{filters, leaves_out}` or `null`; a lookup has `pictures`, false when its service's pictures are off |
 | `GET /api/v1/categories/{key}/values/{filter}` | `[{value, count}]` in use, most used first, at most 200 |
 | `GET /api/v1/home` | `{recent, counts, wanted}` |
 | `GET /api/v1/settings` | `{version, currency, photo_max_bytes}` |
@@ -96,6 +96,21 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 - `PATCH` on a title accepts `cover_photo_id`, a photo of one of its copies (422 `unknown_photo`), or `null`.
 - A title always has a copy or a wishlist entry: the last copy cannot be deleted alone when there is no
   entry (409 `last_copy`). A location that holds copies cannot be deleted (409 `location_in_use`).
+
+Board games have the filters `players` (within the fewest and the most) and `time` (no longer than asked). Each
+takes a whole number, or 422 `bad_filter`; a game that does not say is not matched.
+
+## Picking one at random
+
+The server says which titles can be picked. Which one is shown, and what has been, is the page's and stays on
+the device.
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/pick/titles?category=` | Also `q`, `owner`, `location_id`, `filter=key:value`. Returns `{ids, skipped, left_out}`: every owned title that matches, once; how many lack what `players` or `time` needs; how many match but are never picked (expansions) |
+| `GET /api/v1/pick/offers?category=` | `{owners, location_ids, filters: {key: [value]}}`: what the titles that can be picked have |
+
+422 `unknown_category`, or `no_picker` for a type without one.
 
 ## Deleting, the bin and undo
 
@@ -175,7 +190,7 @@ twice. `again` asks anew.
 
 | Request | Notes |
 |---|---|
-| `GET /api/v1/covers` | `{waiting, not_found}`: titles whose cover is waited for, and titles it was not found for. No service is asked |
+| `GET /api/v1/covers` | `{waiting, not_found, failed, unreachable: [{key, label}]}`: titles whose cover is waited for, was not found, or could not be fetched, and the services that cannot be reached and have covers waiting. No service is asked |
 | `GET /api/v1/covers/{id}?size=small\|large` | `image/jpeg`; sign-in needed |
 | `DELETE /api/v1/covers/{id}` | 204: remove a wrong cover. It is not fetched again unless asked for. 404 when there is no such cover |
 | `POST /api/v1/titles/{id}/cover` | Look for the cover again, from the start. 202, or 409 `no_cover_source` |
@@ -185,6 +200,10 @@ when `BOWERSHELF_STORE_COVERS` names the service, with an `open_library_id` (`op
 (`bgg`). A record or CD whose pressing has no picture gets the album's, marked as such. A cover is a record of
 its own, so the title's `version` does not change. It is deleted, restored and purged with its title. In the
 sync feed its `source` ends in `:album` when it is the album's.
+
+A service that cannot be reached uses up no tries: its covers wait and are asked for at least every six hours.
+
+`image` in a lookup's replies is `null` for a service whose pictures are off (BoardGameGeek without `bgg`).
 
 ## Import
 

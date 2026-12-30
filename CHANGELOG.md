@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+- **Pick one for me:** each type but MTG can pick one of your titles at random, narrowed by genre, platform,
+  author, players, time, owner, location and search. Nothing comes up twice on a device until everything that
+  matches has been shown. It works offline, and what was shown stays on that device.
+- **Board games** can be filtered by number of players and by time available.
+- **BoardGameGeek pictures** are no longer loaded unless `BOWERSHELF_STORE_COVERS` includes `bgg`.
+- **Covers outlast an outage:** a service that cannot be reached uses up no tries. Covers go on waiting and
+  are asked for at least every six hours. What an earlier version gave up on is tried once more. Settings
+  tells waiting, not found and could not be fetched apart, and names a service that cannot be reached.
+- Fixed: Undo is now a few presses of Tab away after a delete and stays while you are on it, and every page
+  has one heading and names the browser tab.
+- **Upgrading:** nothing in the database's layout changes. 1.3.0 can open it afterwards.
+
 ## 1.3.0
 
 - **Types first:** Home has a tile for each type. Inside a type, Collection, Add and Wishlist show that type

@@ -1,6 +1,6 @@
 [project]
 name = "bowershelf"
-version = "1.3.0"
+version = "1.4.0"
 description = "A self-hosted catalogue for a household's collections"
 requires-python = "==3.12.*"
 license = "MIT"

@@ -103,6 +103,14 @@ front: to read it back, drop one `'` from a cell that starts with `'` and then, 
 spaces, `=`, `+`, `-`, `@`, their full-width forms, a tab or a line break. No form of CSV is safe in every
 program, so treat a file of somebody else's text with care.
 
+## Pick one for me
+
+Each type but MTG has **Pick one for me** beside its filters. It shows one of your titles at random, with
+where each copy is, and can be narrowed by what the type offers, by owner, location and search. Board games
+narrow by number of players and time available; expansions are never picked, and games that do not say are
+counted and skipped. Nothing comes up twice until everything that matches has been shown. That is remembered
+on the device only, for each account and type, and forgotten on signing out. It works offline.
+
 ## Lookups and covers
 
 Looking something up only offers candidates: you choose, and nothing you typed is replaced without
@@ -124,7 +132,8 @@ being shown first. Adding by hand always works.
   title's page says "Album cover: your pressing may look different". Books and board games get stored covers
   only if you switch them on: see [Saved covers](#saved-covers). Pictures from Discogs, IGDB and shop lists are
   never stored; one may be shown while you are online. Titles you already have are looked through once after an
-  upgrade or a new switch, slowly and in the background: a large collection takes hours.
+  upgrade or a new switch, slowly and in the background: a large collection takes hours. While a service
+  cannot be reached its covers go on waiting, and are tried again by themselves at least every six hours.
 
 To check that the server can reach each service, once it is deployed:
 

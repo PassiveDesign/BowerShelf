@@ -109,8 +109,11 @@ Then refresh the description the web tests compare against:
 PYTHONPATH=server python scripts/describe_categories.py > web/tests/categories.json
 ```
 
-**Not built:** a category may later add a page of its own, such as a random picker, at `/t/<key>/p/<path>`,
-through an optional `pages` field of `CategoryModule`. The prefix `p` is kept free for this.
+**Picking one at random** is switched on by `pick=PickSpec(filters, leaves_out="")` on the server's `Category`
+and `picker` on the web module, naming the same filters; the page is then at `/t/<key>/p/pick`. `leaves_out`
+is a title detail: whatever has it is never picked. A filter's `match` is `equals` by default; `spans` (from
+`path` to `upper`) and `at_most` compare whole numbers of a title. A lookup with `pictures_only_kept` has its
+pictures loaded only where its covers are stored. The prefix `p` stays kept for a type's own pages.
 
 An app that does not have a category's module still shows its titles, copies and every detail, and never
 sends those details back. `web/tests/dummy/stamps` is the web example, proved by `contract.test.tsx`.
