@@ -57,9 +57,15 @@ describe("a page's heading", () => {
   it("passes the focus to the next when it goes while having it", () => {
     navigate("/bin");
     draw("Loading…");
-    expect(document.activeElement?.textContent).toBe("Loading…");
-    act(() => root.render(createElement(Heading, { key: "next", children: "Loaded" })));
-    expect(document.activeElement?.textContent).toBe("Loaded");
+    const first = document.activeElement;
+    expect(first?.textContent).toBe("Loading…");
+    // Another heading element takes its place, with no move to another page in between.
+    window.history.replaceState(null, "", "/loaded"); // the key that draw() gives it
+    draw("Loaded");
+    expect(document.activeElement).not.toBe(first);
+    const next = box.querySelector("h1");
+    expect(next?.textContent).toBe("Loaded");
+    expect(document.activeElement).toBe(next); // not the body, whose text is the same
   });
 
   it("names the type, and says no word twice", () => {
