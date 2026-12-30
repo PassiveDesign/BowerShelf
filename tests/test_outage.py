@@ -440,3 +440,44 @@ def test_a_picture_at_bgg_is_the_same_service(
     assert step(app)
     assert away(client) == ["BoardGameGeek"]
     assert BGG in [call.url.host for call in vendors.calls]
+
+
+@pytest.mark.parametrize(
+    ("count", "bad"),
+    [
+        (28, set(range(21, 29))),
+        (40, set(range(21, 41))),
+        (60, set(range(1, 11)) | set(range(41, 61))),
+    ],
+    ids=["8-newest", "20-newest", "both-ends"],
+)
+def test_a_run_of_broken_pictures_does_not_starve_the_others(
+    count: int,
+    bad: set[int],
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    """More of them than one day has probes, and they are asked first."""
+    service = Releases(vendors, clock, count)
+    service.bad = bad
+    for number in bad:
+        vendors.json("api.discogs.com", f"/releases/{number}", discogs_release(number))
+    made = records(client, clock, count)
+    good = [title for n, title in enumerate(made, 1) if n not in bad]
+    minute(app, clock, 2 * 60)
+    assert sum(cover_of(client, title) is not None for title in good) == len(good)
+    # The broken ones go on being tried, ever more rarely, and use up nothing.
+    minute(app, clock, 4 * 24 * 60)
+    assert jobs(settings) == [("waiting", 0)] * len(bad)
+    together = sorted(when for number in bad for when in service.tries[number])
+    assert max(gaps(together)) <= 6 * 3600 + 120
+    late = [when for when in together if when > together[-1] - 24 * 3600]
+    assert len(late) <= 4 * len(bad) + 1  # each is left alone for six hours
+    added = vinyl(client, count + 1, "Added later")
+    vendors.register("GET", CAA, front(count + 1), answer(PICTURE))
+    assert minutes_until_covered(client, app, clock, added) <= 1
+    assert away(client) == []

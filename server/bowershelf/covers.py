@@ -54,7 +54,7 @@ _AWAY = (1, 5, 30, 120, 360)
 _TIDY_EVERY_SECONDS = 60
 _REST_SECONDS = 60  # a service that gave no usable answer
 _NO_KEY_REST_SECONDS = 3600  # nothing to ask with
-_APART_KEPT_SECONDS = 24 * 60 * 60  # how long a title's troubles are remembered once due
+_OUTAGE_KEPT_SECONDS = 24 * 60 * 60  # how long an outage nothing waits for is remembered
 
 
 def _key(reference: CoverRef | None) -> str | None:
@@ -225,6 +225,22 @@ class _Job:
     user_id: str
     attempts: int
     category: str
+
+
+def _spread(turn: int) -> float:
+    """How far down the queue the probe of this turn looks, from 0 to 1.
+
+    The far end first, then the middle, the quarters, and so on: a run of broken titles,
+    wherever it is in the queue, holds only a few of the places asked early.
+    """
+    if turn <= 1:
+        return 1.0
+    place, half, left = 0.0, 0.5, turn - 1
+    while left:
+        place += half * (left & 1)
+        left >>= 1
+        half /= 2
+    return place
 
 
 def _away(times: int) -> int:
@@ -488,15 +504,33 @@ class Covers:
                 held = {t for t, a in self._held.items() if a == address} - apart
                 if not held:
                     continue
-                rows = self._due(connection, now, resting, outage.tried, 1, among=held)
-                if not rows and outage.tried:
-                    outage.tried.clear()  # each has had its turn
-                    rows = self._due(connection, now, resting, (), 1, among=held)
-                if rows:
-                    return _Job(*rows[0])
+                job = self._probe(connection, now, resting, outage, held)
+                if job is not None:
+                    return job
             skip = apart | self._held.keys()
         rows = self._due(connection, now, resting, skip, 1)
         return _Job(*rows[0]) if rows else None
+
+    def _probe(
+        self,
+        connection: sqlite3.Connection,
+        now: int,
+        resting: list[str],
+        outage: _Outage,
+        held: set[str],
+    ) -> _Job | None:
+        """The held title that goes to see. One that never failed tells the most."""
+        rows = self._due(
+            connection, now, resting, outage.tried | self._apart.keys(), -1, among=held
+        )
+        rows = rows or self._due(connection, now, resting, outage.tried, -1, among=held)
+        if not rows and outage.tried:
+            outage.tried.clear()  # each has had its turn
+            rows = self._due(connection, now, resting, (), -1, among=held)
+        if not rows:
+            return None
+        place = int(_spread(outage.failures) * len(rows))
+        return _Job(*rows[min(place, len(rows) - 1)])
 
     def _gate(self, title_id: str, now: int, address: Address) -> None:
         with self._lock:
@@ -683,11 +717,15 @@ class Covers:
         if self._tidied is None or now - self._tidied >= _TIDY_EVERY_SECONDS:
             self._tidied = now
             self._access.cache.expire()
+            with self._database.read() as connection:
+                rows = connection.execute("SELECT title_id FROM cover_jobs WHERE state = 'waiting'")
+                waiting = {str(row[0]) for row in rows}
             with self._lock:
-                for title_id, one in list(self._apart.items()):
-                    if now - one.until > _APART_KEPT_SECONDS:
-                        del self._apart[title_id]
+                # A title's troubles are remembered for as long as it waits: forgotten any
+                # sooner, a broken one would pass for a new outage and hold up all the others.
+                for title_id in self._apart.keys() - waiting:
+                    del self._apart[title_id]
                 wanted = set(self._held.values())
                 for address, outage in list(self._outages.items()):
-                    if address not in wanted and now - outage.until > _APART_KEPT_SECONDS:
+                    if address not in wanted and now - outage.until > _OUTAGE_KEPT_SECONDS:
                         del self._outages[address]
