@@ -7,6 +7,7 @@ import { api, ApiError } from "../src/api/client";
 import type { PickOffers, PickTitles, Title } from "../src/api/types";
 import { modules } from "../src/categories";
 import { forget } from "../src/local/copy";
+import { link } from "../src/local/link";
 import { recall } from "../src/pick/memory";
 import { Collection } from "../src/screens/Collection";
 import { Picker } from "../src/screens/Picker";
@@ -29,6 +30,18 @@ vi.mock("../src/router", async (original) => ({
   ...(await original<object>()),
   arrivedByBack: () => arrived.back,
 }));
+
+const remembering = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined }));
+vi.mock("../src/pick/memory", async (original) => {
+  const memory = await original<typeof import("../src/pick/memory")>();
+  return {
+    ...memory,
+    recall: async (user: string, type: string) => {
+      await remembering.held; // what the device remembers is read slowly
+      return memory.recall(user, type);
+    },
+  };
+});
 
 const title = (id: string, over: Partial<Title> = {}): Title =>
   ({
@@ -66,6 +79,7 @@ beforeEach(() => {
   asked = [];
   gone = new Set();
   held = undefined;
+  remembering.held = undefined;
   chance = 0;
   arrived.back = false;
   vi.spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -74,7 +88,7 @@ beforeEach(() => {
     if (where === "/pick/titles") {
       const rest = new URLSearchParams(query);
       rest.delete("category");
-      return (matches[rest.toString()] ?? matches[""]) as never;
+      return structuredClone(matches[rest.toString()] ?? matches[""]) as never; // new each time
     }
     if (where === "/pick/offers") return offers as never;
     if (where === "/titles") return { items: [], total: 0 } as never;
@@ -89,6 +103,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   page.done();
+  link.reset();
   await forget();
   vi.restoreAllMocks();
 });
@@ -256,6 +271,65 @@ describe("picking one", () => {
     await settle();
     expect(document.activeElement).toBe(again);
     expect(again.getAttribute("aria-disabled")).toBe("false");
+  });
+
+  /** Hold what `hold` sets, until the returned function is called. */
+  const holding = (hold: (promise: Promise<void>) => void) => {
+    let release = () => {};
+    hold(new Promise((done) => (release = done)));
+    return async () => {
+      await act(async () => release());
+      await settle();
+    };
+  };
+  const lose = async () => {
+    await act(async () => link.set("offline"));
+    await settle();
+  };
+
+  it("Pick again is answered when the list is read again meanwhile", async () => {
+    await draw();
+    const release = holding((promise) => (remembering.held = promise));
+    await press("Pick again");
+    await lose();
+    await release();
+    expect(picked()).toBe("Album b");
+    expect((await recall("u1", "vinyl")).shown).toEqual({ a: 1, b: 1 });
+  });
+
+  it("Pick again picks from the newest list", async () => {
+    await draw();
+    const release = holding((promise) => (remembering.held = promise));
+    await press("Pick again");
+    matches[""] = found(["a", "c"]); // "b" has gone
+    await lose();
+    await release();
+    expect(picked()).toBe("Album c");
+  });
+
+  it("Pick again is answered when the title on its way no longer matches", async () => {
+    await draw();
+    const release = holding((promise) => (held = promise));
+    await press("Pick again"); // "b" is asked for
+    matches[""] = found(["a", "c"]);
+    await lose();
+    await release();
+    expect(picked()).toBe("Album c");
+    expect((await recall("u1", "vinyl")).shown).toEqual({ a: 1, c: 1 });
+  });
+
+  it("Back shows the same pick when the list is read again meanwhile", async () => {
+    await draw();
+    await press("Pick again");
+    page.done();
+    page = drawing();
+    arrived.back = true;
+    const release = holding((promise) => (remembering.held = promise));
+    await draw();
+    await lose();
+    await release();
+    expect(picked()).toBe("Album b");
+    expect((await recall("u1", "vinyl")).shown).toEqual({ a: 1, b: 1 });
   });
 
   it("says the new pick, the same pick and a new round", async () => {

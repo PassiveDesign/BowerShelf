@@ -101,6 +101,8 @@ export function Picker({
   const turn = useRef(0); // a reply of an earlier turn is ignored, and not counted
   const running = useRef(false);
   const pending = useRef<string | null>(null); // the title that has been asked for
+  const newest = useRef<readonly string[]>([]); // what the last list read says matches
+  const pressed = useRef(false); // a person's press that has not been answered yet
   const gone = useRef(new Set<string>()); // deleted since the list was made
   const restoring = useRef(back);
   useEffect(() => () => void (turn.current += 1), []);
@@ -113,11 +115,12 @@ export function Picker({
   function rest() {
     running.current = false;
     pending.current = null;
+    pressed.current = false;
     setBusy(false);
   }
 
-  /** Show one of `ids`: the one that was last shown, or a new one. */
-  async function draw(ids: readonly string[], restore = false): Promise<void> {
+  /** Show one of the titles that match: the one that was last shown, or a new one. */
+  async function draw(restore = false): Promise<void> {
     const mine = ++turn.current;
     running.current = true;
     pending.current = null;
@@ -127,6 +130,7 @@ export function Picker({
     try {
       const memory = await recall(user.id, type);
       if (mine !== turn.current) return;
+      const ids = newest.current; // the list may have been read again meanwhile
       const same = restore && memory.last !== null && ids.includes(memory.last);
       const chosen = same ? { id: memory.last!, again: false } : choose(ids, memory, random)!;
       pending.current = chosen.id;
@@ -138,8 +142,8 @@ export function Picker({
         if (!(error instanceof ApiError && error.status === 404)) throw error;
         gone.current.add(chosen.id);
         matches.reload();
-        const left = ids.filter((id) => id !== chosen.id);
-        if (left.length) return draw(left);
+        newest.current = newest.current.filter((id) => id !== chosen.id);
+        if (newest.current.length) return draw();
         put(null);
         rest();
         return;
@@ -151,7 +155,7 @@ export function Picker({
       if (same) return; // Back shows what was there, and counts nothing
       const words = before === title.id ? "Picked again:" : "Picked";
       setSaid(`${words} ${named(title)}${chosen.again ? `. ${AGAIN}` : ""}`);
-      await remember(user.id, type, (now) => appeared(ids, now, chosen.id));
+      await remember(user.id, type, (now) => appeared(newest.current, now, chosen.id));
     } catch (error) {
       if (mine !== turn.current) return;
       rest();
@@ -166,6 +170,7 @@ export function Picker({
     if (!data) return;
     setKnown(data);
     const ids = left(data);
+    newest.current = ids;
     const restore = restoring.current;
     restoring.current = false;
     if (!ids.length) {
@@ -175,11 +180,15 @@ export function Picker({
       rest();
     } else if (pending.current && ids.includes(pending.current)) {
       return; // it is on its way, and still matches
-    } else if (onScreen.current && ids.includes(onScreen.current.title.id)) {
-      turn.current += 1;
-      rest();
     } else {
-      void draw(ids, restore);
+      const stays = !!onScreen.current && ids.includes(onScreen.current.title.id);
+      // A draw that has not chosen yet will choose from this list. One that a person asked
+      // for is never given up because what is on screen still matches.
+      if (running.current && !pending.current && (pressed.current || !stays)) return;
+      if (stays && !pressed.current) {
+        turn.current += 1;
+        rest();
+      } else void draw(restore);
     }
   }, [matches.data]);
 
@@ -196,7 +205,8 @@ export function Picker({
   const waiting = busy || !matches.data;
   const again = () => {
     if (waiting || running.current) return;
-    void draw(left(matches.data!));
+    pressed.current = true;
+    void draw();
   };
 
   const reading = (choices: Choice[]) =>
@@ -237,7 +247,10 @@ export function Picker({
               if (matches.error || offers.error) {
                 matches.reload();
                 offers.reload();
-              } else if (matches.data) void draw(left(matches.data));
+              } else if (matches.data) {
+                pressed.current = true;
+                void draw();
+              }
             }}
           >
             Try again
