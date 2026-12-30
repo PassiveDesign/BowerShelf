@@ -246,8 +246,12 @@ def test_players_and_time_at_their_limits(client: TestClient, account: Account) 
             add(client, {**body(shaped[key]), "details": case["details"]})
     for case in CASES:
         name = shaped[json.dumps(case["details"], sort_keys=True)]
-        found = listed(client, f"{case['filter']}:{case['value']}")
-        assert (name in found) is (case["fits"] is True), case
+        asked = f"{case['filter']}:{case['value']}"
+        assert (name in listed(client, asked)) is (case["fits"] is True), case
+        params = {"category": "board_game", "filter": asked}
+        pickable = client.get("/api/v1/pick/titles", params=params).json()
+        picked = [client.get(f"/api/v1/titles/{one}").json()["name"] for one in pickable["ids"]]
+        assert (name in picked) is (case["fits"] is True), case
 
 
 def test_players_and_time_with_the_other_filters(client: TestClient, account: Account) -> None:

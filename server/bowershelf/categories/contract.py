@@ -65,6 +65,14 @@ class FilterSpec:
 
 
 @dataclass(frozen=True)
+class PickSpec:
+    """How a random title of this category can be asked for."""
+
+    filters: tuple[str, ...]  # keys of its filters that the page has a control for
+    leaves_out: str = ""  # a title detail: whatever has it is never picked
+
+
+@dataclass(frozen=True)
 class SortSpec:
     key: str
     label: str
@@ -193,6 +201,7 @@ class Category:
     identities: Callable[[dict[str, Any]], tuple[str, ...]] | None = None
     # Names of export columns, where the field's key with spaces is not good enough.
     column_names: Mapping[str, str] = field(default_factory=dict)
+    pick: PickSpec | None = None  # None: there is no picking one at random
 
     @property
     def stores_covers(self) -> bool:

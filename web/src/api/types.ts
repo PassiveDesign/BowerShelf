@@ -152,6 +152,8 @@ export interface CategoryInfo {
     upper?: string;
   }[];
   sorts: { key: string; label: string; path: string }[];
+  /** How one can be picked at random. Missing in an account kept by an older version. */
+  pick?: { filters: string[]; leaves_out: string } | null;
   /** Title details that name creators, for search. */
   people: string[];
   lookups: {
@@ -175,6 +177,19 @@ export interface CategoryInfo {
     service: string;
     account_label: string;
   }[];
+}
+
+/** Every title that can be picked, by ID. */
+export interface PickTitles {
+  ids: string[];
+  skipped: number; // lack what a chosen filter needs
+  left_out: number; // never picked, though they match
+}
+
+export interface PickOffers {
+  owners: string[];
+  location_ids: string[];
+  filters: Record<string, string[]>;
 }
 
 export interface Candidate {

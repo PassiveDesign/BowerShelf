@@ -20,6 +20,7 @@ from bowershelf.categories.contract import (
     Details,
     FilterSpec,
     LookupSpec,
+    PickSpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -155,6 +156,7 @@ CATEGORY = Category(
         FilterSpec("complete", "Complete", "copy", "complete"),
         FilterSpec("sleeved", "Sleeved", "copy", "sleeved"),
     ),
+    pick=PickSpec(("players", "time"), leaves_out="expansion_of"),
     sorts=(
         SortSpec("designer", "Designer", "designers[0]"),
         SortSpec("play_time", "Play time", "play_time"),

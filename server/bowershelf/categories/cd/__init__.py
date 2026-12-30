@@ -8,6 +8,7 @@ from bowershelf.categories.contract import (
     Category,
     Details,
     FilterSpec,
+    PickSpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -78,6 +79,7 @@ CATEGORY = Category(
         FilterSpec("media_condition", "Media condition", "copy", "media_condition"),
         FilterSpec("case_condition", "Case condition", "copy", "case_condition"),
     ),
+    pick=PickSpec(("genre", "style")),
     sorts=(SortSpec("artist", "Artist", "artists[0]"), SortSpec("label", "Label", "label")),
     people=("artists",),
     column_names={

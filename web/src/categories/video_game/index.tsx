@@ -69,6 +69,7 @@ const videoGame: CategoryModule = {
     { key: "completeness", label: "Completeness", options: COMPLETENESS },
     { key: "condition", label: "Condition", options: CONDITIONS },
   ],
+  picker: { filters: ["platform", "genre"] },
   sorts: [
     { key: "platform", label: "Platform" },
     { key: "developer", label: "Developer" },

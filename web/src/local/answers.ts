@@ -134,9 +134,35 @@ function searchText(
   return fold(texts.filter(Boolean).join("\n"));
 }
 
-function titles(held: Snapshot, account: Account, query: URLSearchParams) {
+const unfinished = () =>
+  new ApiError(0, "offline", "Connect once so that this phone can finish updating");
+
+/** The `filter=key:value` of a question, checked as the server checks them. */
+function asked(category: CategoryInfo | undefined, query: URLSearchParams): Filter[] {
+  return query.getAll("filter").map((text) => {
+    const colon = text.indexOf(":");
+    const spec = category?.filters.find((one) => one.key === text.slice(0, colon));
+    if (colon < 0 || !spec) {
+      // An account kept by an older version may not have heard of this filter yet.
+      if (colon >= 0 && category && category.pick === undefined) throw unfinished();
+      throw invalid("unknown_filter", "There is no such filter");
+    }
+    const value = text.slice(colon + 1);
+    if (spec.match && spec.match !== "equals" && !/^[1-9][0-9]{0,5}$/.test(value)) {
+      throw invalid("bad_filter", "That filter needs a whole number");
+    }
+    return { ...spec, value };
+  });
+}
+
+/** The titles that meet everything a question asks, in no order. */
+function matching(
+  held: Snapshot,
+  account: Account,
+  query: URLSearchParams,
+  filters: readonly Filter[],
+): Held<TitleRecord>[] {
   const chosen = query.get("category");
-  const category = account.categories.find((one) => one.key === chosen);
   const owner = query.get("owner");
   const location = query.get("location_id");
   const wishlist = query.get("wishlist");
@@ -150,20 +176,9 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
       throw invalid("bad_barcode", (error as Error).message);
     }
   }
-
-  const filters = query.getAll("filter").map((text) => {
-    const colon = text.indexOf(":");
-    const spec = category?.filters.find((one) => one.key === text.slice(0, colon));
-    if (colon < 0 || !spec) throw invalid("unknown_filter", "There is no such filter");
-    const value = text.slice(colon + 1);
-    if (spec.match && spec.match !== "equals" && !/^[1-9][0-9]{0,5}$/.test(value)) {
-      throw invalid("bad_filter", "That filter needs a whole number");
-    }
-    return { ...spec, value };
-  });
   const ofCopy = filters.filter((filter) => filter.scope === "copy");
 
-  const found = [...held.titles.values()].filter((title) => {
+  return [...held.titles.values()].filter((title) => {
     if (chosen !== null && title.category !== chosen) return false;
     if (barcode !== null && !title.barcodes.includes(barcode)) return false;
     const copies = copiesOf(held, title.id);
@@ -195,6 +210,75 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
     }
     return true;
   });
+}
+
+function picking(account: Account, query: URLSearchParams) {
+  const category = account.categories.find((one) => one.key === query.get("category"));
+  if (!category) throw invalid("unknown_category", "There is no such type");
+  if (category.pick === undefined) throw unfinished();
+  if (category.pick === null) throw invalid("no_picker", "There is no picker for that type");
+  return { category, pick: category.pick };
+}
+
+/** Whether a title has a detail that keeps it from ever being picked. */
+const apart = (title: TitleRecord, leavesOut: string) =>
+  !!leavesOut && listed(title.details[leavesOut]).some((value) => value !== null && value !== "");
+
+/** As the server's `store.pickable`. */
+function pickTitles(held: Snapshot, account: Account, query: URLSearchParams) {
+  const { category, pick } = picking(account, query);
+  const filters = asked(category, query);
+  const ranges = filters.filter((filter) => filter.match && filter.match !== "equals");
+  const rest = filters.filter((filter) => !ranges.includes(filter));
+  const owned = new URLSearchParams(query);
+  owned.set("owned", "true");
+  const ids: string[] = [];
+  let skipped = 0;
+  let leftOut = 0;
+  for (const title of matching(held, account, owned, rest)) {
+    const found = ranges.map((filter) => fits(filter, title.details));
+    if (found.includes(false)) continue;
+    const lacking = found.includes(null);
+    if (apart(title, pick.leaves_out)) leftOut += lacking ? 0 : 1;
+    else if (lacking) skipped += 1;
+    else ids.push(title.id);
+  }
+  return { ids: ids.sort(compare), skipped, left_out: leftOut };
+}
+
+/** As the server's `store.offers`. */
+function pickOffers(held: Snapshot, account: Account, query: URLSearchParams) {
+  const { category, pick } = picking(account, query);
+  const live = [...held.titles.values()].filter(
+    (title) =>
+      title.category === category.key &&
+      copiesOf(held, title.id).length &&
+      !apart(title, pick.leaves_out),
+  );
+  const copies = live.flatMap((title) => copiesOf(held, title.id));
+  const sorted = (values: (string | null)[]) =>
+    [...new Set(values.filter((value): value is string => value !== null))].sort(compare);
+  const wanted = category.filters.filter(
+    (spec) => pick.filters.includes(spec.key) && (!spec.match || spec.match === "equals"),
+  );
+  return {
+    owners: sorted(copies.map((copy) => copy.owner)),
+    location_ids: sorted(copies.map((copy) => copy.location_id)),
+    filters: Object.fromEntries(
+      wanted.map((spec) => {
+        const sources: { details: Record<string, unknown> }[] =
+          spec.scope === "title" ? live : copies;
+        const values = sources.flatMap((source) => listed(source.details[spec.path]).map(asText));
+        return [spec.key, sorted(values)];
+      }),
+    ),
+  };
+}
+
+function titles(held: Snapshot, account: Account, query: URLSearchParams) {
+  const chosen = query.get("category");
+  const category = account.categories.find((one) => one.key === chosen);
+  const found = matching(held, account, query, asked(category, query));
 
   const sort = query.get("sort") ?? "name";
   const way = query.get("order") === "desc" ? -1 : 1;
@@ -429,6 +513,12 @@ export function answer(path: string, held: Snapshot, account: Account): unknown 
   }
   if (first === "locations" && second === "counts" && parts.length === 2) {
     return locationCounts(held);
+  }
+  if (first === "pick" && second === "titles" && parts.length === 2) {
+    return pickTitles(held, account, query);
+  }
+  if (first === "pick" && second === "offers" && parts.length === 2) {
+    return pickOffers(held, account, query);
   }
   if (first === "titles" && parts.length === 2) return title(held, second!);
   if (first === "titles" && third === "live-image" && parts.length === 3) return null;

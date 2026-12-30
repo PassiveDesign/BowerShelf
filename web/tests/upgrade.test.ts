@@ -16,6 +16,7 @@ import old from "./offline-0.4.1.json";
 import last from "./offline-1.0.0.json";
 import latest from "./offline-1.1.0.json";
 import released from "./offline-1.2.0.json";
+import previous from "./offline-1.3.0.json";
 
 vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
@@ -102,7 +103,10 @@ const BEFORE_TYPES = {
   refused: "q2",
 };
 
-describe.each([...VERSIONS, PICTURED, BEFORE_TYPES])("a copy from $version", (was) => {
+// As v1.3.0 writes it: a stored cover, and nothing yet that says how to pick.
+const BEFORE_PICKING = { ...BEFORE_TYPES, version: "v1.3.0", file: previous };
+
+describe.each([...VERSIONS, PICTURED, BEFORE_TYPES, BEFORE_PICKING])("a copy from $version", (was) => {
   it("keeps every record and what is waiting", async () => {
     await asWritten(was.file);
     const db = (await database())!;
@@ -129,7 +133,8 @@ describe.each([...VERSIONS, PICTURED, BEFORE_TYPES])("a copy from $version", (wa
   });
 
   // Accounts kept by v1.1.0 already name the collections that can be asked for.
-  it.skipIf(was === PICTURED || was === BEFORE_TYPES)("draws the Import page with no collections offered", async () => {
+  const named = [PICTURED, BEFORE_TYPES, BEFORE_PICKING].includes(was as typeof PICTURED);
+  it.skipIf(named)("draws the Import page with no collections offered", async () => {
     await asWritten(was.file);
     const account = (await heldAccount())!;
     expect(account.categories.some((category) => category.accounts)).toBe(false);
@@ -168,6 +173,48 @@ describe("a copy from v1.2.0", () => {
       }
       if (path === "/categories") return json(released.meta.account.categories);
       return json(path === "/settings" ? released.meta.account.settings : {});
+    });
+    await run();
+    expect(sent).toEqual(["q1"]);
+    expect((await queued((await database())!)).map((entry) => entry.id)).toEqual(["q2"]);
+  });
+});
+
+describe("a copy from v1.3.0", () => {
+  it("asks to connect once before it can pick", async () => {
+    await asWritten(previous);
+    for (const path of [
+      "/pick/titles?category=vinyl",
+      "/pick/offers?category=vinyl",
+      "/titles?category=board_game&filter=players:2",
+      "/titles?category=board_game&filter=time:60",
+    ]) {
+      await expect(local.read(path), path).rejects.toMatchObject({
+        status: 0,
+        message: "Connect once so that this phone can finish updating",
+      });
+    }
+    expect(await local.read("/titles?category=vinyl&filter=genre:Jazz")).toBeTruthy();
+  });
+
+  it("uploads the queue of v1.3.0", async () => {
+    await asWritten(previous);
+    const sent: string[] = [];
+    const user = previous.meta.account.user;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/api/v1", "").split("?")[0]!;
+      if (path === "/session") return json({ user, csrf_token: "c" });
+      if (path === "/sync/additions") {
+        const { entries } = JSON.parse(String(init!.body)) as { entries: { id: string }[] };
+        sent.push(...entries.map((entry) => entry.id));
+        return json({ results: entries.map(({ id }) => ({ id, status: "added", errors: [] })) });
+      }
+      if (path === "/sync") {
+        return json({ changes: [], next: "a:16", has_more: false, remaining: 0 });
+      }
+      if (path === "/categories") return json(previous.meta.account.categories);
+      return json(path === "/settings" ? previous.meta.account.settings : {});
     });
     await run();
     expect(sent).toEqual(["q1"]);

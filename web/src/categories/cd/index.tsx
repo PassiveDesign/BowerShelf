@@ -40,6 +40,7 @@ const cd: CategoryModule = {
     { key: "media_condition", label: "Media condition", options: MEDIA },
     { key: "case_condition", label: "Case condition", options: HOLDER },
   ],
+  picker: { filters: ["genre", "style"] },
   sorts: [
     { key: "artist", label: "Artist" },
     { key: "label", label: "Label" },

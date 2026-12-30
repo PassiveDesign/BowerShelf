@@ -161,6 +161,25 @@ _OTHERS: tuple[tuple[str, str, dict[str, Any], dict[str, Any]], ...] = (
         },
         {"condition": "new", "complete": "yes", "sleeved": "no"},
     ),
+    # What a picker skips or leaves out.
+    (
+        "board_game",
+        "Tableau Two",
+        {"min_players": 2, "play_time": 30},
+        {"condition": "good"},
+    ),
+    (
+        "board_game",
+        "Tableau Three",
+        {"min_players": 1, "max_players": 5},
+        {"condition": "good"},
+    ),
+    (
+        "board_game",
+        "Tableau More",
+        {"min_players": 2, "max_players": 6, "play_time": 45, "expansion_of": "Tableau One"},
+        {"condition": "new"},
+    ),
 )
 
 
@@ -361,6 +380,19 @@ def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:
     paths.append("/titles?category=vinyl&filter=genre:Rock&filter=genre:Jazz&sort=year&order=desc")
     location = _ok(first.get("/api/v1/locations"))
     shelf = next(item["id"] for item in location if item["name"] == "Shelf A")
+    for category in categories:
+        if category["pick"] is None:
+            continue
+        key = category["key"]
+        offers = f"/pick/offers?category={key}"
+        offered = _ok(first.get(f"/api/v1{offers}"))
+        asked = f"/pick/titles?category={key}"
+        paths += [offers, asked]
+        for name in category["pick"]["filters"]:
+            value = {"players": "3", "time": "45"}.get(name) or offered["filters"][name][0]
+            paths.append(f"{asked}&filter={name}:{quote(value)}")
+        paths += [f"{asked}&owner=shared", f"{asked}&location_id={shelf}", f"{asked}&q=one"]
+    paths.append(f"/pick/titles?category=board_game&filter=players:3&filter=time:45&owner={me}")
     for query in (
         "owner=shared",
         f"owner={me}",

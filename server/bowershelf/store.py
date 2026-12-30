@@ -7,7 +7,7 @@ the only text placed into SQL comes from the fixed tables in this module.
 import json
 import sqlite3
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover", "scan", "duplicate"]
@@ -354,6 +354,79 @@ def find_titles(connection: sqlite3.Connection, query: TitleQuery) -> tuple[list
         [*values, *order_values, query.limit, query.offset],
     ).fetchall()
     return [_from_row(connection, "title", row) for row in rows], total
+
+
+# Whether a title has a detail that keeps it from ever being picked.
+_APART = "EXISTS (SELECT 1 FROM json_each(t.details, ?) WHERE value IS NOT NULL AND value <> '')"
+
+
+def pickable(
+    connection: sqlite3.Connection, query: TitleQuery, leaves_out: str
+) -> tuple[list[str], int, int]:
+    """What can be picked, how many lack what a filter needs, and how many are left out."""
+    ranges = [item for item in query.filters if item.match != "equals"]
+    rest = tuple(item for item in query.filters if item.match == "equals")
+    where, values = _where(replace(query, filters=rest))
+    columns = ["t.id"]
+    asked: list[Any] = []
+    if leaves_out:
+        columns.append(_APART)
+        asked.append(f"$.{leaves_out}")
+    else:
+        columns.append("0")
+    for item in ranges:
+        fits, bound = _fits(item)
+        columns.append(fits)
+        asked += bound
+    ids: list[str] = []
+    skipped = left_out = 0
+    for title_id, apart, *fits in connection.execute(
+        f"SELECT {', '.join(columns)} FROM titles t WHERE {where} ORDER BY t.id",  # noqa: S608
+        [*asked, *values],
+    ):
+        if 0 in fits:
+            continue
+        lacking = None in fits
+        if apart:
+            left_out += not lacking
+        elif lacking:
+            skipped += 1
+        else:
+            ids.append(title_id)
+    return ids, skipped, left_out
+
+
+def offers(
+    connection: sqlite3.Connection,
+    category: str,
+    filters: Sequence[tuple[str, Literal["title", "copy"], str]],  # key, scope, path
+    leaves_out: str,
+) -> Record:
+    """What the owned titles that can be picked have to narrow them by, in text order."""
+    titles = "titles t JOIN copies c ON c.title_id = t.id AND c.deleted_at IS NULL"
+    where, values = "t.category = ? AND t.deleted_at IS NULL", [category]
+    if leaves_out:
+        where += f" AND NOT {_APART}"
+        values.append(f"$.{leaves_out}")
+
+    def listed(value: str, source: str, *bound: str) -> list[str]:
+        rows = connection.execute(
+            f"SELECT DISTINCT {value} FROM {source} WHERE {where}"  # noqa: S608 - fixed fragments
+            f" AND {value} IS NOT NULL ORDER BY 1",
+            [*bound, *values],
+        )
+        return [row[0] for row in rows]
+
+    found = {}
+    for key, scope, path in filters:
+        details = "t.details" if scope == "title" else "c.details"
+        source = f"{titles}, json_each({details}, ?) j"
+        found[key] = listed("CAST(j.value AS TEXT)", source, f"$.{path}")
+    return {
+        "owners": listed(f"COALESCE(c.owner_id, '{SHARED}')", titles),
+        "location_ids": listed("c.location_id", titles),
+        "filters": found,
+    }
 
 
 def _marks(items: Sequence[str]) -> str:

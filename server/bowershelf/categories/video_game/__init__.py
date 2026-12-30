@@ -10,6 +10,7 @@ from bowershelf.categories.contract import (
     Details,
     FilterSpec,
     LookupSpec,
+    PickSpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -112,6 +113,7 @@ CATEGORY = Category(
         FilterSpec("completeness", "Completeness", "copy", "completeness"),
         FilterSpec("condition", "Condition", "copy", "condition"),
     ),
+    pick=PickSpec(("platform", "genre")),
     sorts=(
         SortSpec("platform", "Platform", "platform"),
         SortSpec("developer", "Developer", "developer"),

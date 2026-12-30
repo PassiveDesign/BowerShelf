@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { modules } from "../src/categories";
 import type { FieldSpec } from "../src/categories/contract";
 import described from "./categories.json";
+import type { CategoryInfo } from "../src/api/types";
 
 interface Schema {
   type?: string;
@@ -83,6 +84,13 @@ describe("category modules", () => {
       const field = fields.find((spec) => spec.key === filter.path)!;
       const offered = module.filters.find((item) => item.key === filter.key)!.options;
       expect(offered, filter.key).toEqual(field.options);
+    }
+  });
+
+  it("has the server's picker", () => {
+    for (const category of described as unknown as CategoryInfo[]) {
+      const module = modules.find((item) => item.key === category.key)!;
+      expect(module.picker?.filters ?? null, category.key).toEqual(category.pick?.filters ?? null);
     }
   });
 

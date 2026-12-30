@@ -27,6 +27,7 @@ from bowershelf.api import (
     needs,
     overview,
     photos,
+    pick,
     scan,
     sync,
     wishlist,
@@ -215,6 +216,7 @@ def create_app(
     app.include_router(additions.router)
     app.include_router(needs.router)
     app.include_router(overview.router)
+    app.include_router(pick.router)
     app.include_router(wishlist.router)
     app.include_router(photos.router)
     app.include_router(bin_api.router)

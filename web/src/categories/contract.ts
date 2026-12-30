@@ -64,6 +64,12 @@ export interface CategoryModule {
   sorts: readonly { key: string; label: string }[];
   Detail?: ComponentType<{ title: TitleLike }>; // only when the field list is not enough
   lookups?: readonly LookupModule[];
+  /** Has a page that picks one at random. */
+  picker?: {
+    filters: readonly string[]; // keys of `filters` it has a control for
+    leftOut?(count: number): string; // what is never picked, in words
+    lacking?: string; // what a skipped one does not say
+  };
   /** The copy field that a code typed to tell pressings apart is offered for. */
   etched?: string;
   /** Lines about a copy, beyond its condition. */

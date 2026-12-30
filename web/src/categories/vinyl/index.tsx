@@ -44,6 +44,7 @@ const vinyl: CategoryModule = {
     { key: "media_condition", label: "Media condition", options: MEDIA },
     { key: "sleeve_condition", label: "Sleeve condition", options: HOLDER },
   ],
+  picker: { filters: ["genre", "style"] },
   sorts: [
     { key: "artist", label: "Artist" },
     { key: "label", label: "Label" },

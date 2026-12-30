@@ -12,6 +12,7 @@ from bowershelf.categories.contract import (
     Details,
     FilterSpec,
     LookupSpec,
+    PickSpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -117,6 +118,7 @@ CATEGORY = Category(
         FilterSpec("condition", "Condition", "copy", "condition"),
         FilterSpec("signed", "Signed", "copy", "signed"),
     ),
+    pick=PickSpec(("author", "format", "series")),
     sorts=(
         SortSpec("author", "Author", "authors[0]"),
         SortSpec("series", "Series", "series"),

@@ -57,6 +57,7 @@ const book: CategoryModule = {
     { key: "condition", label: "Condition", options: CONDITIONS },
     { key: "signed", label: "Signed", options: SIGNED },
   ],
+  picker: { filters: ["author", "format", "series"] },
   sorts: [
     { key: "author", label: "Author" },
     { key: "series", label: "Series" },

@@ -48,6 +48,19 @@ describe("players and time on the phone's copy", () => {
     },
   );
 
+  it.each(cases.map((one) => [`${one.filter} ${one.value} ${JSON.stringify(one.details)}`, one]))(
+    "picks the same: %s",
+    (_, one) => {
+      const path = `/pick/titles?category=board_game&filter=${one.filter}:${one.value}`;
+      const found = answer(path, holding(one.details), account);
+      expect(found).toEqual({
+        ids: one.fits === true ? ["t"] : [],
+        skipped: one.fits === null ? 1 : 0,
+        left_out: 0,
+      });
+    },
+  );
+
   it.each(["0", "2.5", "two", "", "1234567"])("refuses “%s” as a number", (value) => {
     expect(() => ask({}, `players:${value}`)).toThrow("needs a whole number");
   });

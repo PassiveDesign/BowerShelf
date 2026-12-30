@@ -76,6 +76,11 @@ const boardGame: CategoryModule = {
     { key: "complete", label: "Complete", options: YES_NO },
     { key: "sleeved", label: "Sleeved", options: YES_NO },
   ],
+  picker: {
+    filters: ["players", "time"],
+    leftOut: (n) => `${n} ${n === 1 ? "expansion matches" : "expansions match"} too. They are never picked.`,
+    lacking: "the number of players or the play time",
+  },
   sorts: [
     { key: "designer", label: "Designer" },
     { key: "play_time", label: "Play time" },

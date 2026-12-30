@@ -77,6 +77,13 @@
         "path": "label"
       }
     ],
+    "pick": {
+      "filters": [
+        "genre",
+        "style"
+      ],
+      "leaves_out": ""
+    },
     "views": {
       "list_fields": [
         "name",
@@ -544,6 +551,13 @@
         "path": "label"
       }
     ],
+    "pick": {
+      "filters": [
+        "genre",
+        "style"
+      ],
+      "leaves_out": ""
+    },
     "views": {
       "list_fields": [
         "name",
@@ -989,6 +1003,14 @@
         "path": "publisher"
       }
     ],
+    "pick": {
+      "filters": [
+        "author",
+        "format",
+        "series"
+      ],
+      "leaves_out": ""
+    },
     "views": {
       "list_fields": [
         "name",
@@ -1320,6 +1342,13 @@
         "path": "developer"
       }
     ],
+    "pick": {
+      "filters": [
+        "platform",
+        "genre"
+      ],
+      "leaves_out": ""
+    },
     "views": {
       "list_fields": [
         "name",
@@ -1627,6 +1656,13 @@
         "path": "max_players"
       }
     ],
+    "pick": {
+      "filters": [
+        "players",
+        "time"
+      ],
+      "leaves_out": "expansion_of"
+    },
     "views": {
       "list_fields": [
         "name",
@@ -1974,6 +2010,7 @@
         "path": "collector_number"
       }
     ],
+    "pick": null,
     "views": {
       "list_fields": [
         "name",
