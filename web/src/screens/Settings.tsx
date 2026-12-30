@@ -143,13 +143,21 @@ function Lookups() {
 function CoverLine() {
   const { data } = useLoad<CoverCounts>("/covers");
   if (!data) return null;
-  const { waiting, not_found } = data;
+  const { waiting, not_found, failed = 0, unreachable = [] } = data;
   return (
-    <p>
-      {waiting || not_found
-        ? `Covers: ${waiting} waiting, ${not_found} not found.`
-        : "No covers are waiting."}
-    </p>
+    <>
+      <p>
+        {waiting || not_found || failed
+          ? `Covers: ${waiting} waiting, ${not_found} not found, ${failed} could not be fetched.`
+          : "No covers are waiting."}
+      </p>
+      {unreachable.map((service) => (
+        <p key={service.key}>
+          {service.label} cannot be reached at present. Its covers go on waiting and are tried
+          again by themselves.
+        </p>
+      ))}
+    </>
   );
 }
 

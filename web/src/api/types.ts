@@ -305,6 +305,9 @@ export interface Service {
 export interface CoverCounts {
   waiting: number;
   not_found: number;
+  /** Missing from a server of an earlier version, as is `unreachable`. */
+  failed?: number;
+  unreachable?: { key: string; label: string }[];
 }
 
 export interface ImportRow {

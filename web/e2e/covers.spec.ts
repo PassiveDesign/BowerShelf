@@ -164,6 +164,8 @@ test("Settings says what is stored and what is waiting", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText("Saved covers: on")).toHaveCount(2);
   await expect(
-    page.getByText(/^(Covers: \d+ waiting, \d+ not found\.|No covers are waiting\.)$/),
+    page.getByText(
+      /^(Covers: \d+ waiting, \d+ not found, \d+ could not be fetched\.|No covers are waiting\.)$/,
+    ),
   ).toBeVisible();
 });

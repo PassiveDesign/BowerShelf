@@ -51,12 +51,28 @@ describe("saved covers in Settings", () => {
     expect(show()).not.toContain("Saved covers");
   });
 
-  it("counts what waits and what was not found, in one line", () => {
-    held.counts = { waiting: 12, not_found: 3 };
-    expect(show()).toContain(">Covers: 12 waiting, 3 not found.</p>");
-    held.counts = { waiting: 0, not_found: 0 };
+  it("tells the three apart", () => {
+    held.counts = { waiting: 12, not_found: 3, failed: 2 };
+    expect(show()).toContain(">Covers: 12 waiting, 3 not found, 2 could not be fetched.</p>");
+    held.counts = { waiting: 0, not_found: 0, failed: 1 };
+    expect(show()).toContain(">Covers: 0 waiting, 0 not found, 1 could not be fetched.</p>");
+    held.counts = { waiting: 0, not_found: 0, failed: 0, unreachable: [] };
     expect(show()).toContain(">No covers are waiting.</p>");
     held.counts = undefined;
     expect(show()).not.toMatch(/Covers:|No covers/);
+  });
+
+  it("names a service that cannot be reached", () => {
+    held.counts = {
+      waiting: 4,
+      not_found: 0,
+      failed: 0,
+      unreachable: [{ key: "musicbrainz", label: "MusicBrainz" }],
+    };
+    expect(show()).toContain(
+      "MusicBrainz cannot be reached at present. Its covers go on waiting and are tried again by themselves.",
+    );
+    held.counts = { waiting: 4, not_found: 0 };
+    expect(show()).not.toContain("cannot be reached");
   });
 });

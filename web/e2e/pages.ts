@@ -519,9 +519,10 @@ export const SCREENS: Screen[] = [
         route.fulfill({ json: SAVED_SERVICES }),
       );
       await page.route("**/api/v1/covers", (route) =>
-        route.fulfill({ json: { waiting: 12, not_found: 3 } }),
+        route.fulfill({ json: { waiting: 12, not_found: 3, failed: 2, unreachable: [] } }),
       );
-      await at(page, "/settings", page.getByText("Covers: 12 waiting, 3 not found."));
+      const counted = "Covers: 12 waiting, 3 not found, 2 could not be fetched.";
+      await at(page, "/settings", page.getByText(counted));
     },
   },
   simple("more", "/more", "More"),
