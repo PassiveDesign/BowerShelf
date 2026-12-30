@@ -149,6 +149,13 @@ def populate(server: Server) -> None:
         raise SystemExit(f"not added: {refused}")
 
 
+def covered(server: Server) -> None:
+    """Three records with a vendor's id, so that there are covers to look for."""
+    for number, name in enumerate(("Waiting Album", "Failed Album", "Refused Album"), 4201):
+        details = {"artists": ["Artist One"], "discogs_id": number}
+        server.call("POST", "/titles", title(name, details=details))
+
+
 def summary(server: Server) -> dict[str, Any]:
     """How many of each live record there are, and a hash of every picture."""
     changes, _ = server.feed()
@@ -210,6 +217,8 @@ def main() -> None:
         print(add(server, words[0]))
     elif command == "populate":
         populate(server)
+    elif command == "covered":
+        covered(server)
     elif command == "names":
         print(json.dumps(sorted(item["name"] for item in server.call("GET", "/titles")["items"])))
     elif command == "title":

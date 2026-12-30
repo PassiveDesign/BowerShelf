@@ -95,8 +95,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: chromium
-            args: --project phone --project desktop
+          - name: chromium-phone
+            args: --project phone
+          - name: chromium-desktop
+            args: --project desktop
           - name: firefox
             args: --project firefox --project firefox-wide
           - name: shots
@@ -166,6 +168,8 @@ jobs:
           docker load < image.tar.gz
       - name: Back up and restore
         run: bash scripts/ci/restore_check.sh bowershelf:ci
+      - name: The database's layout is that of 1.3.0
+        run: git diff --exit-code v1.3.0 -- server/bowershelf/migrations
       - name: Upgrade from earlier releases
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

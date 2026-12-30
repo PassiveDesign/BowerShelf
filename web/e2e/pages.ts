@@ -341,6 +341,10 @@ export const SCREENS: Screen[] = [
     open: (page) => at(page, "/t/vinyl/p/pick", page.locator(".title-head h2")),
   },
   {
+    name: "picker of vinyl with a filter",
+    open: (page) => at(page, "/t/vinyl/p/pick?f.genre=Jazz", page.locator(".title-head h2")),
+  },
+  {
     name: "picker of board games",
     open: async (page) => {
       const tag = await games(page);

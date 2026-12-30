@@ -45,6 +45,14 @@ start() { # image
 
 # As the server's user, so that nothing it opens is left to another.
 dump() { docker exec -i -u 1000:1000 "$name" python - "$@" <"$repo/scripts/ci/dump.py"; }
+jobs() { docker exec -i -u 1000:1000 "$name" python - show <"$repo/scripts/ci/cover_jobs.py"; }
+# A script on the data of a stopped server, with an image's own Python: image, script, arguments.
+stopped() {
+    local with="$1" script="$2"
+    shift 2
+    docker run --rm -i -u 1000:1000 --network none -v "$data:/config" --entrypoint python "$with" \
+        - "$@" <"$repo/scripts/ci/$script"
+}
 
 old_image() { # version
     if docker pull -q "$published:$1" >/dev/null 2>&1; then
@@ -60,11 +68,13 @@ old_image() { # version
 
 latest_old="$(old_image 1.1.0)" # the newest that cannot read this schema
 previous="$(old_image 1.2.0)"   # the same schema as this release
+last="$(old_image 1.3.0)"       # so is this one
 
-for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0; do
+for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0; do
     case "$version" in
         1.1.0) old="$latest_old" ;;
         1.2.0) old="$previous" ;;
+        1.3.0) old="$last" ;;
         *) old="$(old_image "$version")" ;;
     esac
     data="$work/$version"
@@ -76,16 +86,23 @@ for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0; do
     echo "::add-mask::$code"
     house setup "$code"
     house populate
+    [ "$version" != 1.3.0 ] || house covered
     before="$(dump)"
     titles="$(house names)"
     docker stop "$name" >/dev/null
+    if [ "$version" = 1.3.0 ]; then
+        stopped "$old" cover_jobs.py make
+        before="$(stopped "$old" dump.py)" # still stopped: no worker can change it in between
+    fi
 
     start "$image"
     after="$(dump "$before")" # before anyone signs in
-    python3 - "$before" "$after" <<'PY' || fail "$version: a record or a picture changed"
+    python3 - "$before" "$after" "$version" <<'PY' || fail "$version: a record or a picture changed"
 import json, sys
-before, after = (json.loads(text) for text in sys.argv[1:])
+before, after = (json.loads(text) for text in sys.argv[1:3])
 filled = {"barcode_memory", "lookup_cache"}
+if sys.argv[3] == "1.3.0":
+    filled.add("cover_jobs")  # what was given up on is queued again: looked at below
 changed = [
     name for name, table in before["tables"].items()
     if name not in filled and table != after["tables"][name]
@@ -95,17 +112,24 @@ assert before["pictures"] and before["pictures"] == after["pictures"], "pictures
 print(f"{sum(t['rows'] for t in before['tables'].values())} rows and {len(before['pictures'])} pictures")
 PY
     listed="$(docker exec "$name" python -m bowershelf backups)"
-    if [ "$version" = 1.2.0 ]; then
+    if [ "$version" = 1.2.0 ] || [ "$version" = 1.3.0 ]; then
         # The database does not change, so there is no upgrade to back up before.
         ! printf '%s\n' "$listed" | grep -q -- '-upgrade' || fail "$version: backups listed: $listed"
         house summary >/dev/null
         [ "$(house names)" = "$titles" ] || fail "$version: the titles differ"
         pass "$version opens with every record and picture"
+        if [ "$version" = 1.3.0 ]; then
+            # No service resolves here: a real outage, which uses up no tries.
+            sleep 5
+            kept="$(printf '%s\n' 'Failed Album: waiting 0' 'Refused Album: none' 'Waiting Album: waiting 2')"
+            [ "$(jobs)" = "$kept" ] || fail "$version: cover jobs: $(jobs)"
+            pass "1.3.0 failed, waiting and refused covers are kept"
+        fi
         docker stop "$name" >/dev/null
-        start "$previous"
+        start "$old"
         house summary >/dev/null
         [ "$(house names)" = "$titles" ] || fail "$version: titles differ after going back"
-        pass "1.2.0 opens the data of 1.3.0 again"
+        pass "$version opens the data of 1.4.0 again"
         docker rm -f "$name" >/dev/null
         continue
     fi

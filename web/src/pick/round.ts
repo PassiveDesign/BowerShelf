@@ -1,7 +1,7 @@
 // Which title comes next. Everything that matches is shown once before anything is shown twice.
 //
-// A "last played" date, should there be one, would come in here: the pool below could be narrowed
-// to those not played for longest.
+// A date of last playing, should there be one, would come in here: the pool below could be
+// narrowed to those not played for longest.
 
 /** What one account has been shown of one type: how often, and what came last. */
 export interface Memory {

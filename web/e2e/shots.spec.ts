@@ -229,12 +229,13 @@ const GAMES = [
 
 /** What is new in 1.4. A title here has no cover; one with a cover is among the covers. */
 const PICKS = [
-  ["picker-vinyl", "picker of vinyl"],
-  ["picker-games", "picker of board games"],
-  ["picker-skipped", "picker with filters and skipped games"],
-  ["picker-nothing", "picker with nothing matching"],
-  ["picker-again", "picker starting again"],
-  ["filters-games", "board game filters"],
+  ["pick-no-cover", "picker of vinyl"],
+  ["pick-vinyl-filters", "picker of vinyl with a filter"],
+  ["pick-games", "picker of board games"],
+  ["pick-games-skipped", "picker with filters and skipped games"],
+  ["pick-nothing", "picker with nothing matching"],
+  ["pick-new-round", "picker starting again"],
+  ["games-filters", "board game filters"],
   ["settings-unreachable", "settings with saved covers"],
 ] as const;
 
@@ -321,7 +322,7 @@ test("takes screenshots of the covers", async ({ browser, contextOptions }, info
   }
   const screens = [
     ["covers-list", "/?q=Invented", 1000],
-    ["covers-picker", "/t/vinyl/p/pick?q=Invented", 1200],
+    ["pick-vinyl", "/t/vinyl/p/pick?q=Invented", 1200],
     ["covers-book", `/title/${made.book.id}`, 1200],
     ["covers-game", `/title/${made.game.id}`, 1200],
     ["covers-album", `/title/${made.album.id}`, 1200],
