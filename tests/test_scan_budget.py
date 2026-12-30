@@ -210,6 +210,9 @@ def test_one_code_from_home_its_own_type_and_another(
         vendors.json(UPC, "/prod/trial/lookup", {"code": "OK", "items": [listed]})
         vendors.json(DISCOGS, "/database/search", known)
         app.state.scan_answers = ScanAnswers(app.state.clock)
+        # Discogs replies are also kept on disk: an order must not be answered by the one before.
+        with app.state.database.write() as connection:
+            connection.execute("DELETE FROM lookup_cache")
         vendors.calls.clear()
         for kind in order:
             if what == "a game" and kind == "video_game":
