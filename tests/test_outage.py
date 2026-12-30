@@ -1,0 +1,364 @@
+"""A service that is away: nothing is lost, and nothing is pressed."""
+
+from collections.abc import Callable, Iterator
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from bowershelf.config import Settings
+from bowershelf.lookups.coverart import COVER_ART, MUSICBRAINZ
+from bowershelf.lookups.scryfall import SCRYFALL as SCRYFALL_VENDOR
+from tests.conftest import Account, FakeClock, FakeVendors, claim, make_client
+from tests.test_covers import (
+    CAA,
+    MB,
+    PICTURES,
+    SCRYFALL,
+    answer,
+    card,
+    cover_of,
+    front,
+    jobs,
+    jpeg,
+    step,
+    vinyl,
+)
+from tests.test_saved_covers import (
+    BGG,
+    BOTH,
+    GEEKDO,
+    KEY,
+    OL,
+    book,
+    described,
+    game,
+    make_app,
+    thing,
+)
+from tests.vendor_replies import card_id, discogs_release, linked_releases, scryfall_card
+
+PICTURE = jpeg()
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    keys = {KEY: "invented-token", "BOWERSHELF_DISCOGS_TOKEN": "invented-key"}
+    return Settings(config_dir=tmp_path, lookup_keys=keys, store_covers=BOTH)
+
+
+def refused_connection(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError("unreachable", request=request)
+
+
+def too_long(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectTimeout("too long", request=request)
+
+
+def status(code: int) -> Callable[[httpx2.Request], httpx2.Response]:
+    return lambda request: httpx2.Response(code)
+
+
+def trickled(clock: FakeClock) -> Callable[[httpx2.Request], httpx2.Response]:
+    def slowly() -> Iterator[bytes]:
+        for _ in range(5):
+            clock.advance(seconds=8)
+            yield b"x" * 70_000
+
+    return lambda request: httpx2.Response(200, content=slowly())
+
+
+def drain(app: FastAPI) -> int:
+    done = 0
+    while step(app):
+        done += 1
+    return done
+
+
+def minute(app: FastAPI, clock: FakeClock, times: int = 1) -> None:
+    """The worker does what is due, and a minute passes."""
+    for _ in range(times):
+        drain(app)
+        clock.advance(minutes=1)
+
+
+def away(client: TestClient) -> list[str]:
+    return [item["label"] for item in client.get("/api/v1/covers").json()["unreachable"]]
+
+
+class Releases:
+    """MusicBrainz links each record to a release of its own, or is not there."""
+
+    def __init__(self, vendors: FakeVendors, clock: FakeClock, count: int) -> None:
+        self.clock = clock
+        self.down: Callable[[httpx2.Request], httpx2.Response] | None = None
+        self.asked: list[float] = []
+        self.pictured: list[float] = []
+        self.bad: set[int] = set()  # releases whose picture always gives 500
+        self.tries: dict[int, list[float]] = {}
+        vendors.register("GET", MB, "/ws/2/url", self._linked)
+        for number in range(1, count + 1):
+            vendors.register("GET", CAA, front(number), self._picture(number))
+
+    def _now(self) -> float:
+        return self.clock.now().timestamp()
+
+    def _linked(self, request: httpx2.Request) -> httpx2.Response:
+        self.asked.append(self._now())
+        if self.down is not None:
+            return self.down(request)
+        number = int(request.url.params["resource"].rsplit("/", 1)[1])
+        return httpx2.Response(200, json=linked_releases(number))
+
+    def _picture(self, number: int) -> Callable[[httpx2.Request], httpx2.Response]:
+        def shown(request: httpx2.Request) -> httpx2.Response:
+            self.pictured.append(self._now())
+            self.tries.setdefault(number, []).append(self._now())
+            return httpx2.Response(500) if number in self.bad else answer(PICTURE)
+
+        return shown
+
+
+def records(client: TestClient, clock: FakeClock, count: int) -> list[dict[str, Any]]:
+    """Each a second newer than the one before."""
+    made = []
+    for number in range(1, count + 1):
+        made.append(vinyl(client, number, f"Album {number}"))
+        clock.advance(seconds=1)
+    return made
+
+
+def gaps(times: list[float]) -> list[float]:
+    return [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
+
+
+def test_three_days_away_and_back(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    service = Releases(vendors, clock, 40)
+    service.down = too_long
+    made = records(client, clock, 40)
+    back = clock.now() + timedelta(days=3)
+    while clock.now() < back:
+        minute(app, clock)
+    assert jobs(settings) == [("waiting", 0)] * 40
+    calls = len(vendors.calls)
+    assert calls == 16 and max(gaps(service.asked)) <= 6 * 3600 + 60
+
+    service.down = None
+    waited = 0
+    while not step(app):
+        clock.advance(minutes=1)
+        waited += 1
+        assert waited <= 6 * 60
+    drain(app)  # one unbroken run brings the rest
+    assert jobs(settings) == []
+    covered = sum(cover_of(client, title) is not None for title in made)
+    assert covered == 40
+    slack = 0.001  # the clock counts in floating point
+    assert min(gaps(service.asked[calls:])) >= MUSICBRAINZ.hosts[MB] - slack
+    assert min(gaps(service.pictured)) >= COVER_ART.hosts[CAA] - slack
+    with capsys.disabled():
+        print(f"\nOUTAGE 3 days, 40 titles, calls {calls}, covers {covered}")
+
+
+KINDS = {
+    "connection": refused_connection,
+    "timeout": too_long,
+    "500": status(500),
+    "502": status(502),
+    "504": status(504),
+}
+
+
+@pytest.mark.parametrize("kind", [*KINDS, "slow"])
+@pytest.mark.parametrize("where", ["musicbrainz", "archive", "openlibrary", "scryfall", "bgg"])
+def test_each_kind_of_outage_uses_no_try(
+    where: str,
+    kind: str,
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    broken = trickled(clock) if kind == "slow" else KINDS[kind]
+    if where == "musicbrainz":
+        vendors.register("GET", MB, "/ws/2/url", broken)
+        vinyl(client)
+    elif where == "archive":
+        vendors.json(MB, "/ws/2/url", linked_releases(1))
+        vendors.register("GET", CAA, front(1), broken)
+        vinyl(client)
+    elif where == "openlibrary":
+        vendors.register("GET", OL, "/api/books", broken)
+        book(client)
+    elif where == "scryfall":
+        vendors.register("GET", SCRYFALL, f"/cards/{card_id(2)}", broken)
+        card(client, 2)
+    else:
+        described(vendors, thing())
+        vendors.register("GET", GEEKDO, "/original.jpg", broken)
+        game(client)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 0)]
+    assert not step(app)
+
+
+def test_an_error_document_uses_no_try(
+    client: TestClient, account: Account, app: FastAPI, settings: Settings, vendors: FakeVendors
+) -> None:
+    described(vendors, "<errors><error><message>Something broke</message></error></errors>")
+    game(client)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 0)]
+    assert away(client) == ["BoardGameGeek"]
+
+
+@pytest.mark.parametrize("bad", [{4}, {3, 4}], ids=["one", "two"])
+def test_bad_titles_do_not_stop_the_others(
+    bad: set[int],
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    vendors: FakeVendors,
+) -> None:
+    service = Releases(vendors, clock, 4)
+    service.bad = bad
+    for number in (1, 2, 3, 4):
+        vendors.json("api.discogs.com", f"/releases/{number}", discogs_release(number))
+    made = records(client, clock, 4)
+    minute(app, clock, 30)
+    assert [cover_of(client, title) is not None for title in made] == [
+        number not in bad for number in (1, 2, 3, 4)
+    ]
+    minute(app, clock, 3 * 24 * 60)
+    # Each grows rarer. The service is asked at least every six hours, by one title or another.
+    for number in bad:
+        between = gaps(service.tries[number])
+        assert between[-1] > between[0]
+    together = sorted(when for number in bad for when in service.tries[number])
+    assert max(gaps(together)) <= 6 * 3600 + 120
+
+
+def test_busy_does_not_end_an_outage(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    vendors.register("GET", MB, "/ws/2/url", refused_connection, status(503))
+    vinyl(client)
+    assert step(app)
+    clock.advance(minutes=1)
+    assert step(app)
+    assert jobs(settings) == [("waiting", 0)]
+    assert away(client) == ["MusicBrainz"]
+
+
+def scryfall_ready(vendors: FakeVendors, number: int = 2) -> None:
+    vendors.json(SCRYFALL, f"/cards/{card_id(number)}", scryfall_card(number))
+    vendors.register("GET", PICTURES, f"/normal/front/{number}.jpg", answer(PICTURE))
+
+
+def test_another_type_goes_on(
+    client: TestClient, account: Account, app: FastAPI, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    vendors.register("GET", MB, "/ws/2/url", refused_connection)
+    scryfall_ready(vendors)
+    made = card(client, 2)
+    clock.advance(seconds=1)
+    vinyl(client)
+    assert drain(app) == 2
+    assert cover_of(client, made) is not None
+
+
+def test_the_service_answering_somebody_ends_the_wait(
+    client: TestClient, account: Account, app: FastAPI, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    vendors.register("GET", SCRYFALL, f"/cards/{card_id(2)}", refused_connection)
+    title = card(client, 2)
+    for _ in range(3):
+        assert step(app)
+        clock.advance(minutes=30)
+    assert step(app)  # the fourth: now two hours to wait
+    clock.advance(minutes=1)
+    assert not step(app)
+    scryfall_ready(vendors)
+    app.state.lookups.web.get_json(SCRYFALL_VENDOR, f"https://{SCRYFALL}/cards/{card_id(2)}")
+    assert step(app)
+    assert cover_of(client, title) is not None
+
+
+def test_asking_for_a_cover_tries_now(
+    client: TestClient, account: Account, app: FastAPI, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    vendors.register("GET", SCRYFALL, f"/cards/{card_id(2)}", refused_connection)
+    title = card(client, 2)
+    for _ in range(4):
+        assert step(app)
+        clock.advance(minutes=30)
+    assert not step(app)
+    scryfall_ready(vendors)
+    assert client.post(f"/api/v1/titles/{title['id']}/cover").status_code == 202
+    assert step(app)
+    assert cover_of(client, title) is not None
+
+
+def test_a_restart_in_an_outage_loses_nothing(
+    tmp_path: Path, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    settings = Settings(config_dir=tmp_path)
+    vendors.register("GET", MB, "/ws/2/url", refused_connection)
+    first = make_app(settings, clock, vendors)
+    with make_client(first) as client:
+        claim(client, first)
+        vinyl(client)
+        assert step(first)
+    again = make_app(settings, clock, vendors)
+    assert step(again) and not step(again)  # one more probe, at once
+    assert jobs(settings) == [("waiting", 0)]
+    assert len(vendors.calls) == 2
+
+
+def test_settings_names_the_service_while_it_is_away(
+    client: TestClient, account: Account, app: FastAPI, clock: FakeClock, vendors: FakeVendors
+) -> None:
+    vendors.register("GET", MB, "/ws/2/url", refused_connection)
+    title = vinyl(client)
+    assert away(client) == []
+    assert step(app)
+    assert client.get("/api/v1/covers").json()["unreachable"] == [
+        {"key": "musicbrainz", "label": "MusicBrainz"}
+    ]
+    assert client.delete(f"/api/v1/titles/{title['id']}?version=1").status_code == 204
+    assert away(client) == []  # nothing waits for it
+    vinyl(client, 2, "Another")
+    Releases(vendors, clock, 2)
+    minute(app, clock, 10)
+    assert away(client) == []
+
+
+def test_a_picture_at_bgg_is_the_same_service(
+    client: TestClient, account: Account, app: FastAPI, vendors: FakeVendors
+) -> None:
+    described(vendors, thing())
+    vendors.register("GET", GEEKDO, "/original.jpg", status(502))
+    game(client)
+    assert step(app)
+    assert away(client) == ["BoardGameGeek"]
+    assert BGG in [call.url.host for call in vendors.calls]

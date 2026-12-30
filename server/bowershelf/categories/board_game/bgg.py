@@ -18,7 +18,6 @@ from bowershelf.lookups.contract import (
     Found,
     NotFound,
     Results,
-    Trouble,
     Unreadable,
     Vendor,
 )
@@ -48,7 +47,7 @@ def _things(web: Web, ids: str | int) -> ElementTree.Element:
     """A ``/thing`` reply. An error document can arrive with status 200."""
     reply = get(web, "/thing", {"id": ids})
     if reply.tag != "items":
-        raise Trouble("BoardGameGeek had a problem. Try again later")
+        raise web.trouble(BGG)
     return reply
 
 

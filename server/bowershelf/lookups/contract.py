@@ -57,7 +57,15 @@ class Unreadable(Failed):
     """A reply came and cannot be used."""
 
 
-class Trouble(Failed):
+class Unreachable(Failed):
+    """The service could not be reached, did not answer in time, or had trouble of its own."""
+
+    def __init__(self, message: str, vendor: "Vendor") -> None:
+        super().__init__(message)
+        self.vendor = vendor
+
+
+class Trouble(Unreachable):
     """The service answered that something went wrong on its side."""
 
 

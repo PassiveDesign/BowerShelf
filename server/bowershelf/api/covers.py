@@ -1,6 +1,6 @@
 """Stored covers: showing one, and asking for one again."""
 
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -28,9 +28,12 @@ CoversDep = Annotated[covers.Covers, Depends(_covers)]
 
 
 @router.get("/covers")
-def cover_counts(user: CurrentUser, database: DatabaseDep, registry: RegistryDep) -> dict[str, int]:
+def cover_counts(
+    user: CurrentUser, database: DatabaseDep, registry: RegistryDep, stored: CoversDep
+) -> dict[str, Any]:
     with database.read() as connection:
-        return covers.counts(connection, registry)
+        away = stored.unreachable(connection)
+        return {**covers.counts(connection, registry), "unreachable": away}
 
 
 @router.get("/covers/{cover_id}")
@@ -81,6 +84,7 @@ def look_for_cover(
     clock: ClockDep,
     registry: RegistryDep,
     access: AccessDep,
+    stored: CoversDep,
 ) -> Response:
     """Look again from the start."""
     nowhere = api_error(409, "no_cover_source", "There is nowhere to get a cover from")
@@ -95,4 +99,5 @@ def look_for_cover(
             raise nowhere
         covers.allow(connection, title["id"])
         covers.queue(connection, title["id"], user.id, int(clock.now().timestamp()))
+    stored.ask(title["category"], title["id"])  # once the job can be seen
     return Response(status_code=202)

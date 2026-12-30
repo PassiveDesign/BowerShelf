@@ -14,6 +14,7 @@ from bowershelf.lookups.contract import (
     NotFound,
     Queued,
     Refused,
+    Unreachable,
     Unreadable,
     Vendor,
 )
@@ -185,7 +186,9 @@ def test_redirects_stay_with_the_vendor(net: Net) -> None:
         (404, NotFound, "ok"),
         (401, Refused, "refused"),
         (403, Refused, "refused"),
-        (500, Failed, "failed"),
+        (500, Unreachable, "failed"),
+        (502, Unreachable, "failed"),
+        (504, Unreachable, "failed"),
     ],
 )
 def test_each_answer_has_its_problem(
@@ -215,8 +218,15 @@ def test_a_slow_reply_is_given_up(net: Net) -> None:
             yield b"x" * 70_000
 
     net.vendors.register("GET", HOST, "/thing", lambda r: httpx2.Response(200, content=slowly()))
-    with pytest.raises(Failed):
+    with pytest.raises(Unreachable):
         net.web.get_image(VENDOR, URL)
+
+
+def test_a_request_they_refuse_to_understand_is_not_an_outage(net: Net) -> None:
+    net.answer(httpx2.Response(400))
+    with pytest.raises(Failed) as raised:
+        net.get()
+    assert not isinstance(raised.value, Unreachable)
 
 
 def trickle(net: Net, sent: list[int], piece: bytes, **headers: str) -> None:

@@ -153,10 +153,11 @@ def test_records_that_found_nothing_are_queued_once(shelf: Shelf, vendors: FakeV
     shelf.sql("DELETE FROM cover_backlog")  # as version 1.1.0 left it
     with shelf.start() as (client, app):
         assert shelf.state(nothing) == [("waiting", 0)]
-        assert shelf.state(failed) == [("failed", 0)]
+        assert shelf.state(failed) == [("waiting", 0)]  # fewer tries than this version gives
         assert shelf.state(pictured) == shelf.state(by_hand) == []
         musicbrainz(vendors)
         vendors.json(API, "/releases/2", discogs_release(2))
+        vendors.json(API, "/releases/3", discogs_release(3))
         drain(app)
         assert shelf.state(nothing) == [("none", 0)]
     with shelf.start():
@@ -264,6 +265,56 @@ def test_a_new_installation_queues_nothing(shelf: Shelf) -> None:
         ]
 
 
+# --- What an earlier version gave up on ---
+
+GIVE_UP = "UPDATE cover_jobs SET state = 'failed', attempts = ? WHERE title_id = ?"
+ROUTES = "SELECT category, route FROM cover_backlog WHERE category IN ('book', 'vinyl')"
+
+
+def test_what_1_3_0_gave_up_on_is_tried_once_more(shelf: Shelf) -> None:
+    with shelf.start() as (client, _):
+        details = {"set_code": "abc", "collector_number": "1", "scryfall_id": CARD}
+        made = [vinyl(client), add(client, card_body(details=details)), book(client)]
+        for title in made:
+            shelf.sql(GIVE_UP, 6, title["id"])
+    # As 1.3.0 leaves it: everything has been looked through.
+    assert sorted(shelf.rows(ROUTES)) == [("book", 1), ("vinyl", 2)]
+    with shelf.start():
+        assert [shelf.state(title) for title in made] == [[("waiting", 0)]] * 3
+        for title in made:
+            shelf.sql(GIVE_UP, 7, title["id"])  # fails for good, with this version's tries
+    with shelf.start():
+        assert [shelf.state(title) for title in made] == [[("failed", 7)]] * 3
+
+
+def test_a_removed_cover_stays_removed(shelf: Shelf, vendors: FakeVendors) -> None:
+    with shelf.start() as (client, app):
+        archive(vendors)
+        removed = vinyl(client, 1, "Removed")
+        drain(app)
+        cover = cover_of(client, removed)
+        assert client.delete(f"/api/v1/covers/{cover['id']}").status_code == 204
+        refused = vinyl(client, 2, "Refused")
+        shelf.sql(GIVE_UP, 6, refused["id"])
+        shelf.sql(
+            "INSERT INTO cover_refusals SELECT ?, 'coverart', id, 'then' FROM users", refused["id"]
+        )
+    made = len(vendors.calls)
+    with shelf.start() as (client, app):
+        assert drain(app) == 0
+        assert shelf.state(removed) == []
+        assert shelf.state(refused) == [("failed", 6)]
+    assert len(vendors.calls) == made
+
+
+def test_not_found_is_left_alone(shelf: Shelf) -> None:
+    with shelf.start() as (client, _):
+        title = vinyl(client)
+        shelf.sql("UPDATE cover_jobs SET state = 'none' WHERE title_id = ?", title["id"])
+    with shelf.start():
+        assert shelf.state(title) == [("none", 0)]
+
+
 # --- Polite, and never in the way ---
 
 
@@ -323,13 +374,14 @@ def test_an_unreachable_service_rests_for_a_minute(
         vendors.register("GET", BGG, "/xmlapi2/thing", httpx2.Response(502))
         first, second = add_games(client, 2)
         assert drain(app) == 1
-        assert shelf.state(second) == [("waiting", 1)]
-        assert shelf.state(first) == [("waiting", 0)]
+        assert shelf.state(second) == shelf.state(first) == [("waiting", 0)]
         clock.advance(seconds=59)
         assert drain(app) == 0
         clock.advance(seconds=1)
         assert drain(app) == 1
-    assert len(vendors.calls) == 2
+        assert shelf.state(second) == shelf.state(first) == [("waiting", 0)]
+    asked = [call.url.params["id"].split(",")[0] for call in vendors.calls]
+    assert asked == ["2", "1"]  # the second try takes the other title
 
 
 def test_books_are_a_second_apart(shelf: Shelf, clock: FakeClock, vendors: FakeVendors) -> None:
@@ -358,9 +410,11 @@ def test_the_counts(shelf: Shelf, vendors: FakeVendors) -> None:
         shelf.sql("UPDATE cover_jobs SET state = 'none' WHERE title_id = ?", none["id"])
         shelf.sql("UPDATE cover_jobs SET state = 'failed' WHERE title_id = ?", failed["id"])
         assert client.delete(f"/api/v1/titles/{deleted['id']}?version=1").status_code == 204
-        assert client.get("/api/v1/covers").json() == {"waiting": 1, "not_found": 2}
+        counted = {"waiting": 1, "not_found": 1, "failed": 1, "unreachable": []}
+        assert client.get("/api/v1/covers").json() == counted
         client.cookies.clear()
         assert client.get("/api/v1/covers").status_code == 401
     with shelf.start(()) as (client, _):
-        assert client.get("/api/v1/covers").json() == {"waiting": 0, "not_found": 0}
+        nothing = {"waiting": 0, "not_found": 0, "failed": 0, "unreachable": []}
+        assert client.get("/api/v1/covers").json() == nothing
     assert vendors.calls == []

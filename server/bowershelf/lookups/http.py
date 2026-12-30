@@ -24,6 +24,8 @@ from bowershelf.lookups.contract import (
     NotFound,
     Queued,
     Refused,
+    Trouble,
+    Unreachable,
     Unreadable,
     UsedUp,
     Vendor,
@@ -273,7 +275,14 @@ class Web:
     def _failed(self, vendor: Vendor, what: str, kind: type[Failed] = Failed) -> Failed:
         self._states[vendor.key] = "failed"
         logger.warning("Lookup with %s failed: %s", vendor.label, what)
-        return kind(f"{vendor.label} could not be reached")
+        message = f"{vendor.label} could not be reached"
+        return kind(message, vendor) if issubclass(kind, Unreachable) else kind(message)
+
+    def trouble(self, vendor: Vendor) -> Trouble:
+        """A reply that was read and says that something went wrong at the service."""
+        self._states[vendor.key] = "failed"
+        logger.warning("Lookup with %s failed: %s", vendor.label, "a problem of its own")
+        return Trouble(f"{vendor.label} had a problem. Try again later", vendor)
 
     def _turn(self, vendor: Vendor, host: _Host, gap: float) -> None:
         """Wait for this host's turn, or refuse at once while it wants to be left alone."""
@@ -345,7 +354,7 @@ class Web:
             except LookupProblem:
                 raise
             except (httpx2.HTTPError, httpx2.StreamError, OSError) as error:
-                raise self._failed(vendor, type(error).__name__) from None
+                raise self._failed(vendor, type(error).__name__, Unreachable) from None
         raise self._failed(vendor, "too many redirects")
 
     def _read(self, vendor: Vendor, reply: httpx2.Response, limit: int, deadline: float) -> bytes:
@@ -353,7 +362,7 @@ class Web:
             if self._closed:
                 raise Failed("The server is stopping")
             if self._clock.now().timestamp() > deadline:
-                raise self._failed(vendor, "a reply that took too long", Unreadable)
+                raise self._failed(vendor, "a reply that took too long", Unreachable)
 
         reply.stream = _Watched(cast(httpx2.SyncByteStream, reply.stream), check)
         content = bytearray()
@@ -394,7 +403,8 @@ class Web:
                 host.blocked_until = self._clock.now().timestamp() + wait
             logger.warning("Lookup with %s must wait: %d", vendor.label, status)
             return self._busy(vendor, wait)
-        return self._failed(vendor, f"status {status}")
+        kind = Unreachable if status >= 500 else Failed
+        return self._failed(vendor, f"status {status}", kind)
 
     def _json(self, vendor: Vendor, content: bytes) -> object:
         try:

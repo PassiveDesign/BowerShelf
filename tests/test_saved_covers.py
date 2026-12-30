@@ -294,7 +294,7 @@ def test_a_problem_at_boardgamegeek_is_not_no_cover(
     described(vendors, "<errors><error><message>Something broke</message></error></errors>")
     game(client)
     assert step(app)
-    assert jobs(settings) == [("waiting", 1)]
+    assert jobs(settings) == [("waiting", 0)]  # their trouble, so no try is used up
 
 
 # --- The setting ---

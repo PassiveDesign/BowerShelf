@@ -257,7 +257,7 @@ def test_busy_is_waited_for_and_not_counted(
     assert cover_of(client, title)["type"] == "cover"
 
 
-def test_it_gives_up_after_the_sixth_failure(
+def test_it_gives_up_after_the_seventh_failure(
     client: TestClient,
     account: Account,
     app: FastAPI,
@@ -268,14 +268,14 @@ def test_it_gives_up_after_the_sixth_failure(
     vendors.json(MB, "/ws/2/url", linked_releases(1))
     vendors.register("GET", CAA, front(1), answer(b"not a picture"))
     vinyl(client)
-    for attempt, minutes in enumerate((1, 5, 30, 120, 360), start=1):
+    for attempt, minutes in enumerate((1, 5, 30, 120, 360, 360), start=1):
         assert step(app)
         assert jobs(settings) == [("waiting", attempt)]
         clock.advance(minutes=minutes, seconds=-1)
         assert not step(app)
         clock.advance(seconds=1)
     assert step(app)
-    assert jobs(settings) == [("failed", 6)]
+    assert jobs(settings) == [("failed", 7)]
     clock.advance(days=30)
     assert not step(app)
     assert files(settings) == []
@@ -301,6 +301,26 @@ def test_an_unexpected_error_counts_and_is_logged(
     assert jobs(settings) == [("waiting", 1)]
     assert cover_of(client, title) is None
     assert "A cover could not be stored" in caplog.text
+
+
+def test_an_outage_between_faults_does_not_count(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    def down(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("unreachable", request=request)
+
+    vendors.json(MB, "/ws/2/url", linked_releases(1))
+    vendors.register("GET", CAA, front(1), answer(b"not a picture"), down, answer(b"nor this"))
+    vinyl(client)
+    for expected in (1, 1, 2):
+        assert step(app)
+        assert jobs(settings) == [("waiting", expected)]
+        clock.advance(minutes=6)
 
 
 def test_newest_first(
