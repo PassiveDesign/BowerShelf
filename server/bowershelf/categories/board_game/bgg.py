@@ -76,6 +76,7 @@ BGG = Vendor(
     notice="Game data from BoardGameGeek. Powered by BGG.",
     statuses={500: "busy"},  # it throttles with 500 as well as 503
     page="https://boardgamegeek.com/",
+    pictures_only_kept=True,
 )
 
 

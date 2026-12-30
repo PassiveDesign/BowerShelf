@@ -13,7 +13,7 @@ import { counted } from "../lib/words";
 import { useLink } from "../local/link";
 import { ErrorNote } from "../parts/ErrorNote";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
-import { VendorBadge } from "../parts/VendorBadge";
+import { showsPictures, VendorBadge } from "../parts/VendorBadge";
 import { personName } from "../people";
 import { Link } from "../router";
 import { useSession } from "../session";
@@ -227,7 +227,7 @@ export function AccountImport({
   const credit = (
     <>
       <p className="muted">{lookup?.credit}</p>
-      <VendorBadge badge={lookup?.badge} />
+      <VendorBadge badge={lookup?.badge} pictures={showsPictures(categories, lookup?.key)} />
     </>
   );
 

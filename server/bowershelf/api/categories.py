@@ -6,8 +6,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from bowershelf import store
-from bowershelf.categories.contract import Category
-from bowershelf.categories.registry import RegistryDep
+from bowershelf.categories.contract import Category, LookupSpec
+from bowershelf.categories.registry import Registry, RegistryDep
 from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.security.sessions import CurrentUser
@@ -15,7 +15,12 @@ from bowershelf.security.sessions import CurrentUser
 router = APIRouter(prefix="/api/v1")
 
 
-def describe(category: Category) -> dict[str, Any]:
+def _pictures(registry: Registry, spec: LookupSpec) -> bool:
+    vendor = None if spec.provider is None else spec.provider.vendor
+    return vendor is not None and registry.shows_pictures(vendor)
+
+
+def describe(category: Category, registry: Registry) -> dict[str, Any]:
     return {
         "key": category.key,
         "label": category.label,
@@ -32,6 +37,7 @@ def describe(category: Category) -> dict[str, Any]:
                 "compare": spec.compare is not None,
                 "scans": spec.scans,
                 "by_title": spec.shop is not None,
+                "pictures": _pictures(registry, spec),
             }
             for spec in category.lookups
         ],
@@ -59,7 +65,7 @@ def describe(category: Category) -> dict[str, Any]:
 
 @router.get("/categories")
 def categories(user: CurrentUser, registry: RegistryDep) -> list[dict[str, Any]]:
-    return [describe(category) for category in registry]
+    return [describe(category, registry) for category in registry]
 
 
 @router.get("/categories/{key}/values/{filter_key}")

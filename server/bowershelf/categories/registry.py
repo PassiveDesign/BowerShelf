@@ -10,6 +10,7 @@ from fastapi import Depends, Request
 
 from bowershelf.categories.contract import Category
 from bowershelf.lookups.contract import Vendor
+from bowershelf.lookups.http import image_address
 
 MODULES = [
     "bowershelf.categories.vinyl",
@@ -165,6 +166,18 @@ class Registry:
         """Every outside service any category uses, once each."""
         found = {vendor.key: vendor for category in self for vendor in category.vendors}
         return list(found.values())
+
+    def shows_pictures(self, vendor: Vendor) -> bool:
+        """Whether a browser may be given this service's pictures."""
+        return not vendor.pictures_only_kept or any(
+            category.cover_setting == vendor.key and category.stores_covers for category in self
+        )
+
+    def image(self, vendor: Vendor | None, url: str | None) -> str | None:
+        """The address of a picture, if a browser may be given it and load it."""
+        if vendor is None or not self.shows_pictures(vendor):
+            return None
+        return image_address(vendor, url)
 
     def cover_words(self) -> list[str]:
         """The words BOWERSHELF_STORE_COVERS knows."""

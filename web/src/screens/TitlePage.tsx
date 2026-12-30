@@ -24,7 +24,7 @@ import { TitleFacts } from "../parts/TitleFacts";
 import { TitleSheet } from "../parts/TitleSheet";
 import { useToast } from "../parts/Toast";
 import { useUndo } from "../parts/useUndo";
-import { VendorBadge } from "../parts/VendorBadge";
+import { showsPictures, VendorBadge } from "../parts/VendorBadge";
 import { WishSheet } from "../parts/WishSheet";
 import { personName } from "../people";
 import { usePlace } from "../place";
@@ -219,7 +219,7 @@ function Sources({
               )}
             </p>
           ) : null}
-          <VendorBadge badge={lookup.badge} />
+          <VendorBadge badge={lookup.badge} pictures={showsPictures(categories, lookup.key)} />
           <div className="actions">
             <Refresh
               title={title}

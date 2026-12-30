@@ -31,7 +31,6 @@ from bowershelf.lookups.contract import (
     UsedUp,
     Vendor,
 )
-from bowershelf.lookups.http import image_address
 from bowershelf.security.sessions import CurrentUser
 from bowershelf.store import Record
 
@@ -114,10 +113,6 @@ def _lookup(registry: Registry, category_key: str, key: str) -> tuple[Category, 
     raise api_error(422, "unknown_lookup", "There is no such lookup")
 
 
-def _image(provider: Provider, url: str | None) -> str | None:
-    return None if provider.vendor is None else image_address(provider.vendor, url)
-
-
 @router.post("/lookups/search")
 def search(body: Search, user: CurrentUser, registry: RegistryDep, access: AccessDep) -> Record:
     _, spec = _lookup(registry, body.category, body.lookup)
@@ -128,7 +123,8 @@ def search(body: Search, user: CurrentUser, registry: RegistryDep, access: Acces
         found = provider.search(access, body.by, body.text)
     return {
         "candidates": [
-            {**asdict(item), "image": _image(provider, item.image)} for item in found.candidates
+            {**asdict(item), "image": registry.image(provider.vendor, item.image)}
+            for item in found.candidates
         ],
         "more": found.more,
     }
@@ -163,7 +159,7 @@ def fetch(body: Fetch, user: CurrentUser, registry: RegistryDep, access: AccessD
             "barcodes": found.barcodes,
             "details": details.model_dump(mode="json", exclude_none=True),
         },
-        "image": _image(provider, found.image),
+        "image": registry.image(provider.vendor, found.image),
     }
 
 
@@ -224,11 +220,14 @@ def live_image(
         ref = spec.ref(title["details"])
         if ref is None:
             continue
+        vendor = spec.provider.vendor
+        if vendor is not None and not registry.shows_pictures(vendor):
+            continue  # before the call: there would be nothing to show for it
         try:
             found = spec.provider.fetch(access, ref, False)
         except LookupProblem:
             continue
-        url = _image(spec.provider, found.image)
+        url = registry.image(vendor, found.image)
         if url is not None:
             return {"url": url, "link": found.link}
     return None

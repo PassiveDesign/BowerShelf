@@ -17,7 +17,8 @@
         ],
         "compare": true,
         "scans": [],
-        "by_title": false
+        "by_title": false,
+        "pictures": true
       }
     ],
     "imports": [],
@@ -473,7 +474,8 @@
         ],
         "compare": true,
         "scans": [],
-        "by_title": false
+        "by_title": false,
+        "pictures": true
       }
     ],
     "imports": [],
@@ -886,7 +888,8 @@
           "978",
           "979"
         ],
-        "by_title": false
+        "by_title": false,
+        "pictures": true
       }
     ],
     "imports": [],
@@ -1215,7 +1218,8 @@
         ],
         "compare": false,
         "scans": null,
-        "by_title": true
+        "by_title": true,
+        "pictures": true
       }
     ],
     "imports": [],
@@ -1488,7 +1492,8 @@
         ],
         "compare": false,
         "scans": null,
-        "by_title": true
+        "by_title": true,
+        "pictures": false
       }
     ],
     "imports": [],
@@ -1823,7 +1828,8 @@
         ],
         "compare": false,
         "scans": null,
-        "by_title": false
+        "by_title": false,
+        "pictures": true
       }
     ],
     "imports": [

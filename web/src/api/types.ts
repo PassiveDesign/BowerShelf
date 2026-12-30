@@ -153,6 +153,8 @@ export interface CategoryInfo {
     compare?: boolean;
     scans?: string[] | null;
     by_title?: boolean;
+    /** Whether this service's pictures may be shown. Missing in an older kept account. */
+    pictures?: boolean;
   }[];
   /** Missing in an account kept by an older version. */
   stores_covers?: boolean;

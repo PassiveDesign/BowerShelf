@@ -15,6 +15,7 @@ import { Candidates } from "../parts/Candidates";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Matches } from "../parts/Matches";
 import { ServerButton } from "../parts/ServerButton";
+import { showsPictures } from "../parts/VendorBadge";
 import { Link } from "../router";
 import { useSession } from "../session";
 import { firstLists, searchOnce } from "./ask";
@@ -133,6 +134,7 @@ function ByName({
   go: Go;
 }) {
   const label = useLabel();
+  const { categories } = useSession();
   const [text, setText] = useState(title);
   const [lists, setLists] = useState<Record<string, List>>(() =>
     Object.fromEntries(first.map((choice) => [choice.category, { words: title, busy: true }])),
@@ -227,6 +229,7 @@ function ByName({
                 reply={list.reply}
                 credit={known?.credit ?? ""}
                 badge={known?.badge}
+                pictures={showsPictures(categories, choice.lookup)}
                 onUse={(candidate) =>
                   go({ category: choice.category, lookup: choice.lookup, ref: candidate.ref })
                 }

@@ -13,7 +13,8 @@ from bowershelf.categories.registry import MODULES, load_registry
 
 def described() -> str:
     # As a new installation is: nothing is switched on.
-    listed = [describe(category) for category in load_registry(MODULES).storing(())]
+    registry = load_registry(MODULES).storing(())
+    listed = [describe(category, registry) for category in registry]
     return json.dumps(listed, indent=2) + "\n"
 
 

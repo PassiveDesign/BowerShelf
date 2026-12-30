@@ -26,7 +26,6 @@ from bowershelf.lookups.contract import (
     ShopFind,
     ShopTitles,
 )
-from bowershelf.lookups.http import image_address
 from bowershelf.scan_answers import ScanAnswers
 from bowershelf.security.sessions import CurrentUser
 from bowershelf.store import Record
@@ -113,7 +112,13 @@ def _problem(error: LookupProblem) -> Record:
 
 
 def _ask(
-    access: Access, group: _Group, code: str, vendor: str, held: ScanAnswers, again: bool
+    registry: Registry,
+    access: Access,
+    group: _Group,
+    code: str,
+    vendor: str,
+    held: ScanAnswers,
+    again: bool,
 ) -> Record:
     """One service, once, through the first lookup that uses it, unless it just answered."""
     spec = group[0][1]
@@ -139,7 +144,7 @@ def _ask(
     answer["candidates"] = [
         {
             **asdict(item),
-            "image": image_address(provider.vendor, item.image) if provider.vendor else None,
+            "image": registry.image(provider.vendor, item.image),
             "categories": [
                 category.key
                 for category, theirs in group
@@ -245,7 +250,7 @@ def scan(
     groups, claimed = _asked(registry, code)
 
     def ask(vendor: str, group: _Group) -> Record:
-        return _ask(access, group, code, vendor, held, body.again)
+        return _ask(registry, access, group, code, vendor, held, body.again)
 
     def shop_for(wanted: bool) -> Record | None:
         return _shop(access, registry, code, wanted, held, body.again)

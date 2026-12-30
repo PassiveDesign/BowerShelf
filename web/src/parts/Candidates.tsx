@@ -68,6 +68,7 @@ export function Candidates({
   reply,
   credit,
   badge,
+  pictures,
   busy = false,
   tag,
   choices,
@@ -76,6 +77,7 @@ export function Candidates({
   reply: SearchReply;
   credit: string;
   badge?: Badge;
+  pictures?: boolean;
   busy?: boolean;
   onUse: Use;
 }) {
@@ -83,7 +85,7 @@ export function Candidates({
   return (
     <>
       <p className="muted">{credit}</p>
-      <VendorBadge badge={badge} />
+      <VendorBadge badge={badge} pictures={pictures} />
       <ul className="list">
         {reply.candidates.map((candidate) => (
           <CandidateRow

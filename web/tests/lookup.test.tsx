@@ -54,11 +54,17 @@ describe("a lookup", () => {
       renderToString(
         createElement(Candidates, { reply, credit: "", onUse: () => {}, ...props }),
       );
-    const html = show({ badge });
+    const html = show({ badge, pictures: true });
     for (const words of [badge.src, `alt="${badge.alt}"`, `href="${badge.link}"`]) {
       expect(html).toContain(words);
     }
+    const linked = show({ badge });
+    expect(linked).toContain(`href="${badge.link}"`);
+    expect(linked).toContain(badge.alt);
+    expect(linked).not.toContain(badge.src);
+    expect(linked).not.toContain("vendor-badge");
     expect(show({})).not.toContain("vendor-badge");
+    expect(show({})).not.toContain("badge-link");
   });
 
   it("starts with a search box and fills nothing", () => {

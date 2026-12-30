@@ -84,7 +84,7 @@ Set these in the environment, or copy `.env.example` to `.env` beside `docker-co
 | `BOWERSHELF_IGDB_CLIENT_SECRET` | none | The secret of the same application |
 | `BOWERSHELF_BGG_TOKEN` | none | Your BoardGameGeek token, for board games |
 | `BOWERSHELF_CONTACT_EMAIL` | none | Told to Open Library, MusicBrainz and the Cover Art Archive, which ask for a contact |
-| `BOWERSHELF_STORE_COVERS` | none | `openlibrary`, `bgg` or both, comma-separated: keep their covers. See [Saved covers](#saved-covers) |
+| `BOWERSHELF_STORE_COVERS` | none | `openlibrary`, `bgg` or both, comma-separated: keep their covers. Without `bgg`, no BoardGameGeek picture is loaded at all. See [Saved covers](#saved-covers) |
 
 Behind a reverse proxy, set `BOWERSHELF_TRUSTED_PROXIES` to the proxy's address. Without it, everyone shares one
 sign-in limit and the session cookie is not marked `Secure`.
@@ -150,6 +150,10 @@ It does not say whether a copy may be kept.
 mention keeping pictures, and the licence of a picture belongs to whoever uploaded it.
 
 Switching either on is your decision.
+
+Without `bgg`, no BoardGameGeek picture is loaded at all, in searches or on a game's page: BoardGameGeek asks
+that its pictures are not linked to directly. The credit and the link stay. Without `openlibrary`, a book's cover
+is still shown while you are online.
 
 One cover can be removed on the title's page. Switching a service off stops new fetches and keeps what is
 stored. To remove all of its covers, take its word out of the variable, then run this (`bgg` or

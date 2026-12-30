@@ -1,7 +1,13 @@
 // The four categories of 0.5.0, the six tiles and who is credited, at both widths.
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
-import { api, named, openType, state, titles } from "./helpers";
+import { api, named, openType, state, titles, url } from "./helpers";
 import { copied, upToDate } from "./offline";
 import { png } from "./picture";
 
@@ -196,11 +202,17 @@ test("credits each service on About", async ({ page }) => {
   }
 });
 
-test("shows the BGG logo where its data is used", async ({ page, request }, info) => {
+/** The pages that show BoardGameGeek's data, each checked for its credit. */
+async function credits(
+  page: Page,
+  request: APIRequestContext,
+  info: TestInfo,
+  check: (page: Page) => Promise<void>,
+): Promise<void> {
   const server = await api(request);
   await standIn(page);
   await page.goto("/about");
-  await logo(page);
+  await check(page);
 
   await page.route("**/api/v1/lookups/search", (route) =>
     route.fulfill({
@@ -222,7 +234,7 @@ test("shows the BGG logo where its data is used", async ({ page, request }, info
   await page.getByLabel("Look for").fill("tableau");
   await page.getByLabel("Look for").press("Enter");
   await expect(page.getByText("Game data from BoardGameGeek.")).toBeVisible();
-  await logo(page);
+  await check(page);
 
   const title = await server.post("/titles", {
     category: "board_game",
@@ -231,5 +243,31 @@ test("shows the BGG logo where its data is used", async ({ page, request }, info
     copies: held(),
   });
   await page.goto(`/title/${title.id}`);
-  await logo(page);
+  await check(page);
+}
+
+async function words(page: Page): Promise<void> {
+  const link = page.getByRole("link", { name: "Powered by BGG" }).first();
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "https://boardgamegeek.com/");
+  await expect(page.getByRole("img", { name: "Powered by BGG" })).toHaveCount(0);
+}
+
+// On a server that stores BoardGameGeek's covers, so that its pictures may be shown.
+test.describe("with bgg switched on", () => {
+  test.use({ baseURL: url("covers"), storageState: state("covers", "first") });
+
+  test("shows the BGG logo where its data is used", async ({ page, request }, info) => {
+    await credits(page, request, info, logo);
+  });
+});
+
+test("names BoardGameGeek in linked words where its pictures are off", async ({
+  page,
+  request,
+}, info) => {
+  const asked: string[] = [];
+  page.on("request", (one) => asked.push(one.url()));
+  await credits(page, request, info, words);
+  expect(asked.filter((address) => address.includes("geekdo"))).toEqual([]);
 });

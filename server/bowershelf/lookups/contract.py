@@ -92,6 +92,7 @@ class Vendor:
     reset_header: str = ""
     page: str = ""  # its web site, for the About page
     cover_probe: Callable[["Web"], bytes] | None = None  # one public picture
+    pictures_only_kept: bool = False  # its pictures may be shown only where they are stored
 
 
 @dataclass(frozen=True)

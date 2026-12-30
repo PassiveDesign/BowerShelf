@@ -161,7 +161,14 @@ def create_app(
             ", ".join(known),
         )
     registry = registry.storing(settings.store_covers)
-    image_hosts = sorted({host for vendor in registry.vendors() for host in vendor.image_hosts})
+    image_hosts = sorted(
+        {
+            host
+            for vendor in registry.vendors()
+            if registry.shows_pictures(vendor)
+            for host in vendor.image_hosts
+        }
+    )
     # The last one added is outermost: the cross-site check refuses first.
     app.add_middleware(BodyGuard)
     app.add_middleware(CsrfMiddleware)

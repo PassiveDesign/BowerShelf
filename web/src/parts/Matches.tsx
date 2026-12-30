@@ -11,7 +11,7 @@ import { isComparison, matching, narrows, sorted, type Loaded } from "./codes";
 import { Field } from "../forms/Field";
 import { AT_ONCE, inTurn, pause } from "./inTurn";
 import { ServerButton } from "./ServerButton";
-import { VendorBadge } from "./VendorBadge";
+import { showsPictures, VendorBadge } from "./VendorBadge";
 
 const FOLDED_CODES = 4;
 const FOLDED_NOTES = 200;
@@ -67,6 +67,7 @@ export function MatchList({
   reply,
   credit,
   badge,
+  pictures,
   busy = false,
   loaded,
   typed,
@@ -83,6 +84,7 @@ export function MatchList({
   reply: SearchReply;
   credit: string;
   badge?: Badge;
+  pictures?: boolean;
   busy?: boolean;
   loaded: Readonly<Record<string, Loaded>>;
   typed: string;
@@ -152,7 +154,7 @@ export function MatchList({
   return (
     <>
       <p className="muted">{credit}</p>
-      <VendorBadge badge={badge} />
+      <VendorBadge badge={badge} pictures={pictures} />
       {here > 0 || running.length > 0 ? (
         <Field
           label="What is etched near the label?"
@@ -218,6 +220,7 @@ function Comparing({
   reply,
   credit,
   badge,
+  pictures,
   busy,
   tag,
   choices,
@@ -275,6 +278,7 @@ function Comparing({
       reply={reply}
       credit={credit}
       badge={badge}
+      pictures={pictures}
       busy={busy}
       loaded={loaded}
       typed={typed}
@@ -306,6 +310,7 @@ interface Props extends Choosing {
   reply: SearchReply;
   credit: string;
   badge?: Badge;
+  pictures?: boolean;
   busy?: boolean;
   onUse: (candidate: Candidate, typed: string, choice?: string) => void;
 }
@@ -316,10 +321,15 @@ export function Matches(props: Props) {
   const compares = categories
     .find((item) => item.key === props.category)
     ?.lookups.find((item) => item.key === props.lookup)?.compare;
+  const pictures = showsPictures(categories, props.lookup);
   if (!compares || props.reply.candidates.length === 0) {
     return (
-      <Candidates {...props} onUse={(candidate, choice) => props.onUse(candidate, "", choice)} />
+      <Candidates
+        {...props}
+        pictures={pictures}
+        onUse={(candidate, choice) => props.onUse(candidate, "", choice)}
+      />
     );
   }
-  return <Comparing {...props} />;
+  return <Comparing {...props} pictures={pictures} />;
 }

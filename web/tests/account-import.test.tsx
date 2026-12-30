@@ -22,6 +22,7 @@ const session = vi.hoisted(() => ({
       key: "board_game",
       label: "Board games",
       imports: [],
+      lookups: [{ key: "bgg", pictures: true }],
       accounts: [
         {
           key: "bgg",
@@ -166,6 +167,19 @@ const credited = () =>
   expect(box.querySelector('img[alt="Powered by BGG"]')).not.toBeNull();
 
 describe("an account's import", () => {
+  it("names BoardGameGeek in linked words while its pictures are off", async () => {
+    const lookup = session.categories[1]!.lookups![0]!;
+    lookup.pictures = false;
+    try {
+      await open("board_game");
+      expect(box.querySelector("img")).toBeNull();
+      const link = [...box.querySelectorAll("a")].find((a) => a.textContent === "Powered by BGG");
+      expect(link?.getAttribute("href")).toBe("https://boardgamegeek.com/");
+    } finally {
+      lookup.pictures = true;
+    }
+  });
+
   it("offers only the importers of its type", async () => {
     await open("magic");
     expect(importer()).toBe("Moxfield");

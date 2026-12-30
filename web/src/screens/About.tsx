@@ -4,7 +4,7 @@ import type { Service } from "../api/types";
 import { modules } from "../categories";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
-import { VendorBadge } from "../parts/VendorBadge";
+import { showsPictures, VendorBadge } from "../parts/VendorBadge";
 import { useSession } from "../session";
 
 const badgeOf = (service: string) =>
@@ -42,7 +42,10 @@ export function About() {
                 </a>
               </p>
             ) : null}
-            <VendorBadge badge={badgeOf(service.key)} />
+            <VendorBadge
+              badge={badgeOf(service.key)}
+              pictures={showsPictures(categories, service.key)}
+            />
           </li>
         ))}
       </ul>

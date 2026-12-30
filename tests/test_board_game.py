@@ -30,8 +30,10 @@ def body(name: str = "Tableau One", **fields: Any) -> dict[str, Any]:
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    return Settings(config_dir=tmp_path, lookup_keys={KEY: "invented-7"})
+def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
+    words = getattr(request, "param", ())
+    keys = {KEY: "invented-7"}
+    return Settings(config_dir=tmp_path, lookup_keys=keys, store_covers=words)
 
 
 def xml(vendors: FakeVendors, path: str, content: str) -> None:
@@ -43,6 +45,7 @@ def search(client: TestClient, text: str = "tableau") -> httpx2.Response:
     return client.post(SEARCH, json={**GAME, "by": "text", "text": text})
 
 
+@pytest.mark.parametrize("settings", [("bgg",)], indirect=True, ids=["stored"])
 def test_a_search_and_a_fetch_at_least_5_seconds_apart(
     client: TestClient,
     account: Account,

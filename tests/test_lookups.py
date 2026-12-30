@@ -266,12 +266,17 @@ def test_the_live_image_of_a_card(
     assert live(client, add(client, body))["url"] == pictures("front/1")["normal"]
 
 
-def test_the_content_policy(client: TestClient) -> None:
-    policy = client.get("/api/health").headers["content-security-policy"]
+@pytest.mark.parametrize(
+    ("words", "geekdo"), [((), ""), (("bgg",), " https://cf.geekdo-images.com")]
+)
+def test_the_content_policy(words: tuple[str, ...], geekdo: str, tmp_path: Path) -> None:
+    app = create_app(Settings(config_dir=tmp_path, store_covers=words), background=False)
+    with make_client(app) as client:
+        policy = client.get("/api/health").headers["content-security-policy"]
     assert policy == (
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval';"
         " img-src 'self' blob: https://*.archive.org https://archive.org"
-        " https://cards.scryfall.io https://cf.geekdo-images.com"
+        f" https://cards.scryfall.io{geekdo}"
         " https://covers.openlibrary.org https://i.discogs.com"
         " https://images.igdb.com;"
         " style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';"
