@@ -8,6 +8,7 @@ import math
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 from xml.etree import ElementTree
@@ -103,6 +104,11 @@ def image_address(vendor: Vendor, url: str | None) -> str | None:
     return url if usable_address else None
 
 
+# A vendor's key and the first host a call asks. Redirects may lead on to hosts that differ
+# from one picture to the next, so what becomes of the call is put down to where it began.
+Address = tuple[str, str]
+
+
 class Web:
     def __init__(
         self,
@@ -122,6 +128,8 @@ class Web:
         self._lock = threading.Lock()
         self._hosts: dict[str, _Host] = {}
         self._states: dict[str, State] = {}
+        self._heard: dict[Address, int] = {}  # replies that were not trouble, counted
+        self._local = threading.local()  # what this thread asks, and who watches it
         self._tokens: dict[str, tuple[str, float]] = {}  # in memory only
         self._token_lock = threading.Lock()
 
@@ -135,6 +143,28 @@ class Web:
         if any(not self._keys.get(name) for name in vendor.needs):
             return "no_key"
         return self._states.get(vendor.key, "unused")
+
+    @contextmanager
+    def watched(self, gate: Callable[[Address], None]) -> Iterator[None]:
+        """This thread's calls are shown to ``gate`` first. What it raises stops the call."""
+        self._local.gate = gate
+        try:
+            yield
+        finally:
+            self._local.gate = None
+
+    def asked(self) -> Address | None:
+        """Where this thread's last call went."""
+        address: Address | None = getattr(self._local, "asked", None)
+        return address
+
+    def heard(self, address: Address) -> int:
+        """How often this address has answered anybody."""
+        return self._heard.get(address, 0)
+
+    def _hear(self, address: Address, by: int = 1) -> None:
+        with self._lock:
+            self._heard[address] = self._heard.get(address, 0) + by
 
     @property
     def closed(self) -> bool:
@@ -281,6 +311,9 @@ class Web:
     def trouble(self, vendor: Vendor) -> Trouble:
         """A reply that was read and says that something went wrong at the service."""
         self._states[vendor.key] = "failed"
+        address = self.asked()
+        if address is not None and address[0] == vendor.key:
+            self._hear(address, -1)  # the reply that says so is no answer
         logger.warning("Lookup with %s failed: %s", vendor.label, "a problem of its own")
         return Trouble(f"{vendor.label} had a problem. Try again later", vendor)
 
@@ -312,6 +345,11 @@ class Web:
     ) -> bytes:
         headers = {**headers, "User-Agent": self._agent(vendor)}
         deadline: float | None = None
+        first = (vendor.key, address.host)
+        self._local.asked = first
+        gate = getattr(self._local, "gate", None)
+        if gate is not None:
+            gate(first)
         for _ in range(MAX_REDIRECTS + 1):
             client = self._open()
             gap = _gap(vendor, address.host)
@@ -336,11 +374,13 @@ class Web:
                     if status == 202 and queues:
                         host.strikes = 0
                         self._states[vendor.key] = "ok"
+                        self._hear(first)
                         raise Queued(f"{vendor.label} is getting it ready")
                     if status in reads:
                         content = self._read(vendor, reply, limit, deadline)
                         host.strikes = 0
                         self._states[vendor.key] = "ok"
+                        self._hear(first)
                         return content
                     if redirects and status in _REDIRECTS:
                         address = self._next(vendor, address, reply.headers.get("location"))
@@ -348,6 +388,8 @@ class Web:
                         continue
                     if status == 429 and host.used_up:
                         raise self._used_up(vendor, host.blocked_until)
+                    if status < 500 and status != 429 and vendor.statuses.get(status) != "busy":
+                        self._hear(first)
                     raise self._refusal(vendor, host, status, reply.headers.get("retry-after"))
                 finally:
                     reply.close()

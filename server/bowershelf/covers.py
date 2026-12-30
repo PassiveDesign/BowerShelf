@@ -11,6 +11,7 @@ import sqlite3
 import threading
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -36,6 +37,7 @@ from bowershelf.lookups.contract import (
     Unreadable,
     Vendor,
 )
+from bowershelf.lookups.http import Address
 from bowershelf.photos import PhotoStore, Processed, process
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.store import Record
@@ -230,13 +232,23 @@ def _away(times: int) -> int:
     return _AWAY[min(times, len(_AWAY)) - 1] * 60
 
 
+class _Away(Exception):
+    """A title would call an address that is being left alone. Nothing is called."""
+
+    def __init__(self, address: Address) -> None:
+        super().__init__(address)
+        self.address = address
+
+
 @dataclass
 class _Outage:
-    """A category whose service cannot be reached. Its jobs are not touched meanwhile."""
+    """An address that cannot be reached. Only the titles that would call it wait."""
 
     vendor: Vendor
+    heard: int  # its answers when it last failed: any more, and it is back
     failures: int = 0
     until: int = 0
+    known: set[str] = field(default_factory=set)  # waiting when it failed; later ones may try
     tried: set[str] = field(default_factory=set)  # in this turn: each probe takes another title
     failed: set[str] = field(default_factory=set)  # in the whole outage
 
@@ -247,6 +259,8 @@ class _Apart:
 
     times: int
     until: int
+    address: Address
+    heard: int
 
 
 class Covers:
@@ -268,9 +282,10 @@ class Covers:
         self._tidied: float | None = None
         self._resting: dict[str, int] = {}  # category -> until
         # What cannot be reached is kept in memory only: nothing is written during an outage.
-        self._outages: dict[str, _Outage] = {}  # by category
+        self._outages: dict[Address, _Outage] = {}
+        self._held: dict[str, Address] = {}  # titles that wait for one of those
         self._apart: dict[str, _Apart] = {}  # by title
-        self._lock = threading.Lock()  # for the two above: requests come from other threads
+        self._lock = threading.Lock()  # for the three above: requests come from other threads
 
     def catch_up(self) -> int:
         """Ask once for the covers of what is already here. How many were asked for.
@@ -356,25 +371,30 @@ class Covers:
             asked += 1
         return asked
 
-    def ask(self, category: str, title_id: str) -> None:
+    def ask(self, title_id: str) -> None:
         """A person asks for this cover: try now, whatever is being waited for."""
         with self._lock:
             self._apart.pop(title_id, None)
-            outage = self._outages.get(category)
-            if outage is not None:
+            self._held.pop(title_id, None)
+            for outage in self._outages.values():
+                outage.known.discard(title_id)
                 outage.tried.discard(title_id)
-                outage.until = 0
 
     def unreachable(self, connection: sqlite3.Connection) -> list[dict[str, str]]:
         """The services that are away and have covers waiting for them."""
         with self._lock:
-            away = {category: outage.vendor for category, outage in self._outages.items()}
+            away = [
+                (outage.vendor, [title for title, held in self._held.items() if held == address])
+                for address, outage in self._outages.items()
+                if self._access.web.heard(address) <= outage.heard
+            ]
         found: dict[str, str] = {}
-        for category, vendor in away.items():
+        for vendor, titles in away:
             waiting = connection.execute(
                 "SELECT 1 FROM cover_jobs j JOIN titles t ON t.id = j.title_id"
-                " WHERE j.state = 'waiting' AND t.category = ? AND t.deleted_at IS NULL LIMIT 1",
-                (category,),
+                " WHERE j.state = 'waiting' AND t.deleted_at IS NULL"
+                " AND j.title_id IN (SELECT value FROM json_each(?)) LIMIT 1",
+                (json.dumps(titles),),
             ).fetchone()
             if waiting:
                 found[vendor.key] = vendor.label
@@ -385,6 +405,13 @@ class Covers:
 
     def step(self) -> bool:
         """Do one job that is due. ``False`` when there was none."""
+        while True:
+            done = self._one()
+            if done is not None:
+                return done
+
+    def _one(self) -> bool | None:
+        """``None``: the job found waits for an address that is left alone; look further."""
         now = int(self._clock.now().timestamp())
         also: Sequence[str] = ()
         wanted: CoverRef | None = None
@@ -402,7 +429,8 @@ class Covers:
                 forget(connection, job.title_id)
             return True
         try:
-            picture, processed = self._fetch(wanted, also)
+            with self._access.web.watched(partial(self._gate, job.title_id, now)):
+                picture, processed = self._fetch(wanted, also)
             self._keep(job, wanted, picture, processed)
             self._answered(job)
         except NotFound:
@@ -414,6 +442,10 @@ class Covers:
             self._resting[job.category] = now + busy.seconds
         except NotConfigured:
             self._resting[job.category] = now + _NO_KEY_REST_SECONDS
+        except _Away as waits:
+            with self._lock:
+                self._held[job.title_id] = waits.address
+            return False if self._access.web.closed else None
         except Unreachable as error:
             if self._access.web.closed:  # the server is stopping
                 return False
@@ -436,51 +468,91 @@ class Covers:
             unusable = isinstance(error, Failed) and not isinstance(error, Unreadable)
             if unusable or isinstance(error, Refused):
                 self._resting[job.category] = now + _REST_SECONDS
-            self._answered(job, fault=True)
+            self._answered(job)
         return True
 
     def _next(self, connection: sqlite3.Connection, now: int) -> _Job | None:
         """The job to do now, if any. Newest first, so one added by hand does not wait."""
+        # A category whose service wants to be left alone waits; the others go on.
+        resting = [key for key, until in self._resting.items() if until > now]
         with self._lock:
-            for outage in self._outages.values():
-                if self._access.web.state(outage.vendor) == "ok":  # it has answered somebody since
-                    outage.until = min(outage.until, now)
+            for address, outage in list(self._outages.items()):
+                if self._access.web.heard(address) > outage.heard:  # it has answered since
+                    del self._outages[address]
+            self._held = {t: a for t, a in self._held.items() if a in self._outages}
             apart = {key for key, one in self._apart.items() if one.until > now}
-            skip = set(apart)
-            for category, outage in self._outages.items():
-                if outage.until > now or not outage.tried:
+            # Where the wait is over, one of the titles held there goes to see.
+            for address, outage in self._outages.items():
+                if outage.until > now:
                     continue
-                if not self._due(connection, now, [], apart | outage.tried, 1, only=category):
+                held = {t for t, a in self._held.items() if a == address} - apart
+                if not held:
+                    continue
+                rows = self._due(connection, now, resting, outage.tried, 1, among=held)
+                if not rows and outage.tried:
                     outage.tried.clear()  # each has had its turn
-                skip |= outage.tried
-            # A category whose service wants to be left alone waits; the others go on.
-            resting = [key for key, until in self._resting.items() if until > now]
-            resting += [key for key, one in self._outages.items() if one.until > now]
+                    rows = self._due(connection, now, resting, (), 1, among=held)
+                if rows:
+                    return _Job(*rows[0])
+            skip = apart | self._held.keys()
         rows = self._due(connection, now, resting, skip, 1)
         return _Job(*rows[0]) if rows else None
 
-    def _unreached(self, job: _Job, vendor: Vendor, now: int) -> None:
+    def _gate(self, title_id: str, now: int, address: Address) -> None:
         with self._lock:
-            outage = self._outages.setdefault(job.category, _Outage(vendor))
-            outage.vendor = vendor
+            outage = self._outages.get(address)
+            if (
+                outage is not None
+                and outage.until > now
+                and title_id in outage.known
+                and self._access.web.heard(address) <= outage.heard
+            ):
+                raise _Away(address)
+
+    def _unreached(self, job: _Job, vendor: Vendor, now: int) -> None:
+        address = self._access.web.asked() or (vendor.key, "")
+        heard = self._access.web.heard(address)
+        with self._database.read() as connection:
+            waiting = connection.execute("SELECT title_id FROM cover_jobs WHERE state = 'waiting'")
+            known = {str(row[0]) for row in waiting}
+        with self._lock:
+            apart = self._apart.get(job.title_id)
+            outage = self._outages.get(address)
+            if outage is not None and heard > outage.heard:
+                del self._outages[address]
+                outage = None
+            # It failed here before, and others have been answered since: the fault is this
+            # title's, and nobody else is made to wait for it.
+            if (
+                outage is None
+                and apart is not None
+                and apart.address == address
+                and heard > apart.heard
+            ):
+                times = apart.times + 1
+                self._apart[job.title_id] = _Apart(times, now + _away(times), address, heard)
+                self._held.pop(job.title_id, None)
+                return
+            if outage is None:
+                outage = self._outages[address] = _Outage(vendor, heard)
             outage.failures += 1
             outage.until = now + _away(outage.failures)
+            outage.known |= known
             outage.tried.add(job.title_id)
+            self._held[job.title_id] = address
             if job.title_id not in outage.failed:
                 outage.failed.add(job.title_id)
-                times = self._apart[job.title_id].times + 1 if job.title_id in self._apart else 1
-                self._apart[job.title_id] = _Apart(times, now + _away(times))
+                times = 1 if apart is None else apart.times + 1
+                self._apart[job.title_id] = _Apart(times, now + _away(times), address, heard)
+            elif apart is not None:  # kept for as long as it goes on failing
+                apart.until = max(apart.until, now + _away(apart.times))
+                apart.heard = heard
 
-    def _answered(self, job: _Job, fault: bool = False) -> None:
-        """An end or a counted fault: a reply came.
-
-        The outage is over, unless the job did not need its service, which is still silent.
-        """
+    def _answered(self, job: _Job) -> None:
+        """An end or a counted fault: this title waits for nothing."""
         with self._lock:
             self._apart.pop(job.title_id, None)
-            outage = self._outages.get(job.category)
-            if outage and (fault or self._access.web.state(outage.vendor) != "failed"):
-                del self._outages[job.category]
+            self._held.pop(job.title_id, None)
 
     def _due(
         self,
@@ -490,18 +562,25 @@ class Covers:
         skip: Collection[str],
         most: int,
         *,
-        only: str | None = None,
+        among: Collection[str] | None = None,
     ) -> list[tuple[str, str, int, str]]:
         marks = ", ".join("?" * len(resting))
-        passed = ", ".join("?" * len(skip))
-        one = "" if only is None else " AND t.category = ?"
+        # Lists of titles go in as JSON: thousands may be waiting, more than there are marks.
+        one = "" if among is None else " AND j.title_id IN (SELECT value FROM json_each(?))"
         rows = connection.execute(
             "SELECT j.title_id, j.user_id, j.attempts, t.category FROM cover_jobs j"  # noqa: S608
             " JOIN titles t ON t.id = j.title_id"
             " WHERE j.state = 'waiting' AND j.next_at <= ?"
-            f" AND t.category NOT IN ({marks}) AND j.title_id NOT IN ({passed}){one}"
+            f" AND t.category NOT IN ({marks})"
+            f" AND j.title_id NOT IN (SELECT value FROM json_each(?)){one}"
             " ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?",
-            (now, *resting, *skip, *([] if only is None else [only]), most),
+            (
+                now,
+                *resting,
+                json.dumps(list(skip)),
+                *([] if among is None else [json.dumps(list(among))]),
+                most,
+            ),
         )
         return [(row[0], row[1], row[2], row[3]) for row in rows]
 
@@ -608,3 +687,7 @@ class Covers:
                 for title_id, one in list(self._apart.items()):
                     if now - one.until > _APART_KEPT_SECONDS:
                         del self._apart[title_id]
+                wanted = set(self._held.values())
+                for address, outage in list(self._outages.items()):
+                    if address not in wanted and now - outage.until > _APART_KEPT_SECONDS:
+                        del self._outages[address]

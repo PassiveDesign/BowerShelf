@@ -99,5 +99,5 @@ def look_for_cover(
             raise nowhere
         covers.allow(connection, title["id"])
         covers.queue(connection, title["id"], user.id, int(clock.now().timestamp()))
-    stored.ask(title["category"], title["id"])  # once the job can be seen
+    stored.ask(title["id"])  # once the job can be seen
     return Response(status_code=202)

@@ -253,6 +253,84 @@ def test_bad_titles_do_not_stop_the_others(
     assert max(gaps(together)) <= 6 * 3600 + 120
 
 
+def until_tried(app: FastAPI, clock: FakeClock, service: Releases, number: int) -> None:
+    before = len(service.tries[number])
+    while len(service.tries[number]) == before:
+        minute(app, clock)
+
+
+def minutes_until_covered(
+    client: TestClient, app: FastAPI, clock: FakeClock, title: dict[str, Any]
+) -> int:
+    waited = 0
+    drain(app)
+    while cover_of(client, title) is None:
+        assert waited < 24 * 60
+        minute(app, clock)
+        drain(app)
+        waited += 1
+    return waited
+
+
+def test_one_broken_picture_does_not_delay_later_covers(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    vendors: FakeVendors,
+) -> None:
+    """Alone in the queue, so that nothing else is answered between its failures."""
+    service = Releases(vendors, clock, 3)
+    service.bad = {1}
+    vendors.json("api.discogs.com", "/releases/1", discogs_release(1))
+    vinyl(client, 1, "Broken")
+    minute(app, clock, 2 * 24 * 60)
+    for number in (2, 3):
+        until_tried(app, clock, service, 1)
+        added = vinyl(client, number, f"Ordinary {number}")
+        assert minutes_until_covered(client, app, clock, added) <= 1
+        assert away(client) == []
+    until_tried(app, clock, service, 1)
+    assert away(client) == []  # the others are answered: the fault is that title's
+
+
+def test_a_second_service_that_is_away_holds_up_only_its_own(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+) -> None:
+    """Every fourth record is known at Discogs only, and Discogs does not answer."""
+    service = Releases(vendors, clock, 200)
+    only_discogs = set(range(4, 201, 4))
+
+    def linked(request: httpx2.Request) -> httpx2.Response:
+        number = int(request.url.params["resource"].rsplit("/", 1)[1])
+        numbers = () if number in only_discogs else (number,)
+        return httpx2.Response(200, json=linked_releases(*numbers))
+
+    vendors.register("GET", MB, "/ws/2/url", linked)
+    for number in only_discogs:
+        vendors.register("GET", "api.discogs.com", f"/releases/{number}", too_long)
+    made = records(client, clock, 200)
+    drain(app)  # one unbroken run: no minute is waited for any of them
+    others = [title for n, title in enumerate(made, 1) if n not in only_discogs]
+    assert sum(cover_of(client, title) is not None for title in others) == 150
+    assert jobs(settings) == [("waiting", 0)] * 50
+    assert away(client) == ["Discogs"]
+    service.bad = set()
+    asked = len([call for call in vendors.calls if call.url.host == "api.discogs.com"])
+    minute(app, clock, 24 * 60)
+    probes = len([call for call in vendors.calls if call.url.host == "api.discogs.com"]) - asked
+    assert 4 <= probes <= 9  # one title at a time, on the ladder
+    vendors.register("GET", MB, "/ws/2/url", service._linked)
+    later = vinyl(client, 201, "Added while it is away")
+    vendors.register("GET", CAA, front(201), answer(PICTURE))
+    assert minutes_until_covered(client, app, clock, later) == 0
+
+
 def test_busy_does_not_end_an_outage(
     client: TestClient,
     account: Account,
