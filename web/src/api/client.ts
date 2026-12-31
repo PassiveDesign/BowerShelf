@@ -245,7 +245,7 @@ export const api = {
     data<T>("POST", path, { json, ...options }),
   patch: <T>(path: string, version: number, changes: object) =>
     data<T>("PATCH", path, { json: { version, changes } }),
-  put: (path: string) => data<void>("PUT", path),
+  put: <T = void>(path: string, json?: unknown) => data<T>("PUT", path, { json }),
   upload: <T>(path: string, file: Blob) => data<T>("POST", path, { file }),
   /** Delete, and say which deletion it was so that it can be undone. */
   async remove(path: string): Promise<string | null> {

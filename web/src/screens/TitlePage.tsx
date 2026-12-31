@@ -18,8 +18,11 @@ import { EmptyPage } from "../parts/EmptyPage";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
 import { Photos } from "../parts/Photos";
+import { Plays } from "../parts/Plays";
 import { Refresh } from "../parts/Refresh";
 import { NeedsConnection, ServerButton } from "../parts/ServerButton";
+import { Stars } from "../parts/Stars";
+import { StatusChoice } from "../parts/StatusChoice";
 import { TitleFacts } from "../parts/TitleFacts";
 import { TitleSheet } from "../parts/TitleSheet";
 import { useToast } from "../parts/Toast";
@@ -49,6 +52,7 @@ export function goingWith(title: Title): string {
     count(title.copies.length, "copy", "copies"),
     count(title.photos.length, "photo", "photos"),
     count(title.wishlist.length, "wishlist entry", "wishlist entries"),
+    count(title.plays.length, "play", "plays"),
   ].filter(Boolean);
   const last = parts.pop();
   return parts.length ? `${parts.join(", ")} and ${last}` : (last ?? "");
@@ -340,6 +344,16 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
       <section className="block">
         <h2>Details</h2>
         <TitleFacts title={title} module={known} label={label} />
+      </section>
+      {module.plays && title.copies.length > 0 ? (
+        <Plays title={title} spec={module.plays} onChanged={reload} />
+      ) : null}
+      <section className="block">
+        <h2>{module.statuses ? "Rating and status" : "Rating"}</h2>
+        <Stars key={title.id} title={title} onChanged={reload} />
+        {module.statuses ? (
+          <StatusChoice title={title} statuses={module.statuses} onChanged={reload} />
+        ) : null}
       </section>
       <section className="block">
         <h2>Copies</h2>

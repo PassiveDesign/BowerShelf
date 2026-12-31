@@ -185,3 +185,19 @@ mark { background: var(--hi); color: var(--text); font-weight: 600; outline: 2px
 
 /* A download says how much it holds, which is longer than a narrow phone. */
 .actions.wraps > button { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }
+
+/* My rating: each half of a star is one radio button, drawn over it. */
+.stars, .statuses, .people { border: 0; margin: 0; padding: 0; min-width: 0; }
+.stars legend, .people legend { padding: 0; margin-bottom: 4px; }
+.star-row { display: flex; }
+.star-row label { position: relative; width: 24px; height: 44px; overflow: hidden; color: var(--muted); cursor: pointer; }
+.star-row label[data-on] { color: var(--accent); }
+.star-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.star-row .star { position: absolute; top: 0; left: 0; width: 48px; font-size: 40px; line-height: 44px; text-align: center; pointer-events: none; }
+.star-row .star-right .star { left: -24px; }
+.star-row label:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stars:disabled label, .stars:disabled input { cursor: default; opacity: 0.5; }
+.stars:disabled input { opacity: 0; }
+.rating, .status-choice { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.rating p, .status-choice p { margin: 0; }
+.list > li.play { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; }

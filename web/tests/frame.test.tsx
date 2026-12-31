@@ -33,6 +33,9 @@ const title = {
   copies: [],
   photos: [],
   wishlist: [],
+  plays: [],
+  ratings: [],
+  statuses: [],
 };
 
 let page: ReturnType<typeof drawing>;
