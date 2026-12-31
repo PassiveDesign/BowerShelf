@@ -8,6 +8,8 @@ import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import asdict
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from statistics import median
 from typing import Any
 from uuid import uuid4
@@ -251,3 +253,98 @@ def test_speed_of_picking(
         timed("what 5,000 titles offer to narrow by", 20, offers),
     )
     assert all(taken < 300 for taken in measures), measures
+
+
+def seeded_games(app: FastAPI, account: Account, clock: FakeClock) -> None:
+    """The 10,000 games the large browser server has: with statuses, ratings, plays and hours."""
+    path = Path(__file__).parents[1] / "scripts" / "ci" / "seed.py"
+    spec = spec_from_file_location("seed", path)
+    assert spec is not None and spec.loader is not None
+    seed = module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    user = SignedInUser(account.user_id, "first", "First", True, 1, "")
+    with app.state.database.write() as connection:
+        writer = Writer(connection, user, clock.now(), app.state.registry)
+        with writer.indexing_once():
+            seed.games(writer, user)
+
+
+def test_speed_with_10000_games(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    seeded_games(app, account, clock)
+
+    def get(url: str) -> Any:
+        response = client.get(f"/api/v1{url}")
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def first_page(turn: int) -> None:
+        page = get("/titles?category=video_game&owned=true&offset=0&limit=100")
+        assert page["total"] == 10_000
+
+    def filtered(turn: int) -> None:
+        page = get(
+            "/titles?category=video_game&play_status=finished&sort=last_played&order=desc&limit=100"
+        )
+        assert page["total"] == 1000
+
+    def next_game(turn: int) -> None:
+        ids = get("/unsorted?category=video_game")["ids"]
+        assert len(ids) == 5000
+        assert get(f"/titles/{ids[turn]}")["id"] == ids[turn]
+
+    measures = (
+        timed("collection of 10,000 games, first page", 20, first_page),
+        timed("10,000 games by my status and last played", 20, filtered),
+        timed("the quick screen's next of 10,000 games", 20, next_game),
+    )
+    assert all(taken < 300 for taken in measures), measures
+
+
+def test_speed_of_confirming_10000_steam_games(
+    app: FastAPI, client: TestClient, account: Account
+) -> None:
+    job = str(uuid4())
+    with app.state.database.write() as connection:
+        connection.execute(
+            "INSERT INTO import_jobs (id, user_id, category, importer, owner, state, content,"
+            " changed_at) VALUES (?, ?, 'video_game', 'steam', ?, 'ready', 'invented', 0)",
+            (job, account.user_id, account.user_id),
+        )
+        for number in range(1, 10_001):
+            row = ImportRow(
+                number,
+                {},
+                name=f"Invented {number}",
+                row_key=f"steam:{number}",
+                like_key=f"steam:{number}",
+                quantity=1,
+                wants=(str(number),),
+                minutes=number % 600,
+                last_played=1_600_000_000 if number % 4 else None,
+            )
+            platform = "PC (Microsoft Windows)"
+            details = {"igdb_id": number, "platform": platform, "steam_id": number}
+            found = Found(str(number), "", row.name, 2015, [], details)
+            connection.execute(
+                "INSERT INTO import_job_rows (job_id, line, ref, row, found)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (job, number, str(number), json.dumps(asdict(row)), json.dumps(asdict(found))),
+            )
+
+    started = time.perf_counter()
+    preview = client.get(f"/api/v1/imports/jobs/{job}/preview")
+    looking = time.perf_counter() - started
+    assert preview.status_code == 200, preview.text
+    print(f"TIME preview an import of 10000 {looking * 1000:.0f}")
+    print(f"SIZE preview of 10000 {len(preview.content)} bytes")
+    body = {"digest": preview.json()["digest"], "add": list(range(1, 10_001))}
+
+    started = time.perf_counter()
+    reply = client.post(f"/api/v1/imports/jobs/{job}/confirm", json=body)
+    taken = time.perf_counter() - started
+    print(f"TIME confirm an import of 10000 {taken * 1000:.0f}")
+    assert reply.status_code == 201, reply.text
+    assert reply.json()["titles_added"] == 10_000
+    assert taken < 60

@@ -28,12 +28,12 @@ export default defineConfig({
     {
       name: "firefox",
       testMatch:
-        /(bgg-off|covers|games|old-app|picker|plays|reader|scan|pressings|lost|offline|statuses|still|types)\.spec\.ts/,
+        /(bgg-off|covers|games|old-app|picker|plays|reader|scan|pressings|lost|offline|statuses|steam|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
     },
     {
       name: "firefox-wide",
-      testMatch: /(covers|games|picker|plays|reader|scan|pressings|lost|statuses|still|types)\.spec\.ts/,
+      testMatch: /(covers|games|picker|plays|reader|scan|pressings|lost|statuses|steam|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
     },
   ],

@@ -495,52 +495,52 @@ export function AccountImport({
           busy={busy}
         />
       ) : (
-      <form className="block" onSubmit={start} noValidate>
-        <Field label={spec.account_label} hint={spec.hint}>
-          {(props) => (
-            <input
-              {...props}
-              value={account}
-              maxLength={100}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              onChange={(e) => setAccount(e.target.value)}
-            />
-          )}
-        </Field>
-        <div className="pair">
-          <Field label="Owner">
+        <form className="block" onSubmit={start} noValidate>
+          <Field label={spec.account_label} hint={spec.hint}>
             {(props) => (
-              <select {...props} value={owner} onChange={(e) => setOwner(e.target.value)}>
-                <option value="shared">Shared</option>
-                {users.map((person: User) => (
-                  <option key={person.id} value={person.id}>
-                    {person.display_name}
-                  </option>
-                ))}
-              </select>
+              <input
+                {...props}
+                value={account}
+                maxLength={100}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                onChange={(e) => setAccount(e.target.value)}
+              />
             )}
           </Field>
-          <Field label="Location">
-            {(props) => (
-              <select {...props} value={wanted} onChange={(e) => setWanted(e.target.value)}>
-                <option value="">Not set</option>
-                {locations.map((item: Location) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
-        <div>
-          <ServerButton type="submit" disabled={busy}>
-            Preview
-          </ServerButton>
-        </div>
-      </form>
+          <div className="pair">
+            <Field label="Owner">
+              {(props) => (
+                <select {...props} value={owner} onChange={(e) => setOwner(e.target.value)}>
+                  <option value="shared">Shared</option>
+                  {users.map((person: User) => (
+                    <option key={person.id} value={person.id}>
+                      {person.display_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Location">
+              {(props) => (
+                <select {...props} value={wanted} onChange={(e) => setWanted(e.target.value)}>
+                  <option value="">Not set</option>
+                  {locations.map((item: Location) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
+          <div>
+            <ServerButton type="submit" disabled={busy}>
+              Preview
+            </ServerButton>
+          </div>
+        </form>
       )}
       <NeedsConnection />
       <ErrorNote message={problem} />

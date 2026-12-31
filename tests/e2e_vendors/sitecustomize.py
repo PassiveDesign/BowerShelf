@@ -95,7 +95,69 @@ def _upc(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(200, json={"code": "OK", "items": items})
 
 
+# Steam. An account ``pretend-<n>`` owns 30 games numbered from n thousand, ``untimed-<n>`` the
+# same with no playing time, ``hidden`` shows nothing and ``nobody`` is not an account.
+_STEAM = 76_561_190_000_000_000  # below the range Steam gives to people
+_PC = "PC (Microsoft Windows)"
+
+
+def _steam(request: httpx2.Request) -> httpx2.Response:
+    params = request.url.params
+    if "ResolveVanityURL" in request.url.path:
+        word, _, digits = params["vanityurl"].partition("-")
+        kinds = {"pretend": 1, "untimed": 2, "hidden": 3}
+        if word not in kinds:
+            return httpx2.Response(200, json={"response": {"success": 42}})
+        account = str(_STEAM + int(digits or 0) * 10 + kinds[word])
+        return httpx2.Response(200, json={"response": {"success": 1, "steamid": account}})
+    number, kind = divmod(int(params["steamid"]) - _STEAM, 10)
+    if kind == 3:
+        return httpx2.Response(200, json={"response": {}})
+    games = []
+    for one in range(1, 31):
+        app = number * 1000 + one
+        name = f"Pretend Steam {app} Demo" if one == 25 else f"Pretend Steam {app}"
+        game: dict[str, Any] = {"appid": app, "name": name, "playtime_forever": 0}
+        if kind == 1 and one <= 3:
+            game |= {"playtime_forever": one * 90, "rtime_last_played": 1_600_000_000}
+        games.append(game)
+    return httpx2.Response(200, json={"response": {"game_count": 30, "games": games}})
+
+
+def _igdb_about_steam(request: httpx2.Request) -> httpx2.Response | None:
+    """Of each account's games, number 23 is two games, and 24 and 25 are not known.
+    A game here is its Steam number times ten, and one more.
+    """
+    path, question = request.url.path, request.content.decode()
+    if path.endswith("/external_game_sources"):
+        return httpx2.Response(200, json=[{"id": 7, "name": "Steam"}])
+    if path.endswith("/external_games"):
+        rows = [
+            {"uid": uid, "game": int(uid) * 10 + which}
+            for uid in re.findall(r'"([0-9]+)"', question)
+            if int(uid) % 1000 not in (24, 25)
+            for which in ((1, 2) if int(uid) % 1000 == 23 else (1,))
+        ]
+        return httpx2.Response(200, json=rows)
+    asked = re.search(r"where id = \(([0-9,]+)\)", question)
+    if asked is None:
+        return None
+    found = [
+        {
+            "id": game,
+            "name": f"Pretend Steam {game // 10}" + (" Remade" if game % 10 == 2 else ""),
+            "platforms": [{"name": _PC}],
+            "release_dates": [{"platform": {"name": _PC}, "y": 2015}],
+            "game_type": 0,
+        }
+        for game in map(int, asked[1].split(","))
+    ]
+    return httpx2.Response(200, json=found)
+
+
 def _igdb(request: httpx2.Request) -> httpx2.Response:
+    if (about := _igdb_about_steam(request)) is not None:
+        return about
     games: list[dict[str, Any]] = [
         {"id": number, "name": f"Pretend Video {number}", "platforms": [{"name": "Console One"}]}
         for number in (1, 2)
@@ -202,6 +264,7 @@ _HOSTS: dict[str, Callable[[httpx2.Request], httpx2.Response]] = {
     "boardgamegeek.com": _bgg,
     "api.upcitemdb.com": _upc,
     "api.igdb.com": _igdb,
+    "api.steampowered.com": _steam,
     "api.discogs.com": _discogs,
     "id.twitch.tv": lambda request: httpx2.Response(
         200, json={"access_token": "invented", "expires_in": 3600, "token_type": "bearer"}

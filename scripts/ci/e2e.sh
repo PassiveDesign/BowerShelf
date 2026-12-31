@@ -9,7 +9,7 @@ shift
 source_tree="${E2E_SOURCE:-$PWD}"
 run="bowershelf-e2e-$$"
 work="$(mktemp -d)"
-servers="main unknown big vendors covers old alone"
+servers="main unknown big vendors covers old alone games"
 
 fail() { echo "FAIL $1" >&2; exit 1; }
 
@@ -48,6 +48,9 @@ start() { # name port [docker run options]
 setup_code() {
     docker logs "$run-$1" 2>&1 | sed -n 's/.*BowerShelf setup code: \([0-9a-f]\{16\}\).*/\1/p'
 }
+
+# An invented key, for the pretend Steam. No page and no request may ever show it.
+steam_key=pretendsteamkey
 
 # The server, and only the server, is given the invented category.
 registry="$source_tree/server/bowershelf/categories/registry.py"
@@ -91,14 +94,17 @@ export E2E_VENDORS_URL=http://127.0.0.1:9103
 export E2E_COVERS_URL=http://127.0.0.1:9104
 export E2E_OLD_URL=http://127.0.0.1:9105
 export E2E_ALONE_URL=http://127.0.0.1:9107
+export E2E_GAMES_URL=http://127.0.0.1:9106
+export E2E_GAMES_CONTAINER="$run-games"
 export E2E_COVERS_CONTAINER="$run-covers"
 export E2E_BIG_CONTAINER="$run-big"
 export E2E_MAIN_CONTAINER="$run-main"
 
-# Seven new servers with empty data, and their setup codes. Run from the repository root.
+# Eight new servers with empty data, and their setup codes. Run from the repository root.
 start_all() {
     local code
-    start main 9100
+    # Has a key, so that the import page is there; nothing it asks can be reached.
+    start main 9100 -e "BOWERSHELF_STEAM_API_KEY=$steam_key"
     start unknown 9101 \
         -v "$source_tree/tests/dummy_category/stamps:/app/server/bowershelf/categories/stamps:ro" \
         -v "$work/registry.py:/app/server/bowershelf/categories/registry.py:ro"
@@ -107,18 +113,27 @@ start_all() {
     start vendors 9103 \
         -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
         -e BOWERSHELF_IGDB_CLIENT_ID=invented -e BOWERSHELF_IGDB_CLIENT_SECRET=invented \
+        -e "BOWERSHELF_STEAM_API_KEY=$steam_key" \
         -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
     # The same pretend vendors, with covers of books and board games switched on.
     start covers 9104 \
         -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
         -e BOWERSHELF_STORE_COVERS=openlibrary,bgg \
         -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
-    start old 9105 -v "$old_web:/app/web/dist:ro"
+    # An old app has playing times to live with, which only an import makes.
+    start old 9105 -v "$old_web:/app/web/dist:ro" \
+        -e BOWERSHELF_IGDB_CLIENT_ID=invented -e BOWERSHELF_IGDB_CLIENT_SECRET=invented \
+        -e "BOWERSHELF_STEAM_API_KEY=$steam_key" \
+        -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
     # Set up like "vendors", with one person only.
     start alone 9107 \
         -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
         -e BOWERSHELF_IGDB_CLIENT_ID=invented -e BOWERSHELF_IGDB_CLIENT_SECRET=invented \
+        -e "BOWERSHELF_STEAM_API_KEY=$steam_key" \
         -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
+    # Filled with 10,000 games.
+    start games 9106
+    E2E_GAMES_CODE="$(setup_code games)"
     E2E_OLD_CODE="$(setup_code old)"
     E2E_ALONE_CODE="$(setup_code alone)"
     E2E_MAIN_CODE="$(setup_code main)"
@@ -127,12 +142,12 @@ start_all() {
     E2E_VENDORS_CODE="$(setup_code vendors)"
     E2E_COVERS_CODE="$(setup_code covers)"
     for code in "$E2E_MAIN_CODE" "$E2E_UNKNOWN_CODE" "$E2E_BIG_CODE" "$E2E_VENDORS_CODE" \
-        "$E2E_COVERS_CODE" "$E2E_OLD_CODE" "$E2E_ALONE_CODE"; do
+        "$E2E_COVERS_CODE" "$E2E_OLD_CODE" "$E2E_ALONE_CODE" "$E2E_GAMES_CODE"; do
         [ -n "$code" ] || fail "no setup code in a log"
         echo "::add-mask::$code"
     done
     export E2E_MAIN_CODE E2E_UNKNOWN_CODE E2E_BIG_CODE E2E_VENDORS_CODE E2E_COVERS_CODE
-    export E2E_OLD_CODE E2E_ALONE_CODE
+    export E2E_OLD_CODE E2E_ALONE_CODE E2E_GAMES_CODE
 }
 
 start_all

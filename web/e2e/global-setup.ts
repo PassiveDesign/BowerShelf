@@ -42,16 +42,18 @@ async function prepare(server: Server): Promise<void> {
 
 export default async function globalSetup(): Promise<void> {
   mkdirSync(folder, { recursive: true });
-  const servers = ["main", "unknown", "big", "vendors", "covers", "old", "alone"] as const;
+  const servers = ["main", "unknown", "big", "vendors", "covers", "old", "alone", "games"] as const;
   for (const server of servers) {
     await prepare(server);
   }
-  execFileSync(
-    "docker",
-    ["exec", "-i", "-u", "12345:23456", process.env.E2E_BIG_CONTAINER!, "python", "-"],
-    {
-      input: readFileSync(fileURLToPath(new URL("../../scripts/ci/seed.py", import.meta.url))),
+  const seed = readFileSync(fileURLToPath(new URL("../../scripts/ci/seed.py", import.meta.url)));
+  for (const [container, what] of [
+    [process.env.E2E_BIG_CONTAINER!, "big"],
+    [process.env.E2E_GAMES_CONTAINER!, "games"],
+  ] as const) {
+    execFileSync("docker", ["exec", "-i", "-u", "12345:23456", container, "python", "-", what], {
+      input: seed,
       stdio: ["pipe", "inherit", "inherit"],
-    },
-  );
+    });
+  }
 }

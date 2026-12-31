@@ -188,6 +188,48 @@ const imports = (name: string, current: object | null, words: string, configured
   },
 });
 
+const row = (line: number, over: object = {}) => ({
+  line,
+  name: `Invented Game ${line}`,
+  match: "",
+  minutes: 90,
+  last_played: "2025-12-03",
+  reason: "",
+  options: [],
+  ...over,
+});
+const LIBRARY = {
+  digest: "invented-digest",
+  counts: {
+    ...{ rows: 4, same: 1, missing: 1, new: 1, joined: 0, choose: 1 },
+    ...{ unmatched: 1, apart: 0, left_out: 0, removed: 0 },
+  },
+  new: [row(1)],
+  joined: [],
+  choose: [row(2, { options: [{ id: "own", label: "Under Steam’s name: Invented Game 2" }] })],
+  unmatched: [row(3, { reason: "IGDB has no details for this game" })],
+  apart: [],
+  left_out: [],
+  removed: [],
+  missing: [{ name: "Invented Old Game" }],
+  untimed: true,
+  notes: [],
+  again: 1,
+};
+
+/** Steam's import page. The server has a key; what it would say is given to the browser. */
+async function steamImport(page: Page, current: object | null, words: string | RegExp) {
+  await page.route("**/api/v1/imports/jobs/current", (route) =>
+    route.fulfill({
+      json: current && job({ category: "video_game", importer: "steam", ...current }),
+    }),
+  );
+  await page.route("**/api/v1/imports/jobs/*/preview", (route) =>
+    route.fulfill({ json: LIBRARY }),
+  );
+  await at(page, "/t/video_game/import", page.getByText(words).first());
+}
+
 /** A scan's answer given to the browser, with both game categories to search by name. */
 async function gameScan(page: Page, title: string, shown: string): Promise<void> {
   const code = ean13();
@@ -363,6 +405,15 @@ const PLAYED: Screen[] = (["one", "two"] as const).flatMap((people): Screen[] =>
 
 export const SCREENS: Screen[] = [
   ...PLAYED,
+  { name: "steam form", open: (page) => steamImport(page, null, "I agree, ask Steam") },
+  { name: "steam preview", open: (page) => steamImport(page, {}, /imported before/) },
+  {
+    name: "steam done",
+    open: (page) => {
+      const result = { titles_added: 2, joined: 1, backlog: 1, unmatched: 1, refreshed: 0 };
+      return steamImport(page, { state: "done", result }, /beside a copy you had/);
+    },
+  },
   {
     name: "quick screen",
     open: async (page) => {

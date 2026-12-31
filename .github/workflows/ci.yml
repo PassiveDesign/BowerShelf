@@ -97,13 +97,15 @@ jobs:
       matrix:
         include:
           - name: chromium-phone
-            args: --project phone --grep-invert @old-app
+            args: --project phone --grep-invert "@old-app|@many"
           - name: chromium-desktop
-            args: --project desktop
+            args: --project desktop --grep-invert @many
           - name: firefox
             args: --project firefox --project firefox-wide --grep-invert @old-app
           - name: old-app
             args: old-app.spec.ts --project phone --project firefox
+          - name: many
+            args: many.spec.ts --project phone --project desktop
           - name: shots
             args: --project shots
           - name: lost-chromium

@@ -10,6 +10,7 @@ import { elsewhere, furnish, offline, SCREENS } from "./pages";
 import { png } from "./picture";
 import { played } from "./played";
 import { comparison, searched } from "./pressings";
+import { account, app, imported } from "./steam";
 import { standIns } from "./vendor-pictures";
 
 test.use({ storageState: state("main", "first") });
@@ -460,6 +461,74 @@ async function newThings(
   await seen(page.getByText("Waiting to upload"));
   await four("play-waiting");
   await page.context().setOffline(false);
+
+  await steamShots(server, people, page, four, seen);
+}
+
+/** Steam, in the order an import uses up its preview. */
+async function steamShots(
+  server: "alone" | "vendors",
+  people: "one" | "two",
+  page: Page,
+  four: (name: string, ready?: () => Promise<void>) => Promise<void>,
+  seen: (locator: ReturnType<Page["locator"]>) => Promise<void>,
+): Promise<void> {
+  const n = account();
+  const field = page.getByLabel("Steam id, profile address or custom name");
+  const ask = async (name: string) => {
+    await field.fill(name);
+    await page.getByRole("button", { name: "I agree, ask Steam" }).click();
+  };
+  const inSight = (locator: ReturnType<Page["locator"]>) => () =>
+    locator.first().scrollIntoViewIfNeeded();
+
+  await page.goto("/settings");
+  const check = page.getByRole("button", { name: "Check Steam" });
+  await seen(check);
+  await four("settings-steam", inSight(check));
+  await page.goto("/t/video_game/import");
+  await seen(field);
+  await four("steam-form");
+  await ask("hidden");
+  await expect(page.getByText(/Privacy Settings/).first()).toBeVisible({ timeout: 90_000 });
+  await four("steam-hidden");
+  await ask(`untimed-${n}`);
+  await expect(page.getByText(/may be hiding it/)).toBeVisible({ timeout: 90_000 });
+  await four("steam-untimed");
+  await page.getByRole("button", { name: "Start again" }).click();
+  await ask(`pretend-${n}`);
+  await expect(page.getByRole("heading", { name: /^New \(/ })).toBeVisible({ timeout: 90_000 });
+  await four("steam-preview");
+  const choice = page.getByRole("combobox", { name: new RegExp(`${app(n, 23)}(?![0-9])`) });
+  await choice.selectOption({ index: 1 });
+  await four("steam-choose", inSight(choice));
+  await page.getByRole("button", { name: /^Import [0-9]+ games/ }).click();
+  await expect(page.getByText(/beside a copy you had/)).toBeVisible({ timeout: 120_000 });
+  await four("steam-done");
+
+  if (people === "two") {
+    const other = await requests.newContext({
+      baseURL: url(server),
+      storageState: state(server, "second"),
+    });
+    await imported(await api(other), `pretend-${n}`);
+    await other.dispose();
+  }
+  const mine = await requests.newContext({
+    baseURL: url(server),
+    storageState: state(server, "first"),
+  });
+  const found = await (await api(mine)).get(`/titles?category=video_game&q=${app(n, 1)}`);
+  await mine.dispose();
+  await page.goto(`/title/${found.items[0].id}`);
+  const hours = page.getByText(/from Steam/);
+  await seen(hours);
+  await four("title-hours", inSight(hours));
+  await page.getByRole("button", { name: "Edit First’s copy" }).click();
+  const from = page.getByRole("combobox", { name: "Digital from" });
+  await seen(from);
+  await four("copy-digital");
+  await page.getByRole("button", { name: "Cancel" }).click();
 }
 
 for (const [server, people] of [
@@ -470,7 +539,7 @@ for (const [server, people] of [
     { browser, contextOptions },
     info,
   ) => {
-    test.setTimeout(600_000);
+    test.setTimeout(900_000);
     const context = await browser.newContext({
       ...contextOptions,
       ...info.project.use,

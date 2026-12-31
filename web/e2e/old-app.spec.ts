@@ -6,6 +6,7 @@ import { expect, request as requests, test, type Page } from "@playwright/test";
 
 import { api, named, openAdd, record, state, url } from "./helpers";
 import { phone, settled, upToDate } from "./offline";
+import { account, app, imported } from "./steam";
 
 test.setTimeout(240_000);
 
@@ -55,6 +56,9 @@ test("@old-app v1.4.0's app loses nothing against this server", async ({}, info)
   };
   await put(`/titles/${made.id}/rating`, { version: 0, half_stars: 9 });
   await put(`/titles/${game.id}/status`, { version: 0, status: "active" });
+  // Playing times and digital copies too, which an import makes.
+  const n = account();
+  await imported(home, `pretend-${n}`);
   await page.goto("/");
   await upToDate(page);
 
@@ -87,5 +91,8 @@ test("@old-app v1.4.0's app loses nothing against this server", async ({}, info)
   await expect(page.getByText("4 and a half stars").first()).toBeVisible();
   await page.goto(`/title/${game.id}`);
   await expect(page.getByRole("button", { name: "My status: Active" })).toBeVisible();
+  const brought = await home.get(`/titles?category=video_game&q=Pretend+Steam+${app(n, 1)}`);
+  await page.goto(`/title/${brought.items[0].id}`);
+  await expect(page.getByText(/1\.5 hours.*from Steam/)).toBeVisible();
   await device.done();
 });
