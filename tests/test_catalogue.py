@@ -466,6 +466,9 @@ def test_a_list_row_sums_up_its_copies(client: TestClient, app: FastAPI, account
         "lowest_price": {"cents": 500, "currency": "NZD"},
         "wanted_by": [account.user_id],
         "cover": None,
+        "last_played": None,
+        "ratings": [],
+        "statuses": [],
     }
 
 

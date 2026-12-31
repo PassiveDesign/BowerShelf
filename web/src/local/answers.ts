@@ -113,6 +113,13 @@ export function summary(held: Snapshot, title: TitleRecord): Summary {
     lowest_price: lowest(held, title.id),
     wanted_by: [...entriesOf(held, title.id)].sort(byId).map((entry) => entry.user_id),
     cover: coverOf(held, title),
+    last_played: held.playsOf.get(title.id)?.[0]?.played_on ?? null,
+    ratings: (held.ratingsOf.get(title.id) ?? []).flatMap(({ user_id, half_stars }) =>
+      half_stars === null ? [] : [{ user_id, half_stars }],
+    ),
+    statuses: (held.statusesOf.get(title.id) ?? []).flatMap(({ user_id, status }) =>
+      status === null ? [] : [{ user_id, status }],
+    ),
   };
 }
 
@@ -390,6 +397,9 @@ function title(held: Snapshot, id: string) {
     copies: copies.map(plain),
     photos: photosOfTitle(held, id).map(plain),
     wishlist: entriesOf(held, id).map(plain),
+    plays: held.playsOf.get(id) ?? [],
+    ratings: held.ratingsOf.get(id) ?? [],
+    statuses: held.statusesOf.get(id) ?? [],
   };
 }
 

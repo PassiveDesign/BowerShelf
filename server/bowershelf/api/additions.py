@@ -26,10 +26,12 @@ from bowershelf.api.catalogue import (
     live_title,
     write_title,
 )
+from bowershelf.api.plays import NewPlay, create_play
 from bowershelf.api.wishlist import NewEntry
 from bowershelf.barcodes import BarcodeError, normalise
 from bowershelf.categories.registry import Registry, RegistryDep
 from bowershelf.clock import ClockDep
+from bowershelf.config import Settings
 from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.security.sessions import CurrentUser
@@ -42,7 +44,7 @@ logger = logging.getLogger("bowershelf")
 
 MAX_ENTRIES = 100
 # The kinds that can be queued. Each is also the name of what history records.
-_TYPES = frozenset({"title", "copy", "wishlist", "scan"})
+_TYPES = frozenset({"title", "copy", "wishlist", "scan", "play"})
 
 
 class Addition(Body):
@@ -114,7 +116,7 @@ def _finish_scan(writer: Writer, scan_id: UUID | None, title_id: str) -> None:
 
 
 def _title(
-    writer: Writer, registry: Registry, currency: str, entry: Addition, result: Record
+    writer: Writer, registry: Registry, settings: Settings, entry: Addition, result: Record
 ) -> None:
     data = dict(entry.data)
     extras = FromScan.model_validate({k: data.pop(k) for k in ("scan_id",) if k in data})
@@ -124,7 +126,7 @@ def _title(
         _keep_location(writer, copy, result["notes"])
     if body.wishlist is not None:
         _required(body.wishlist.id)
-    title = write_title(writer, registry, body, currency)
+    title = write_title(writer, registry, body, settings.currency)
     category = registry.get(title["category"])
     assert category is not None  # noqa: S101 - just written
     for other in duplicates.same_titles(writer.connection, category, title):
@@ -134,7 +136,7 @@ def _title(
 
 
 def _copy(
-    writer: Writer, registry: Registry, currency: str, entry: Addition, result: Record
+    writer: Writer, registry: Registry, settings: Settings, entry: Addition, result: Record
 ) -> None:
     data = dict(entry.data)
     extras = CopyExtras.model_validate({k: data.pop(k) for k in ("scan_id", "seen") if k in data})
@@ -145,7 +147,7 @@ def _copy(
         raise api_error(422, "unknown_category", "There is no such type")
     _keep_location(writer, body, result["notes"])
     before = store.live_copies(writer.connection, title["id"])
-    copy = create_copy_of(writer, category, title["id"], body, currency)
+    copy = create_copy_of(writer, category, title["id"], body, settings.currency)
     if extras.seen is not None:
         seen = {str(copy_id) for copy_id in extras.seen}
         for other in before:
@@ -156,18 +158,18 @@ def _copy(
 
 
 def _wish(
-    writer: Writer, registry: Registry, currency: str, entry: Addition, result: Record
+    writer: Writer, registry: Registry, settings: Settings, entry: Addition, result: Record
 ) -> None:
     data = dict(entry.data)
     extras = FromScan.model_validate({k: data.pop(k) for k in ("scan_id",) if k in data})
     body = NewEntry.model_validate({**data, "id": entry.id})
     title = live_title(writer.connection, str(body.title_id))
-    create_entry(writer, title["id"], body, currency)
+    create_entry(writer, title["id"], body, settings.currency)
     _finish_scan(writer, extras.scan_id, title["id"])
 
 
 def _scan(
-    writer: Writer, registry: Registry, currency: str, entry: Addition, result: Record
+    writer: Writer, registry: Registry, settings: Settings, entry: Addition, result: Record
 ) -> None:
     body = NewScan.model_validate(entry.data)
     try:
@@ -190,7 +192,15 @@ def _scan(
     )
 
 
-_ADD = {"title": _title, "copy": _copy, "wishlist": _wish, "scan": _scan}
+def _play(
+    writer: Writer, registry: Registry, settings: Settings, entry: Addition, result: Record
+) -> None:
+    body = NewPlay.model_validate({**entry.data, "id": entry.id})
+    title = live_title(writer.connection, str(body.title_id))
+    create_play(writer, registry.get(title["category"]), body, True, settings.time_zone)
+
+
+_ADD = {"title": _title, "copy": _copy, "wishlist": _wish, "scan": _scan, "play": _play}
 
 
 def _refusal(record_id: str, error: HTTPException | ValidationError) -> dict[str, Any]:
@@ -227,7 +237,7 @@ def add_queued(
 ) -> dict[str, list[dict[str, Any]]]:
     if str(body.user_id) != user.id:
         raise api_error(409, "wrong_person", "Those were added by someone else")
-    currency = request.app.state.settings.currency
+    settings = request.app.state.settings
     results = []
     without: set[str] = set()  # titles in this request that did not get through
     for entry in body.entries:
@@ -256,7 +266,7 @@ def add_queued(
                         message="Its title has not been added yet",
                     )
                 else:
-                    _ADD[entry.type](writer, registry, currency, entry, result)
+                    _ADD[entry.type](writer, registry, settings, entry, result)
         except (HTTPException, ValidationError) as error:
             result = _refusal(record_id, error)
         except Exception:

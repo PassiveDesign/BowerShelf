@@ -30,6 +30,9 @@ const item: ListItem = {
     location_ids: [],
     lowest_price: null,
     wanted_by: [],
+    last_played: null,
+    ratings: [],
+    statuses: [],
     cover: null,
   },
 };

@@ -6,7 +6,10 @@ import type {
   Entry,
   Location,
   Photo,
+  Play,
+  Rating,
   Scan,
+  Status,
   TitleRecord,
   User,
 } from "../api/types";
@@ -32,6 +35,9 @@ export interface Snapshot {
   entriesOf: Map<string, Held<Entry>[]>; // by title
   photosOf: Map<string, Held<Photo>[]>; // by copy
   coverOf: Map<string, Cover>; // by title
+  playsOf: Map<string, Play[]>; // by title, the newest first
+  ratingsOf: Map<string, Rating[]>; // by title, by person
+  statusesOf: Map<string, Status[]>; // by title, by person
   locations: Map<string, Location>;
   users: User[];
   scans: Scan[];
@@ -77,6 +83,7 @@ function overlay(queue: readonly Queued[], known: ReadonlySet<string>, currency:
   const copies: Held<Copy>[] = [];
   const entries: Held<Entry>[] = [];
   const scans: Scan[] = [];
+  const plays: Play[] = [];
   const completed = new Set<string>(); // scans that an addition will clear
   let number = 0;
 
@@ -153,7 +160,15 @@ function overlay(queue: readonly Queued[], known: ReadonlySet<string>, currency:
       copy(entry, data, entry.id, String(data.title_id));
     } else if (entry.type === "wishlist") {
       wish(entry, data, entry.id, String(data.title_id));
-    } else if (!known.has(entry.id)) {
+    } else if (entry.type === "play") {
+      if (known.has(entry.id)) continue;
+      plays.push({
+        ...made(entry, entry.id),
+        title_id: String(data.title_id),
+        played_on: String(data.played_on ?? entry.queued_at.slice(0, 10)),
+        user_ids: [...((data.user_ids as string[] | undefined) ?? [entry.user_id])].sort(),
+      });
+    } else if (entry.type === "scan" && !known.has(entry.id)) {
       scans.push({
         ...made(entry, entry.id),
         user_id: entry.user_id,
@@ -164,7 +179,7 @@ function overlay(queue: readonly Queued[], known: ReadonlySet<string>, currency:
       });
     }
   }
-  return { titles, copies, entries, scans, completed };
+  return { titles, copies, entries, scans, plays, completed };
 }
 
 export function snapshot(
@@ -205,8 +220,24 @@ export function snapshot(
   const photosOf = grouped(of<Photo>("photo"), (photo) => photo.copy_id);
   for (const group of photosOf.values()) group.sort(byRow);
 
+  const playsOf = grouped(
+    [...plain<Play>("play"), ...added.plays].filter((play) => titles.has(play.title_id)),
+    (play) => play.title_id,
+  );
+  for (const group of playsOf.values()) {
+    group.sort((a, b) => compare(b.played_on, a.played_on) || byId(b, a));
+  }
+  const byPerson = <Record extends { title_id: string; user_id: string }>(records: Record[]) => {
+    const groups = grouped(records, (record) => record.title_id);
+    for (const group of groups.values()) group.sort((a, b) => compare(a.user_id, b.user_id));
+    return groups;
+  };
+
   return {
     titles,
+    playsOf,
+    ratingsOf: byPerson(plain<Rating>("rating")),
+    statusesOf: byPerson(plain<Status>("status")),
     copies: new Map(copies.map((copy) => [copy.id, copy])),
     copiesOf,
     entries: new Map(entries.map((entry) => [entry.id, entry])),

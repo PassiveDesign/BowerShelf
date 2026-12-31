@@ -265,6 +265,10 @@ def title_view(connection: sqlite3.Connection, title: Record, user: SignedInUser
             store.as_seen_by(connection, entry, user.id)
             for entry in store.live_entries(connection, title["id"])
         ],
+        "plays": store.live_plays(connection, title["id"]),
+        # Those taken back too: a save names the version it was made against.
+        "ratings": store.ratings_of(connection, title["id"]),
+        "statuses": store.statuses_of(connection, title["id"]),
     }
 
 

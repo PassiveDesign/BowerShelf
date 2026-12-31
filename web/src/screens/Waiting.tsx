@@ -19,6 +19,7 @@ const KINDS: Record<Queued["type"], string> = {
   copy: "Copy",
   wishlist: "Wishlist entry",
   scan: "Scanned barcode",
+  play: "Played",
 };
 
 const STATES: Record<Queued["state"], string> = {

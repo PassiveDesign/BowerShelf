@@ -37,6 +37,9 @@ const title: Title = {
   ],
   photos: [],
   wishlist: [],
+  plays: [],
+  ratings: [],
+  statuses: [],
 };
 
 vi.mock("../src/api/load", () => ({

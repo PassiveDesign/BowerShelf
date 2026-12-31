@@ -73,11 +73,37 @@ export interface TitleRecord extends Queueable {
   cover_photo_id: string | null;
 }
 
+/** That a title was played or read through, on one day. */
+export interface Play extends Queueable {
+  title_id: string;
+  played_on: string; // YYYY-MM-DD
+  user_ids: string[];
+}
+
+/** One person's rating of a title; `half_stars` null once taken back. */
+export interface Rating extends Versioned {
+  title_id: string;
+  user_id: string;
+  half_stars: number | null; // 1 to 10
+}
+
+/** One person's status of a title; null once cleared. */
+export interface Status extends Versioned {
+  title_id: string;
+  user_id: string;
+  status: string | null;
+  set_at: string;
+}
+
 export interface Title extends TitleRecord {
   cover: CoverRef | null;
   copies: Copy[];
   photos: Photo[];
   wishlist: Entry[];
+  plays: Play[];
+  /** Those taken back too: a save names the version it was made against. */
+  ratings: Rating[];
+  statuses: Status[];
 }
 
 export interface Summary {
@@ -88,6 +114,9 @@ export interface Summary {
   lowest_price: { cents: number; currency: string } | null;
   wanted_by: string[];
   cover: CoverRef | null;
+  last_played: string | null;
+  ratings: { user_id: string; half_stars: number }[];
+  statuses: { user_id: string; status: string }[];
 }
 
 export interface ListItem extends TitleRecord {
@@ -458,7 +487,7 @@ export interface SyncPage {
   remaining: number;
 }
 
-export type AdditionType = "title" | "copy" | "wishlist" | "scan";
+export type AdditionType = "title" | "copy" | "wishlist" | "scan" | "play";
 
 export interface Addition {
   type: AdditionType;

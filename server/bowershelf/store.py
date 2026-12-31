@@ -232,6 +232,32 @@ def live_plays(connection: sqlite3.Connection, title_id: str) -> list[Record]:
     return [_from_row(connection, "play", row) for row in rows]
 
 
+def list_plays(
+    connection: sqlite3.Connection, title_id: str | None, limit: int, offset: int
+) -> tuple[list[Record], int]:
+    """Plays of one title or of all, the newest first."""
+    where, values = "deleted_at IS NULL", []
+    if title_id is not None:
+        where, values = where + " AND title_id = ?", [title_id]
+    total = connection.execute(f"SELECT COUNT(*) FROM plays WHERE {where}", values).fetchone()[0]  # noqa: S608
+    rows = connection.execute(
+        f"SELECT * FROM plays WHERE {where}"  # noqa: S608 - fixed fragments
+        " ORDER BY played_on DESC, created_at DESC, id DESC LIMIT ? OFFSET ?",
+        (*values, limit, offset),
+    ).fetchall()
+    return [_from_row(connection, "play", row) for row in rows], total
+
+
+def owned(connection: sqlite3.Connection, title_id: str, *, ever: bool = False) -> bool:
+    """Whether a title has a copy. ``ever``: one deleted since counts too."""
+    live = "" if ever else " AND deleted_at IS NULL"
+    row = connection.execute(
+        f"SELECT 1 FROM copies WHERE title_id = ?{live} LIMIT 1",  # noqa: S608 - fixed text
+        (title_id,),
+    ).fetchone()
+    return row is not None
+
+
 def ratings_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:
     """Everybody's rating of a title, those taken back included."""
     rows = connection.execute(
@@ -517,6 +543,9 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
             "lowest_price": None,
             "wanted_by": [],
             "cover": None,
+            "last_played": None,
+            "ratings": [],
+            "statuses": [],
         }
         for title_id in title_ids
     }
@@ -546,6 +575,23 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
         ids,
     ):
         found[row["title_id"]]["wanted_by"].append(row["user_id"])
+    for row in connection.execute(
+        "SELECT title_id, MAX(played_on) AS day FROM plays"  # noqa: S608 - only placeholders
+        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)}) GROUP BY title_id",
+        ids,
+    ):
+        found[row["title_id"]]["last_played"] = row["day"]
+    for table, column, name in (
+        ("ratings", "half_stars", "ratings"),
+        ("statuses", "status", "statuses"),
+    ):
+        for row in connection.execute(
+            f"SELECT title_id, user_id, {column} AS value FROM {table}"  # noqa: S608 - fixed names
+            f" WHERE deleted_at IS NULL AND {column} IS NOT NULL AND title_id IN ({_marks(ids)})"
+            " ORDER BY user_id",
+            ids,
+        ):
+            found[row["title_id"]][name].append({"user_id": row["user_id"], column: row["value"]})
     photos: dict[str, list[str]] = {}
     for row in connection.execute(
         "SELECT c.title_id, p.id FROM photos p JOIN copies c ON c.id = p.copy_id"  # noqa: S608
