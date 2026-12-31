@@ -206,6 +206,27 @@ describe("starting again", () => {
     }
   });
 
+  /** The picks as letters, with `*` where "Starting again" is said; chance always gives 0. */
+  function spelled(...stages: [ids: string, times: number][]) {
+    let memory: Memory = NOTHING;
+    return stages.flatMap(([letters, times]) => {
+      const ids = [...letters];
+      return Array.from({ length: times }, () => {
+        const { id, again } = choose(ids, memory, () => 0)!;
+        memory = appeared(ids, memory, id);
+        return again ? `${id}*` : id;
+      });
+    });
+  }
+
+  it("is not said mid-round when a title has been added", () => {
+    expect(spelled(["ABC", 4], ["ABCN", 5]).join(" ")).toBe("A B C A* N B C A* B");
+  });
+
+  it("is said once, not twice running, after widening", () => {
+    expect(spelled(["AB", 3], ["ABCD", 6]).join(" ")).toBe("A B A* C D B A* B C");
+  });
+
   it("keeps the old rule for a memory written by the version before", () => {
     const memory = { shown: { a: 1, b: 1 }, last: "a" };
     expect(choose(["a", "b"], memory, () => 0)!.again).toBe(true);

@@ -149,6 +149,18 @@ describe("plays on a title's page", () => {
     expect(button("Played")!.disabled).toBe(false);
   });
 
+  it("says offline that only Edit and Delete need a connection, below the plays", async () => {
+    link.set("offline");
+    await draw([play("a", "2026-01-02", ["u1"])]);
+    const note = () =>
+      [...page.box.querySelectorAll("p")].find((one) => /connection/.test(one.textContent!));
+    expect(note()!.textContent).toBe("Edit and Delete need a connection");
+    const list = page.box.querySelector("ul.list")!;
+    expect(list.compareDocumentPosition(note()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await act(async () => link.set("online"));
+    expect(note()).toBeUndefined();
+  });
+
   it("keeps at least one person in the sheet", async () => {
     await draw([]);
     await page.press(button("Another day or people"));

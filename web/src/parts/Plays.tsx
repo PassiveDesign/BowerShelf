@@ -6,13 +6,14 @@ import type { Play, Title, User } from "../api/types";
 import type { PlaySpec } from "../categories/contract";
 import { newId } from "../forms/drafts";
 import { showDay, today } from "../lib/days";
+import { useLink } from "../local/link";
 import { personName } from "../people";
 import { useSession } from "../session";
 import { Confirm } from "./Confirm";
 import { ErrorNote } from "./ErrorNote";
 import { PlayButton } from "./PlayButton";
 import { usePlay } from "./playing";
-import { NeedsConnection, ServerButton } from "./ServerButton";
+import { ServerButton } from "./ServerButton";
 import { Sheet } from "./Sheet";
 import { useUndo } from "./useUndo";
 
@@ -152,6 +153,7 @@ export function Plays({
   const [deleting, setDeleting] = useState<Play | null>(null);
   const [all, setAll] = useState(false);
   const undo = useUndo(onChanged);
+  const offline = useLink().state !== "online";
   const shown = all ? title.plays : title.plays.slice(0, FIRST);
 
   return (
@@ -164,7 +166,6 @@ export function Plays({
           Another day or people
         </button>
       </div>
-      {title.plays.length ? <NeedsConnection /> : null}
       <ul className="list">
         {shown.map((play) => {
           const what = `the ${spec.times[0]} of ${showDay(play.played_on)} by ${names(users, play.user_ids)}`;
@@ -196,6 +197,10 @@ export function Plays({
           );
         })}
       </ul>
+      {offline && title.plays.length ? (
+        // Recording works offline, so the line names what does not, below the plays.
+        <p className="muted">Edit and Delete need a connection</p>
+      ) : null}
       {!all && title.plays.length > FIRST ? (
         <div className="actions">
           <button type="button" onClick={() => setAll(true)}>

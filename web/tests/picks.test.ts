@@ -27,7 +27,7 @@ describe("what has been shown", () => {
     await signIn("u1");
     await remember("u1", "vinyl", add("a"));
     await closeCopy();
-    expect(await recall("u1", "vinyl")).toEqual({ shown: { a: 1 }, last: "a", level: 0 });
+    expect(await recall("u1", "vinyl")).toEqual({ shown: { a: 1 }, last: "a", since: ["a"] });
   });
 
   it("is kept apart for two accounts on one device, and for two types", async () => {

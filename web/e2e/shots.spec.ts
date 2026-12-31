@@ -391,7 +391,11 @@ async function newThings(
         await ready();
         await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
         await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: `shots/${name}-${people}-${width}-${scheme}.png` });
+        // A sheet fades in: the picture is of it once it has arrived.
+        await page.screenshot({
+          path: `shots/${name}-${people}-${width}-${scheme}.png`,
+          animations: "disabled",
+        });
       }
     }
   };

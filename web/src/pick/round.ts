@@ -5,12 +5,22 @@
 export interface Memory {
   shown: Record<string, number>;
   last: string | null;
-  /** How often the last had been shown before that. Missing in an older version's memory. */
-  level?: number;
+  /** What has appeared since "Starting again" was last due. Missing in an older version's memory. */
+  since?: readonly string[];
 }
 export const NOTHING: Memory = { shown: {}, last: null };
 
 const times = (memory: Memory, id: string) => memory.shown[id] ?? 0;
+
+/**
+ * Whether showing `id` starts again: it has appeared since that was last said, so it is never
+ * said twice in one time through. An older memory does not say: then only when all are even.
+ */
+function startsAgain(ids: readonly string[], memory: Memory, id: string): boolean {
+  if (memory.since) return memory.since.includes(id);
+  const first = times(memory, ids[0]!);
+  return first > 0 && ids.every((one) => times(memory, one) === first);
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 const LONG = 365; // days: played longer ago than this counts as never
@@ -35,9 +45,6 @@ export function choose(
   today = "",
 ) {
   if (!ids.length) return null;
-  const all = ids.map((id) => times(memory, id));
-  const least = all.reduce((a, b) => Math.min(a, b));
-  const most = all.reduce((a, b) => Math.max(a, b));
   // Never the same twice running, unless it is the only one.
   const others = ids.length > 1 ? ids.filter((id) => id !== memory.last) : ids;
   const fewest = others.reduce((low, id) => Math.min(low, times(memory, id)), Infinity);
@@ -49,18 +56,15 @@ export function choose(
     let left = drawn * weights.reduce((sum, one) => sum + one, 0);
     id = pool[weights.findIndex((one) => (left -= one) < 0)] ?? pool[pool.length - 1]!;
   }
-  // A new round begins with the first that repeats what was shown more often than the last
-  // pick had been. An older memory does not say: then only when all are even.
-  const again =
-    memory.level === undefined
-      ? least > 0 && least === most
-      : fewest > 0 && fewest > memory.level;
-  return { id, again };
+  return { id, again: startsAgain(ids, memory, id) };
 }
 
 /** `id` has appeared. It now counts as shown in the round that `ids` are in. */
 export function appeared(ids: readonly string[], memory: Memory, id: string): Memory {
   const most = ids.reduce((high, one) => Math.max(high, times(memory, one)), 0);
   const count = Math.max(times(memory, id) + 1, most);
-  return { shown: { ...memory.shown, [id]: count }, last: id, level: times(memory, id) };
+  // An older memory's time through is what is up with the most.
+  const before = memory.since ?? ids.filter((one) => most > 0 && times(memory, one) === most);
+  const since = startsAgain(ids, memory, id) ? [id] : [...new Set([...before, id])];
+  return { shown: { ...memory.shown, [id]: count }, last: id, since };
 }
