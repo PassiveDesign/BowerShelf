@@ -64,6 +64,13 @@ background, one call at a time:
   later), `NoAccount`, `Hidden` or `Unreadable`. A row's `wants[0]` is the service's id.
 - `join(listings)` puts the parts together as `Collected`: rows, notes, and `doubtful`, the starts of
   `like_key` whose absence says nothing. An empty or partial reply must never make things look removed.
+- `details_vendor`, `messages`, `most`, `statement` and `only_with_key` say who is asked about the rows, the
+  words for failures, the most rows, what a person is told first, and whether it is offered without a key.
+- `library` (a `LibrarySpec`) makes it somebody's own games, imported again and again: the digital copy each
+  gets, the title detail that keeps the service's id, which rows are set apart, and `matched_field`, the detail
+  that says it is known what a title is (until then it is looked up later).
+- `no_place` on a `Category` says which copies are nowhere and so are not asked about a location; in the web
+  module `hides(details)` names the fields such a copy does not have.
 - `cached(access, refs)` makes no call. `fetch(access, refs)` asks for at most `batch` ids in one call.
 - The account's name must go nowhere but to the service: not into the database, a log or a message.
 

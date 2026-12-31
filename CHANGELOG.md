@@ -8,6 +8,9 @@
 - **Video game statuses:** Backlog, Active, Shelved, Finished or Abandoned, for each person, with a quick screen to
   go through the games that have none.
 - Sort by last played or by my rating; filter by rating and status. Lists show my rating and status.
+- **Import from Steam** (with `BOWERSHELF_STEAM_API_KEY`): your own PC games as digital copies, with hours played and
+  last played. Importing again refreshes them; nothing is deleted or overwritten. See [docs/STEAM.md](docs/STEAM.md).
+- **Digital copies** from Steam and other shops, without completeness, condition or location.
 - **The picker** can favour what was not played lately, and can be narrowed by status.
 - Fixed: "Starting again" is said at the right pick after filters were narrowed and widened, and a list that empties
   while a title loads says that nothing matches.

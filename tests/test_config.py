@@ -12,12 +12,14 @@ def test_lookup_settings_are_read_and_kept_out_of_repr(tmp_path: Path) -> None:
         "BOWERSHELF_IGDB_CLIENT_ID": "",
         "BOWERSHELF_IGDB_CLIENT_SECRET": "   ",
         "BOWERSHELF_BGG_TOKEN": "other-invented",
+        "BOWERSHELF_STEAM_API_KEY": "more-invented",
     }
     settings = load_settings(env, tmp_path)
     assert settings.contact_email == "owner@example.test"
     assert settings.lookup_keys == {
         "BOWERSHELF_DISCOGS_TOKEN": "invented-key",
         "BOWERSHELF_BGG_TOKEN": "other-invented",
+        "BOWERSHELF_STEAM_API_KEY": "more-invented",
     }
     assert "invented" not in repr(settings)
 

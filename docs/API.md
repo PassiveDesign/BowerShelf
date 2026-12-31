@@ -1,7 +1,7 @@
-# API, version 1.4.0
+# API, version 1.5.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.4.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.5.0"}`.
 
 ## Accounts and sessions
 
@@ -298,7 +298,9 @@ A service that cannot be reached uses up no tries: its covers wait and are asked
 ### Importing an account's collection
 
 `GET /api/v1/categories` lists, for each category, `accounts`: `{key, label, hint, service, account_label}`.
-The one is `bgg`, of category `board_game`. Asking takes longer than a request should, so the server works on
+There are `bgg`, of category `board_game`, and `steam`, of `video_game`. An entry also has `library` (it lists
+somebody's own games, to be brought in again and again), `statement` (what to tell the person first),
+`only_with_key` and `configured`. Asking takes longer than a request should, so the server works on
 a **job** and the client asks after it. Each person has at most one, and sees only their own.
 
 | Request | Body | Result |
@@ -320,6 +322,23 @@ a **job** and the client asks after it. Each person has at most one, and sees on
 - `account` is 1 to 100 characters. It is held in memory until the collection has arrived, and is never
   stored or logged.
 - `namesake` marks a game whose name is here on a title with no id to match. A finished job is kept for a day.
+
+A **library** (`steam`) differs:
+
+- Starting takes `agreed: true` (else 422 `update_needed`), once the person has read `statement`. `owner` must be
+  the person signed in (422 `own_only`), no location is taken, and `account` is a Steam id, profile address or
+  custom name, 1 to 200 characters.
+- The preview is `{counts, new, joined, choose, unmatched, apart, left_out, removed, missing, untimed, notes,
+  again, digest}`. A row is `{line, name, match, minutes, last_played, reason, options: [{id, label}]}`; rows
+  imported before are only counted, as `same`. `untimed` is true when no game has any time or date.
+- Confirm takes `digest`, `add: [line]`, `choices: {line: option id}` for each added row that has `options`, and
+  `backlog` (default true: games never played get Backlog). It answers `{batch_id, titles_added, added, joined,
+  backlog, refreshed, unmatched}`.
+
+What an import brings in shows as ordinary records: a copy with `details.digital` (`steam`, `gog`, `epic`,
+`xbox`, `playstation`, `nintendo` or `other`), which has no completeness, condition or location; the title's
+`details.steam_id`; and `playtimes` on the title, one per person and app: `{user_id, source, ref, minutes,
+last_played_on}`. Playing times are written by imports only. They are not plays.
 
 ## Wishlists
 
@@ -406,7 +425,8 @@ A stale delete has empty `yours` and `conflicts`.
 - There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
   `photo`, `wishlist`, `cover` (`title_id`, `source`, `ref`, `width`, `height`), `scan`, `duplicate`
   (`kind`, `first_id`, `second_id`), `play` (`title_id`, `played_on`, `user_ids`), `rating` (`title_id`, `user_id`,
-  `half_stars`) or `status` (`title_id`, `user_id`, `status`, `set_at`). Pass over a `type` you do not know. A restore is an `upsert`. Wishlist marks are not in the feed.
+  `half_stars`), `status` (`title_id`, `user_id`, `status`, `set_at`) or `playtime` (`title_id`, `user_id`,
+  `source`, `ref`, `minutes`, `last_played_on`, `grew_at`). Pass over a `type` you do not know. A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
 - Leave out `since` (or send `0`) to start from the beginning.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.

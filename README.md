@@ -83,6 +83,7 @@ Set these in the environment, or copy `.env.example` to `.env` beside `docker-co
 | `BOWERSHELF_IGDB_CLIENT_ID` | none | The client ID of your Twitch application, for video games |
 | `BOWERSHELF_IGDB_CLIENT_SECRET` | none | The secret of the same application |
 | `BOWERSHELF_BGG_TOKEN` | none | Your BoardGameGeek token, for board games |
+| `BOWERSHELF_STEAM_API_KEY` | none | Your Steam Web API key, for **Import from Steam** |
 | `BOWERSHELF_CONTACT_EMAIL` | none | Told to Open Library, MusicBrainz and the Cover Art Archive, which ask for a contact |
 | `BOWERSHELF_STORE_COVERS` | none | `openlibrary`, `bgg` or both, comma-separated: keep their covers. Without `bgg`, no BoardGameGeek picture is loaded at all. See [Saved covers](#saved-covers) |
 
@@ -219,6 +220,23 @@ On BoardGameGeek, mark the games you have as **owned**. In BowerShelf open **Boa
   collection has arrived, start again.
 - At most 2,000 entries.
 
+## Importing from Steam
+
+Get a key at <https://steamcommunity.com/dev/apikey> (it asks for a domain name) and set it as
+`BOWERSHELF_STEAM_API_KEY`. It is personal and confidential, and one key serves everybody on your server. Then
+open **Video games**, **Add**, **Import from Steam instead**, and give your Steam id, profile address or custom
+name. Your game details must be public while the import runs. Never enter a Steam password.
+
+- **What comes in:** the PC games you own, played free ones included, as your own digital copies, with hours
+  played and last played. A game that is here already, boxed, gets a digital copy beside it.
+- **What is stored:** the games, hours, dates and Steam's numbers, on your server only. Not your account.
+- A game never played gets the status Backlog, unless you set one before. The rest wait on the quick screen.
+- Importing again adds new games and refreshes hours. It never deletes and never overwrites what you changed.
+- Digital copies from other shops (GOG, Epic, Xbox, PlayStation, Nintendo, another) are chosen by hand, under
+  **Digital from** on a copy.
+
+More in [docs/STEAM.md](docs/STEAM.md). BowerShelf is not affiliated with, or endorsed by, Valve.
+
 ## Upgrading
 
 See [docs/UPGRADE.md](docs/UPGRADE.md). BowerShelf makes a backup before it changes the database.
@@ -228,6 +246,7 @@ See [docs/UPGRADE.md](docs/UPGRADE.md). BowerShelf makes a backup before it chan
 - [HTTPS](docs/HTTPS.md)
 - [Backup and restore](docs/BACKUP.md)
 - [Upgrading](docs/UPGRADE.md)
+- [Steam: what is fetched and kept](docs/STEAM.md)
 - [API](docs/API.md)
 - [Adding a type](docs/CATEGORIES.md)
 - [Changelog](CHANGELOG.md)
