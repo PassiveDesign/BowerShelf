@@ -54,6 +54,10 @@ END = (
     "Added",
     "Title ID",
     "Copy ID",
+    "Last played",
+    "Times played",
+    "Ratings",
+    "Statuses",
 )
 
 
@@ -82,6 +86,11 @@ def _text(value: Any) -> str:
     if isinstance(value, dict):
         return " ".join(_text(item) for item in value.values())
     return str(value)
+
+
+def stars(half_stars: int) -> int | float:
+    """3.5 for seven half stars, 4 for eight."""
+    return half_stars // 2 if half_stars % 2 == 0 else half_stars / 2
 
 
 def clean_up(config_dir: Path) -> None:
@@ -176,6 +185,25 @@ class Export:
     def locations(self) -> dict[str, str]:
         return {place["id"]: place["name"] for place in store.list_locations(self.db)}
 
+    def opinions(self, title_id: str) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
+        """Each person's rating, in half stars, and status of a title, in the order of people.
+        Those taken back are left out.
+        """
+        order = {person: number for number, person in enumerate(self.people())}
+        ratings = [
+            (row["user_id"], row["half_stars"])
+            for row in store.ratings_of(self.db, title_id)
+            if row["half_stars"] is not None
+        ]
+        statuses = [
+            (row["user_id"], row["status"])
+            for row in store.statuses_of(self.db, title_id)
+            if row["status"] is not None
+        ]
+        ratings.sort(key=lambda item: order.get(item[0], len(order)))
+        statuses.sort(key=lambda item: order.get(item[0], len(order)))
+        return ratings, statuses
+
     def title_ids(self, category: str | None = None) -> list[str]:
         rows = self.db.execute(
             "SELECT id FROM titles WHERE deleted_at IS NULL AND (?1 IS NULL OR category = ?1)"
@@ -238,6 +266,7 @@ class _Everything:
     def title(self, title_id: str) -> dict[str, Any]:
         record = self.export.title(title_id)
         category = self.export.registry.get(record["category"])
+        ratings, statuses = self.export.opinions(title_id)
         return {
             **_public(record),
             "category_label": category.label if category else record["category"],
@@ -252,6 +281,22 @@ class _Everything:
                     "notes": entry["notes"],
                 }
                 for entry in store.live_entries(self.export.db, title_id)
+            ],
+            "plays": [
+                {
+                    "id": play["id"],
+                    "played_on": play["played_on"],
+                    "people": [self.people.get(person) for person in play["user_ids"]],
+                    "person_ids": play["user_ids"],
+                }
+                for play in store.live_plays(self.export.db, title_id)
+            ],
+            "ratings": [
+                {"person": self.people.get(person), "stars": stars(value)}
+                for person, value in ratings
+            ],
+            "statuses": [
+                {"person": self.people.get(person), "status": value} for person, value in statuses
             ],
         }
 
@@ -350,6 +395,7 @@ def _rows(export: Export, category: Category) -> Generator[list[str]]:
     people = export.people()
     places = export.locations()
     yield header(category)
+    words = {spec.key: spec.label for spec in category.statuses}
     for title_id in export.title_ids(category.key):
         title = export.title(title_id)
         wanted = [
@@ -357,6 +403,14 @@ def _rows(export: Export, category: Category) -> Generator[list[str]]:
         ]
         start = [title["name"], title["year"], title["barcodes"]]
         start += [title["details"].get(key) for key, _ in title_fields]
+        plays = store.live_plays(export.db, title_id)
+        ratings, statuses = export.opinions(title_id)
+        of_title: list[Any] = [
+            plays[0]["played_on"] if plays else None,
+            len(plays) if category.plays else None,
+            [f"{people.get(person, '')}: {stars(value)}" for person, value in ratings],
+            [f"{people.get(person, '')}: {words.get(value, value)}" for person, value in statuses],
+        ]
         copies: list[store.Record | None] = [*store.live_copies(export.db, title_id)]
         for copy in copies or [None]:
             if copy is None:
@@ -377,7 +431,7 @@ def _rows(export: Export, category: Category) -> Generator[list[str]]:
                 ]
                 photos = len(store.live_photos(export.db, copy["id"]))
                 added, copy_id = copy["created_at"], copy["id"]
-            row = [*start, *held, wanted, photos, added, title_id, copy_id]
+            row = [*start, *held, wanted, photos, added, title_id, copy_id, *of_title]
             yield [safe(_text(value)) for value in row]
 
 

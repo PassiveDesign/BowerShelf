@@ -504,3 +504,58 @@ def test_saved_covers_are_not_exported(
     hidden = (*covers_made, "covers", "geekdo", "covers.openlibrary.org", '"source"')
     for word in hidden:
         assert word not in everything, word
+
+
+def test_plays_ratings_and_statuses_are_in_both_forms(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    person = {"username": "second", "display_name": "Second", "password": PASSPHRASE}
+    second = client.post("/api/v1/users", json=person).json()["id"]
+    game = add(
+        client,
+        record_body("Played Game", category="video_game", details={"platform": "Console One"}),
+    )
+    path = f"/api/v1/titles/{game['id']}"
+    for day, people in (("2025-05-01", [account.user_id]), ("2025-06-02", [second])):
+        body = {"title_id": game["id"], "played_on": day, "user_ids": people}
+        assert client.post("/api/v1/plays", json=body).status_code == 201
+    with make_client(app) as other:
+        signed = {"username": "second", "password": PASSPHRASE}
+        assert other.post("/api/v1/session", json=signed).status_code == 200
+        other.put(f"{path}/rating", json={"version": 0, "half_stars": 8})
+        other.put(f"{path}/status", json={"version": 0, "status": "active"})
+        # Taken back: it is in neither export.
+        other.put(f"{path}/status", json={"version": 1, "status": None})
+    client.put(f"{path}/rating", json={"version": 0, "half_stars": 7})
+    client.put(f"{path}/status", json={"version": 0, "status": "finished"})
+
+    _, document = archive(client)
+    [title] = document["titles"]
+    assert [(p["played_on"], p["people"]) for p in title["plays"]] == [
+        ("2025-06-02", ["Second"]),
+        ("2025-05-01", ["First"]),
+    ]
+    assert title["plays"][1]["person_ids"] == [account.user_id]
+    assert title["ratings"] == [{"person": "First", "stars": 3.5}, {"person": "Second", "stars": 4}]
+    assert title["statuses"] == [{"person": "First", "status": "finished"}]
+
+    header, [row] = table(client, "video_game")
+    assert header[-4:] == ["Last played", "Times played", "Ratings", "Statuses"]
+    assert header[-5] == "Copy ID"
+    assert [row[name] for name in header[-4:]] == [
+        "2025-06-02",
+        "2",
+        "First: 3.5; Second: 4",
+        "First: Finished",
+    ]
+
+
+def test_a_title_with_nothing_to_say_has_empty_columns(
+    client: TestClient, account: Account
+) -> None:
+    add(client, record_body())
+    add(client, card_body())
+    _, [record] = table(client, "vinyl")
+    assert [record[name] for name in END[-4:]] == ["", "0", "", ""]
+    _, [card] = table(client, "magic")
+    assert card["Times played"] == ""
