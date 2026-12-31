@@ -6,13 +6,14 @@ is only ever shown to the person who started it.
 
 import json
 import sqlite3
+from datetime import tzinfo
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import Field, StringConstraints
 
-from bowershelf import imports, search
+from bowershelf import imports, library_import, search
 from bowershelf.api.catalogue import Body, CategoryKey, Owner
 from bowershelf.api.imports import (
     check_location,
@@ -24,7 +25,8 @@ from bowershelf.api.imports import (
 from bowershelf.api.lookups import AccessDep, answering
 from bowershelf.categories.contract import AccountImport, Category, Several
 from bowershelf.categories.registry import Registry, RegistryDep
-from bowershelf.clock import ClockDep
+from bowershelf.clock import Clock, ClockDep
+from bowershelf.config import zone
 from bowershelf.db import DatabaseDep
 from bowershelf.errors import api_error
 from bowershelf.import_jobs import ImportJobs, NotReady, Taken, Working
@@ -38,10 +40,12 @@ _Key = Annotated[str, StringConstraints(max_length=64)]
 _Account = Annotated[
     str,
     StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f\x7f-\x9f]*$"
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f-\x9f]*$"
     ),
 ]
-_Lines = Annotated[list[int], Field(max_length=10_000)]
+_NAME_LENGTH = 100  # of a username; a library is also named by its page's address
+_Lines = Annotated[list[int], Field(max_length=20_000)]
+_Choice = Annotated[str, StringConstraints(max_length=64)]
 
 
 class Start(Body):
@@ -51,6 +55,8 @@ class Start(Body):
     account: _Account
     owner: Owner
     location_id: UUID | None = None
+    # That the person has read what a library import fetches and keeps.
+    agreed: bool = False
 
 
 class Confirm(Body):
@@ -58,6 +64,8 @@ class Confirm(Body):
     digest: Annotated[str, StringConstraints(max_length=64)]
     add: _Lines = Field(default_factory=list)
     change: _Lines = Field(default_factory=list)
+    choices: dict[int, _Choice] = Field(default_factory=dict, max_length=20_000)
+    backlog: bool = True  # false: the import sets no status
 
 
 def _jobs(request: Request) -> ImportJobs:
@@ -113,6 +121,15 @@ def start(
         response.status_code = 200
         return held
     category, spec = _importer(registry, body.category, body.importer)
+    if spec.library is not None:
+        # An older app would draw another page for it, which cannot say what is kept.
+        if not body.agreed:
+            raise api_error(422, "update_needed", "Reload BowerShelf to import from Steam")
+        if str(body.owner) != user.id:
+            raise api_error(422, "own_only", "Only your own games can be imported")
+        location_id = None
+    elif len(body.account) > _NAME_LENGTH:
+        raise api_error(422, "bad_account", "That username is too long")
     with answering():
         for name in spec.vendor.needs:
             access.web.key(name)
@@ -143,6 +160,41 @@ def current(user: CurrentUser, database: DatabaseDep, jobs: JobsDep) -> Record |
         return jobs.view(connection, user.id)
 
 
+def _stored(connection: sqlite3.Connection, job_id: str) -> sqlite3.Row:
+    row: sqlite3.Row = connection.execute(
+        "SELECT notes, doubtful, content FROM import_jobs WHERE id = ?", (job_id,)
+    ).fetchone()
+    return row
+
+
+def _notes(stored: sqlite3.Row, unsaid: tuple[str, ...]) -> list[str]:
+    return [
+        note
+        for prefix, note in json.loads(stored["notes"])
+        if prefix is None or any(key.startswith(prefix) for key in unsaid)
+    ]
+
+
+def _library_plan(
+    jobs: ImportJobs,
+    connection: sqlite3.Connection,
+    registry: Registry,
+    job: dict[str, Any],
+    zone: tzinfo,
+) -> tuple[Category, AccountImport, library_import.Plan, Record]:
+    """The preview of a library against the collection as it is now, with its digest."""
+    category, spec = _importer(registry, job["category"], job["importer"])
+    stored = _stored(connection, job["id"])
+    rows, matches = jobs.load(connection, job["id"])
+    doubtful = tuple(json.loads(stored["doubtful"]))
+    found = library_import.plan(connection, category, spec, job["owner"], rows, matches, doubtful)
+    shown = library_import.shown(found, zone)
+    shown["notes"] = _notes(stored, ())
+    shown["again"] = sum(isinstance(value, str) for value in matches.values())
+    shown["digest"] = library_import.digest(stored["content"], job["owner"], found)
+    return category, spec, found, shown
+
+
 def _planned(
     jobs: ImportJobs,
     connection: sqlite3.Connection,
@@ -152,9 +204,7 @@ def _planned(
 ) -> tuple[Category, AccountImport, imports.Plan, Record]:
     """The preview against the collection as it is now, with its digest."""
     category, spec = _importer(registry, job["category"], job["importer"])
-    stored = connection.execute(
-        "SELECT notes, doubtful, content FROM import_jobs WHERE id = ?", (job["id"],)
-    ).fetchone()
+    stored = _stored(connection, job["id"])
     rows, loaded = jobs.load(connection, job["id"])
     matches = {line: value for line, value in loaded.items() if not isinstance(value, Several)}
     doubtful = tuple(json.loads(stored["doubtful"]))
@@ -178,11 +228,7 @@ def _planned(
     for row in shown["new"]:
         row["namesake"] = not names[row["line"]].isdisjoint(unnamed)
 
-    shown["notes"] = [
-        note
-        for prefix, note in json.loads(stored["notes"])
-        if prefix is None or any(key.startswith(prefix) for key in found.unsaid)
-    ]
+    shown["notes"] = _notes(stored, found.unsaid)
     shown["again"] = sum(isinstance(value, str) for value in matches.values())
     # Another's copy added meanwhile makes the preview stale, not a second copy.
     relied = [[row["line"], row["have"], row["namesake"]] for row in shown["new"]]
@@ -213,7 +259,10 @@ def preview(
         job = _mine(jobs, connection, user.id, job_id)
         if job["state"] != "ready":
             raise _not_ready()
-        return _planned(jobs, connection, registry, job, request.app.state.settings.currency)[3]
+        settings = request.app.state.settings
+        if _importer(registry, job["category"], job["importer"])[1].library is not None:
+            return _library_plan(jobs, connection, registry, job, zone(settings.time_zone))[3]
+        return _planned(jobs, connection, registry, job, settings.currency)[3]
 
 
 @router.post("/{job_id}/again")
@@ -250,15 +299,37 @@ def confirm(
             return result
         if job["state"] != "ready":
             raise _not_ready()
+        writer = Writer(connection, user, clock.now(), registry)
+        if _importer(registry, job["category"], job["importer"])[1].library is not None:
+            if change or location_id is not None:
+                raise api_error(422, "bad_selection", "Those rows cannot be imported that way")
+            zoned = zone(request.app.state.settings.time_zone)
+            category, spec, library, shown = _library_plan(jobs, connection, registry, job, zoned)
+            if shown["digest"] != body.digest:
+                raise preview_changed()
+            if not library_import.selectable(library, add, body.choices):
+                raise api_error(422, "bad_selection", "Those rows cannot be imported that way")
+            result = library_import.write(
+                writer,
+                category,
+                spec,
+                job["owner"],
+                currency,
+                zoned,
+                _stored(connection, job["id"])["content"],
+                library,
+                add,
+                body.choices,
+                body.backlog,
+                jobs.unknown_reason(spec),
+            )
+            return _done(connection, clock, job["id"], result)
         category, spec, found, shown = _planned(jobs, connection, registry, job, currency)
         if shown["digest"] != body.digest:
             raise preview_changed()
         check_selection(found, add, change)
         check_location(connection, location_id)
-        content = connection.execute(
-            "SELECT content FROM import_jobs WHERE id = ?", (job["id"],)
-        ).fetchone()[0]
-        writer = Writer(connection, user, clock.now(), registry)
+        content = _stored(connection, job["id"])["content"]
         result = write_chosen(
             writer,
             category,
@@ -271,11 +342,15 @@ def confirm(
             change,
             location_id,
         )
-        connection.execute(
-            "UPDATE import_jobs SET state = 'done', result = ?, changed_at = ? WHERE id = ?",
-            (json.dumps(result), int(clock.now().timestamp()), job["id"]),
-        )
-        connection.execute("DELETE FROM import_job_rows WHERE job_id = ?", (job["id"],))
+        return _done(connection, clock, job["id"], result)
+
+
+def _done(connection: sqlite3.Connection, clock: Clock, job_id: str, result: Record) -> Record:
+    connection.execute(
+        "UPDATE import_jobs SET state = 'done', result = ?, changed_at = ? WHERE id = ?",
+        (json.dumps(result), int(clock.now().timestamp()), job_id),
+    )
+    connection.execute("DELETE FROM import_job_rows WHERE job_id = ?", (job_id,))
     return result
 
 

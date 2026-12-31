@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import Field, ValidationError
 
+from bowershelf.app import create_app
 from bowershelf.categories import magic, vinyl
 from bowershelf.categories.contract import (
     Category,
@@ -16,9 +17,10 @@ from bowershelf.categories.contract import (
     Text,
 )
 from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
+from bowershelf.config import Settings
 from bowershelf.lookups.contract import Vendor
 from scripts.describe_categories import described
-from tests.conftest import Account
+from tests.conftest import Account, FakeVendors, cheap_hasher, claim, make_client
 
 
 def test_registry_loads_the_listed_modules() -> None:
@@ -207,3 +209,17 @@ def test_registry_refuses_bad_statuses(keys: tuple[str, ...]) -> None:
     )
     with pytest.raises(RegistryError):
         Registry([replace(game, statuses=statuses)])
+
+
+def test_steam_can_be_imported_from(tmp_path: Path, vendors: FakeVendors) -> None:
+    for keys, configured in (({}, False), ({"BOWERSHELF_STEAM_API_KEY": "invented"}, True)):
+        settings = Settings(config_dir=tmp_path / str(configured), lookup_keys=keys)
+        app = create_app(settings, hasher=cheap_hasher(), transport=vendors, background=False)
+        with make_client(app) as client:
+            claim(client, app)
+            found = client.get("/api/v1/categories").json()
+        [games] = [one for one in found if one["key"] == "video_game"]
+        [steam] = games["accounts"]
+        assert (steam["key"], steam["library"], steam["only_with_key"]) == ("steam", True, True)
+        assert steam["configured"] is configured
+        assert any("not affiliated" in line for line in steam["statement"])

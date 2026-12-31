@@ -5,6 +5,8 @@ commit together.
 """
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -44,12 +46,35 @@ class Writer:
         self.user = user
         self.now = now
         self.registry = registry
+        # While set: the titles whose indexes wait, and whether the title itself changed.
+        self._waiting: dict[str, bool] | None = None
+
+    @contextmanager
+    def indexing_once(self) -> Iterator[None]:
+        """Index each title once, at the end, however often it is written meanwhile."""
+        self._waiting = {}
+        try:
+            yield
+            waiting, self._waiting = self._waiting, None
+            for title_id, itself in waiting.items():
+                if itself:
+                    memory.remember(self.connection, self.registry, title_id)
+                    duplicates.reindex(self.connection, self.registry, title_id)
+                search.reindex(self.connection, self.registry, title_id)
+        finally:
+            self._waiting = None
 
     def fresh(self, record_id: str) -> Record:
         return fresh(record_id, self.now)
 
     def _index(self, kind: Kind, changed: Record) -> None:
         """Keep the search text and the barcode memory in step with what was just written."""
+        if self._waiting is not None:
+            if kind == "title":
+                self._waiting[changed["id"]] = True
+            elif kind in ("copy", "wishlist"):
+                self._waiting.setdefault(changed["title_id"], False)
+            return
         if kind == "title":
             memory.remember(self.connection, self.registry, changed["id"])
             duplicates.reindex(self.connection, self.registry, changed["id"])

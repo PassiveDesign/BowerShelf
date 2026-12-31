@@ -1309,7 +1309,25 @@
       }
     ],
     "imports": [],
-    "accounts": [],
+    "accounts": [
+      {
+        "key": "steam",
+        "label": "Steam",
+        "hint": "PC games you own there",
+        "service": "steam",
+        "account_label": "Steam id, profile address or custom name",
+        "library": true,
+        "statement": [
+          "BowerShelf asks Steam for the games you own, with the hours played and when each was last played, and asks IGDB for the names and details of those games.",
+          "The games, hours, dates and Steam's numbers for them are kept on this BowerShelf server only, in the country where it stands. Your Steam id or name is not kept.",
+          "Your Steam game details must be public while the import runs.",
+          "BowerShelf is not affiliated with, or endorsed by, Valve. Steam's data comes as is.",
+          "Never enter a Steam password. BowerShelf does not ask for one."
+        ],
+        "only_with_key": true,
+        "configured": false
+      }
+    ],
     "filters": [
       {
         "key": "platform",

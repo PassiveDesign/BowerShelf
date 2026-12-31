@@ -268,6 +268,10 @@ class ImportJobs:
         result = None if job["result"] is None else json.loads(job["result"])
         return {**dict(job), "result": result, "done": done, "total": total, "pause": pause}
 
+    def unknown_reason(self, spec: AccountImport) -> str:
+        """What a row says when whoever is asked about it does not know it."""
+        return _REASONS["missing"].format(label=_asked(spec))
+
     def load(
         self, connection: sqlite3.Connection, job_id: str
     ) -> tuple[list[ImportRow], dict[int, Found | Several | str]]:

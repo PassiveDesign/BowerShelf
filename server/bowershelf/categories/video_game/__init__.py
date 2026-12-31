@@ -1,14 +1,17 @@
 """Video games."""
 
+from collections.abc import Mapping
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, model_validator
 
 from bowershelf.categories.contract import (
+    AccountImport,
     BarcodePolicy,
     Category,
     Details,
     FilterSpec,
+    LibrarySpec,
     LookupSpec,
     PickSpec,
     PlaySpec,
@@ -18,7 +21,8 @@ from bowershelf.categories.contract import (
     ViewSpec,
 )
 from bowershelf.categories.dates import PartialDate
-from bowershelf.categories.video_game.igdb import IGDB, Igdb
+from bowershelf.categories.video_game import steam
+from bowershelf.categories.video_game.igdb import IGDB, PC, Igdb, by_steam, steam_kept
 from bowershelf.categories.video_game.steam import STEAM
 from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, levels
 from bowershelf.search import fold
@@ -62,10 +66,18 @@ def _ref(details: dict[str, Any]) -> str | None:
     return f"{number}:{platform[:100]}" if platform else str(number)
 
 
+def _platform(details: Mapping[str, Any]) -> str:
+    platform = fold(str(details.get("platform") or "")).strip()
+    return "pc" if platform in _PC else platform
+
+
+def _on_pc(details: Mapping[str, Any]) -> bool:
+    return _platform(details) == "pc"
+
+
 def _identities(details: dict[str, Any]) -> tuple[str, ...]:
     # The same game on two platforms is two different things.
-    number, platform = details.get("igdb_id"), fold(str(details.get("platform") or "")).strip()
-    platform = "pc" if platform in _PC else platform
+    number, platform = details.get("igdb_id"), _platform(details)
     found = [f"igdb:{number}:{platform}"] if isinstance(number, int) and platform else []
     steam = details.get("steam_id")
     if isinstance(steam, int):
@@ -126,6 +138,35 @@ CATEGORY = Category(
     ),
     vendors=(IGDB, UPCITEMDB, STEAM),
     identities=_identities,
+    accounts=(
+        AccountImport(
+            "steam",
+            "Steam",
+            "PC games you own there",
+            STEAM,
+            "Steam id, profile address or custom name",
+            steam.PARTS,
+            ask=steam.ask,
+            join=steam.join,
+            batch=200,
+            cached=steam_kept,
+            fetch=by_steam,
+            identities=_identities,
+            most=20_000,
+            messages=steam.MESSAGES,
+            details_vendor=IGDB,
+            statement=steam.STATEMENT,
+            only_with_key=True,
+            library=LibrarySpec(
+                source="steam",
+                id_field="steam_id",
+                title_details={"platform": PC},
+                copy_details={"digital": "steam"},
+                apart=steam.apart,
+                fits=_on_pc,
+            ),
+        ),
+    ),
     filters=(
         FilterSpec("platform", "Platform", "title", "platform"),
         FilterSpec("region", "Region", "title", "region"),

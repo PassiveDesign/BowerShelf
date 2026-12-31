@@ -182,6 +182,8 @@ class LibrarySpec:
     copy_details: Mapping[str, Any]  # every copy from it
     # By name and what was found: whether it is listed apart, unticked.
     apart: Callable[[str, Found | None], bool]
+    # By a title's details: whether it could be one of the library's, as a PC game is Steam's.
+    fits: Callable[[Mapping[str, Any]], bool]
 
 
 @dataclass(frozen=True)
