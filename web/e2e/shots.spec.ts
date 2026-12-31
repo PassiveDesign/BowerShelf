@@ -428,8 +428,13 @@ async function newThings(
   await four("filters-mine", async () => {
     const sheet = page.getByRole("dialog", { name: "Filters" });
     const opener = page.getByRole("button", { name: /^Filters/ });
-    if (!(await sheet.isVisible()) && (await opener.isVisible())) await opener.click();
-    await seen(page.getByLabel("My status").filter({ visible: true }));
+    // The opener may not be drawn yet, so look again until the filter shows.
+    await expect(async () => {
+      if (!(await sheet.isVisible()) && (await opener.isVisible())) await opener.click();
+      await expect(page.getByLabel("My status").filter({ visible: true }).first()).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 30_000 });
   });
   await page.goto(`/t/vinyl/p/pick?q=${data.tag}`);
   await seen(page.locator(".title-head h2"));
