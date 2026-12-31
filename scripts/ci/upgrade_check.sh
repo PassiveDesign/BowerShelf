@@ -66,15 +66,11 @@ old_image() { # version
     echo "bowershelf:$1"
 }
 
-latest_old="$(old_image 1.1.0)" # the newest that cannot read this schema
-previous="$(old_image 1.2.0)"   # the same schema as this release
-last="$(old_image 1.3.0)"       # so is this one
+latest_old="$(old_image 1.4.0)" # the newest, and it cannot read this schema
 
-for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0; do
+for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0 1.4.0; do
     case "$version" in
-        1.1.0) old="$latest_old" ;;
-        1.2.0) old="$previous" ;;
-        1.3.0) old="$last" ;;
+        1.4.0) old="$latest_old" ;;
         *) old="$(old_image "$version")" ;;
     esac
     data="$work/$version"
@@ -112,27 +108,6 @@ assert before["pictures"] and before["pictures"] == after["pictures"], "pictures
 print(f"{sum(t['rows'] for t in before['tables'].values())} rows and {len(before['pictures'])} pictures")
 PY
     listed="$(docker exec "$name" python -m bowershelf backups)"
-    if [ "$version" = 1.2.0 ] || [ "$version" = 1.3.0 ]; then
-        # The database does not change, so there is no upgrade to back up before.
-        ! printf '%s\n' "$listed" | grep -q -- '-upgrade' || fail "$version: backups listed: $listed"
-        house summary >/dev/null
-        [ "$(house names)" = "$titles" ] || fail "$version: the titles differ"
-        pass "$version opens with every record and picture"
-        if [ "$version" = 1.3.0 ]; then
-            # No service resolves here: a real outage, which uses up no tries.
-            sleep 5
-            kept="$(printf '%s\n' 'Failed Album: waiting 0' 'Refused Album: none' 'Waiting Album: waiting 2')"
-            [ "$(jobs)" = "$kept" ] || fail "$version: cover jobs: $(jobs)"
-            pass "1.3.0 failed, waiting and refused covers are kept"
-        fi
-        docker stop "$name" >/dev/null
-        start "$old"
-        house summary >/dev/null
-        [ "$(house names)" = "$titles" ] || fail "$version: titles differ after going back"
-        pass "$version opens the data of 1.4.0 again"
-        docker rm -f "$name" >/dev/null
-        continue
-    fi
     [ "$(printf '%s\n' "$listed" | grep -c -- '-upgrade')" = 1 ] || fail "$version: backups listed: $listed"
     counted="$(docker exec "$name" sh -c 'cat /config/backups/*-upgrade/manifest.json')"
     python3 - "$before" "$counted" <<'PY' || fail "$version: the backup's counts differ"
@@ -144,21 +119,28 @@ PY
     house summary >/dev/null
     [ "$(house names)" = "$titles" ] || fail "$version: the titles differ"
     pass "$version opens with every record and picture, after a backup"
+    if [ "$version" = 1.3.0 ]; then
+        # No service resolves here: a real outage, which uses up no tries.
+        sleep 5
+        kept="$(printf '%s\n' 'Failed Album: waiting 0' 'Refused Album: none' 'Waiting Album: waiting 2')"
+        [ "$(jobs)" = "$kept" ] || fail "$version: cover jobs: $(jobs)"
+        pass "1.3.0 failed, waiting and refused covers are kept"
+    fi
 
     docker stop "$name" >/dev/null
     refused=0
     said="$(timeout 60 docker run --rm --dns 127.0.0.1 -v "$data:/config" "$latest_old" 2>&1)" || refused=$?
     [ "$refused" != 0 ] && printf '%s' "$said" | grep -q 'newer than this program' ||
-        fail "$version: v1.1.0 did not refuse the upgraded data"
-    echo "v1.1.0 cannot open it"
+        fail "$version: v1.4.0 did not refuse the upgraded data"
+    echo "v1.4.0 cannot open it"
 
-    if [ "$version" = 1.1.0 ]; then
+    if [ "$version" = 1.4.0 ]; then
         docker start "$name" >/dev/null
         bash -c "set -euo pipefail; $(python3 "$repo/scripts/ci/doc_block.py" "$repo/docs/UPGRADE.md" go-back)"
         start "$latest_old"
         house summary >/dev/null
-        [ "$(house names)" = "$titles" ] || fail "1.1.0: titles differ after going back"
-        pass "going back with the documented command: 1.1.0 starts and shows every title"
+        [ "$(house names)" = "$titles" ] || fail "1.4.0: titles differ after going back"
+        pass "going back with the documented command: 1.4.0 starts and shows every title"
     fi
     docker rm -f "$name" >/dev/null
 done

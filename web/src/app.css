@@ -193,7 +193,9 @@ mark { background: var(--hi); color: var(--text); font-weight: 600; outline: 2px
 .star-row label { position: relative; width: 24px; height: 44px; overflow: hidden; color: var(--muted); cursor: pointer; }
 .star-row label[data-on] { color: var(--accent); }
 .star-row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.star-row .star { position: absolute; top: 0; left: 0; width: 48px; font-size: 40px; line-height: 44px; text-align: center; pointer-events: none; }
+.star-row .star { position: absolute; top: 2px; left: 0; width: 48px; height: 40px; display: flex; justify-content: center; pointer-events: none; }
+.star-row .star-shape { width: 40px; height: 40px; flex: none; }
+small .star-shape { width: 0.95em; height: 0.95em; vertical-align: -0.1em; }
 .star-row .star-right .star { left: -24px; }
 .star-row label:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stars:disabled label, .stars:disabled input { cursor: default; opacity: 0.5; }

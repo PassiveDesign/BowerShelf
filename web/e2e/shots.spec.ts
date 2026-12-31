@@ -5,8 +5,10 @@ import { expect, request as requests, test, type Page } from "@playwright/test";
 import { film } from "./bars";
 import { collection, stored } from "./collection-of-covers";
 import { api, openAdd, record, state, url } from "./helpers";
+import { upToDate } from "./offline";
 import { elsewhere, furnish, offline, SCREENS } from "./pages";
 import { png } from "./picture";
+import { played } from "./played";
 import { comparison, searched } from "./pressings";
 import { standIns } from "./vendor-pictures";
 
@@ -372,3 +374,102 @@ test("takes screenshots of the covers", async ({ browser, contextOptions }, info
   }
   await context.dispose();
 });
+
+/** What is new in 1.5, on a server with one person and on one with two. */
+async function newThings(
+  server: "alone" | "vendors",
+  people: "one" | "two",
+  page: Page,
+): Promise<void> {
+  /** The page as it stands, at both widths, light and dark. */
+  const four = async (name: string, ready: () => Promise<void> = async () => {}) => {
+    for (const width of [390, 1280]) {
+      for (const scheme of ["light", "dark"] as const) {
+        await page.setViewportSize({ width, height: 1400 });
+        await page.emulateMedia({ colorScheme: scheme });
+        await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
+        await ready();
+        await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `shots/${name}-${people}-${width}-${scheme}.png` });
+      }
+    }
+  };
+  const seen = async (locator: ReturnType<Page["locator"]>) => {
+    await expect(locator.first()).toBeVisible();
+  };
+  const data = await played(server, people);
+  const plays = page.locator("section.plays li.play");
+
+  await page.goto(`/title/${data.record}`);
+  await seen(plays);
+  await four("title-plays");
+  await page.getByRole("button", { name: "Another day or people" }).click();
+  await four("play-sheet");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.locator(".stars").scrollIntoViewIfNeeded();
+  await four("title-stars");
+  await page.goto(`/title/${data.game}`);
+  await page.getByRole("button", { name: /^My status: / }).click();
+  await four("status-dialog");
+
+  await page.goto(`/t/video_game?q=${data.tag}&sort=rating&order=desc`);
+  await seen(page.getByRole("link", { name: "Go through them" }));
+  await four("list-statuses");
+  await page.goto(`/t/vinyl?q=${data.tag}`);
+  await seen(page.getByRole("list", { name: "Titles" }).getByRole("listitem"));
+  await four("list-ratings");
+  await page.goto("/t/video_game?mine=finished&rated=2&sort=last_played&order=desc");
+  // A phone keeps the filters in a sheet: it is opened where it is, and closed elsewhere.
+  await four("filters-mine", async () => {
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    const opener = page.getByRole("button", { name: /^Filters/ });
+    if (!(await sheet.isVisible()) && (await opener.isVisible())) await opener.click();
+    await seen(page.getByLabel("My status").filter({ visible: true }));
+  });
+  await page.goto(`/t/vinyl/p/pick?q=${data.tag}`);
+  await seen(page.locator(".title-head h2"));
+  await four("picker-favour");
+
+  await page.goto(`/t/video_game/p/statuses?q=${data.tag}`);
+  await seen(page.locator(".title-head h2"));
+  await four("quick-screen");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await seen(page.getByRole("heading", { name: "In your Backlog, but played since" }));
+  await seen(page.locator(".title-head h2"));
+  await four("quick-screen-again");
+  await page.getByRole("button", { name: /^Active/ }).click();
+  await seen(page.getByRole("heading", { name: "Nothing left to go through" }));
+  await four("quick-screen-done");
+
+  await page.goto("/");
+  await upToDate(page);
+  await page.goto(`/title/${data.record}`);
+  await seen(plays);
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "Played", exact: true }).click();
+  await seen(page.getByText("Waiting to upload"));
+  await four("play-waiting");
+  await page.context().setOffline(false);
+}
+
+for (const [server, people] of [
+  ["alone", "one"],
+  ["vendors", "two"],
+] as const) {
+  test(`takes screenshots of what is new in 1.5, ${people}`, async (
+    { browser, contextOptions },
+    info,
+  ) => {
+    test.setTimeout(600_000);
+    const context = await browser.newContext({
+      ...contextOptions,
+      ...info.project.use,
+      baseURL: url(server),
+      storageState: state(server, "first"),
+    });
+    context.setDefaultTimeout(30_000);
+    await newThings(server, people, await context.newPage());
+    await context.close();
+  });
+}

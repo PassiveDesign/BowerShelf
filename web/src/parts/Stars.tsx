@@ -9,6 +9,7 @@ import { personName } from "../people";
 import { useSession } from "../session";
 import { ErrorNote } from "./ErrorNote";
 import { NEEDS } from "./ServerButton";
+import { StarShape } from "./StarShape";
 
 /** How long after the last change it is saved. Arrow keys pass through other stars. */
 export const SETTLE = 600;
@@ -116,7 +117,7 @@ export function Stars({ title, onChanged }: { title: Title; onChanged: () => voi
               />
               <span className="visually-hidden">{starWords(halves)}</span>
               <span className="star" aria-hidden="true">
-                {chosen !== null && halves <= chosen ? "★" : "☆"}
+                <StarShape filled={chosen !== null && halves <= chosen} />
               </span>
             </label>
           ))}

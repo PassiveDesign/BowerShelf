@@ -6,6 +6,7 @@ import { starShort, starWords } from "../lib/stars";
 import { Link } from "../router";
 import { personName } from "../people";
 import { Cover } from "./Cover";
+import { StarShape } from "./StarShape";
 import { statusLabel } from "./StatusChoice";
 
 export function ListRow({
@@ -48,7 +49,9 @@ export function ListRow({
         <small>
           {rating ? (
             <>
-              <span aria-hidden="true">{starShort(rating)}</span>
+              <span aria-hidden="true">
+                <StarShape filled /> {starShort(rating)}
+              </span>
               <span className="visually-hidden">My rating {starWords(rating)}</span>
               {word || third ? " · " : ""}
             </>

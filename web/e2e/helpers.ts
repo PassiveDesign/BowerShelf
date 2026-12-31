@@ -2,7 +2,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 
-export type Server = "main" | "unknown" | "big" | "vendors" | "covers";
+export type Server = "main" | "unknown" | "big" | "vendors" | "covers" | "old" | "alone";
 export type Who = "first" | "second";
 
 // Sessions are kept outside the checkout, so that they are never uploaded.
@@ -32,6 +32,7 @@ export async function api(request: APIRequestContext) {
     return response.status() === 204 ? null : response.json();
   }
   return {
+    raw: request,
     user: session.user as Person,
     get: async (path: string) => reply(await request.get(`/api/v1${path}`)),
     post: async (path: string, data: unknown) =>

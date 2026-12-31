@@ -18,8 +18,14 @@ import { useUndo } from "./useUndo";
 
 const FIRST = 10;
 
-const names = (users: readonly User[], ids: readonly string[]) =>
-  ids.map((id) => personName(users, id)).join(" and ");
+/** In the household's order: a play keeps its people by ID, which says nothing to read. */
+function names(users: readonly User[], ids: readonly string[]): string {
+  const at = (id: string) => users.findIndex((user) => user.id === id);
+  return [...ids]
+    .sort((a, b) => at(a) - at(b))
+    .map((id) => personName(users, id))
+    .join(" and ");
+}
 
 /** "Last played 31 Dec 2026 by First. 12 plays: First 8, Second 6" */
 export function playsSummary(plays: readonly Play[], spec: PlaySpec, users: readonly User[]) {

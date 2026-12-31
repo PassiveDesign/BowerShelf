@@ -21,18 +21,19 @@ export default defineConfig({
       testIgnore: /shots/,
       use: { viewport: { width: 390, height: 844 }, hasTouch: true },
     },
-    { name: "desktop", testIgnore: /shots/, use: { viewport: { width: 1280, height: 800 } } },
+    { name: "desktop", testIgnore: /shots|old-app/, use: { viewport: { width: 1280, height: 800 } } },
     { name: "shots", testMatch: /shots\.spec\.ts/ },
     // The owner's browser, where scanning or losing the connection is involved. The
     // connection is taken away by a relay, which needs nothing from the service worker.
     {
       name: "firefox",
-      testMatch: /(bgg-off|covers|games|picker|reader|scan|pressings|lost|offline|still|types)\.spec\.ts/,
+      testMatch:
+        /(bgg-off|covers|games|old-app|picker|plays|reader|scan|pressings|lost|offline|statuses|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 390, height: 844 } },
     },
     {
       name: "firefox-wide",
-      testMatch: /(covers|games|picker|reader|scan|pressings|lost|still|types)\.spec\.ts/,
+      testMatch: /(covers|games|picker|plays|reader|scan|pressings|lost|statuses|still|types)\.spec\.ts/,
       use: { browserName: "firefox", viewport: { width: 1280, height: 800 } },
     },
   ],

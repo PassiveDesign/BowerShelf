@@ -8,6 +8,6 @@ export function starWords(halves: number): string {
   return `${whole} ${whole === 1 ? "star" : "stars"}`;
 }
 
-/** "★ 3½" */
+/** "3½", to stand beside a star */
 export const starShort = (halves: number): string =>
-  `★ ${Math.floor(halves / 2) || ""}${halves % 2 ? "½" : ""}`;
+  `${Math.floor(halves / 2) || ""}${halves % 2 ? "½" : ""}`;

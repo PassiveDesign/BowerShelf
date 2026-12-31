@@ -4,6 +4,7 @@ import { expect, type APIRequestContext, type Page, type TestInfo } from "@playw
 import { ean13 } from "./bars";
 import { api, menu, named, openAdd, record, url } from "./helpers";
 import { copied, upToDate } from "./offline";
+import { played } from "./played";
 import { png } from "./picture";
 import { comparison, searched } from "./pressings";
 
@@ -335,7 +336,45 @@ async function games(page: Page): Promise<string> {
   return encodeURIComponent(tag);
 }
 
+/** The screens of 1.5 that need titles of their own, said by one person or by both. */
+const PLAYED: Screen[] = (["one", "two"] as const).flatMap((people): Screen[] => [
+  {
+    name: `a record with plays, ${people}`,
+    open: async (page) => {
+      const data = await played("main", people);
+      await at(page, `/title/${data.record}`, page.locator("section.plays li.play").first());
+    },
+  },
+  {
+    name: `a game with a status, ${people}`,
+    open: async (page) => {
+      const data = await played("main", people);
+      await at(page, `/title/${data.game}`, page.getByRole("button", { name: /^My status: / }));
+    },
+  },
+  {
+    name: `games with ratings and statuses, ${people}`,
+    open: async (page) => {
+      const { tag } = await played("main", people);
+      await at(page, `/t/video_game?q=${tag}`, page.getByRole("link", { name: "Go through them" }));
+    },
+  },
+]);
+
 export const SCREENS: Screen[] = [
+  ...PLAYED,
+  {
+    name: "quick screen",
+    open: async (page) => {
+      const { tag } = await played("main", "one");
+      await at(page, `/t/video_game/p/statuses?q=${tag}`, page.locator(".title-head h2"));
+    },
+  },
+  {
+    name: "quick screen with nothing left",
+    open: (page) =>
+      at(page, "/t/video_game/p/statuses?q=zzzzqqq", heading(page, "Nothing left to go through")),
+  },
   {
     name: "picker of vinyl",
     open: (page) => at(page, "/t/vinyl/p/pick", page.locator(".title-head h2")),
@@ -620,6 +659,24 @@ const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).first();
 
 export const DIALOGS: Dialogue[] = [
+  {
+    name: "a play",
+    title: "Another day or people",
+    opener: async (page) => {
+      const data = await played("main", "two");
+      await at(page, `/title/${data.record}`, page.locator("section.plays li.play").first());
+      return button(page, "Another day or people");
+    },
+  },
+  {
+    name: "my status",
+    title: "My status",
+    opener: async (page) => {
+      const data = await played("main", "two");
+      await at(page, `/title/${data.game}`, button(page, /^My status: /));
+      return button(page, /^My status: /);
+    },
+  },
   {
     name: "edit title",
     title: "Edit title",

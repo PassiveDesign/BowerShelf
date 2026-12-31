@@ -9,7 +9,7 @@ shift
 source_tree="${E2E_SOURCE:-$PWD}"
 run="bowershelf-e2e-$$"
 work="$(mktemp -d)"
-servers="main unknown big vendors covers"
+servers="main unknown big vendors covers old alone"
 
 fail() { echo "FAIL $1" >&2; exit 1; }
 
@@ -56,6 +56,31 @@ sed "s/^$anchor\$/&\n    \"bowershelf.categories.stamps\",/" "$registry" >"$work
 grep -q 'bowershelf.categories.stamps' "$work/registry.py" || fail "the category line was not added"
 chmod 644 "$work/registry.py"
 
+# The web app of the release before, served by this server: what a phone still has.
+old_web="$work/old-web"
+old_dist="$work/old-dist"
+new_dist="$work/new-dist"
+before=ghcr.io/passivedesign/bowershelf:1.4.0
+if ! docker pull -q "$before" >/dev/null 2>&1; then
+    echo "The image of 1.4.0 could not be pulled: built from its tag" >&2
+    git worktree add "$work/tree-1.4.0" v1.4.0 >&2
+    before=bowershelf:1.4.0
+    docker build -t "$before" "$work/tree-1.4.0" >&2
+    git worktree remove --force "$work/tree-1.4.0" >&2
+fi
+web_of() { # image folder
+    local made
+    made="$(docker create "$1")"
+    docker cp "$made:/app/web/dist" "$2" >/dev/null
+    docker rm "$made" >/dev/null
+    chmod -R a+rX "$2"
+}
+web_of "$before" "$old_dist"
+web_of "$image" "$new_dist"
+cp -r "$old_dist" "$old_web"
+chmod 755 "$work" "$old_web"
+export E2E_OLD_WEB="$old_web" E2E_OLD_DIST="$old_dist" E2E_NEW_DIST="$new_dist"
+
 E2E_PASSPHRASE="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 echo "::add-mask::$E2E_PASSPHRASE"
 export E2E_PASSPHRASE
@@ -64,11 +89,13 @@ export E2E_UNKNOWN_URL=http://127.0.0.1:9101
 export E2E_BIG_URL=http://127.0.0.1:9102
 export E2E_VENDORS_URL=http://127.0.0.1:9103
 export E2E_COVERS_URL=http://127.0.0.1:9104
+export E2E_OLD_URL=http://127.0.0.1:9105
+export E2E_ALONE_URL=http://127.0.0.1:9107
 export E2E_COVERS_CONTAINER="$run-covers"
 export E2E_BIG_CONTAINER="$run-big"
 export E2E_MAIN_CONTAINER="$run-main"
 
-# Five new servers with empty data, and their setup codes. Run from the repository root.
+# Seven new servers with empty data, and their setup codes. Run from the repository root.
 start_all() {
     local code
     start main 9100
@@ -86,17 +113,26 @@ start_all() {
         -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
         -e BOWERSHELF_STORE_COVERS=openlibrary,bgg \
         -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
+    start old 9105 -v "$old_web:/app/web/dist:ro"
+    # Set up like "vendors", with one person only.
+    start alone 9107 \
+        -e BOWERSHELF_DISCOGS_TOKEN=invented -e BOWERSHELF_BGG_TOKEN=invented \
+        -e BOWERSHELF_IGDB_CLIENT_ID=invented -e BOWERSHELF_IGDB_CLIENT_SECRET=invented \
+        -v "$PWD/tests/e2e_vendors/sitecustomize.py:/app/server/sitecustomize.py:ro"
+    E2E_OLD_CODE="$(setup_code old)"
+    E2E_ALONE_CODE="$(setup_code alone)"
     E2E_MAIN_CODE="$(setup_code main)"
     E2E_UNKNOWN_CODE="$(setup_code unknown)"
     E2E_BIG_CODE="$(setup_code big)"
     E2E_VENDORS_CODE="$(setup_code vendors)"
     E2E_COVERS_CODE="$(setup_code covers)"
     for code in "$E2E_MAIN_CODE" "$E2E_UNKNOWN_CODE" "$E2E_BIG_CODE" "$E2E_VENDORS_CODE" \
-        "$E2E_COVERS_CODE"; do
+        "$E2E_COVERS_CODE" "$E2E_OLD_CODE" "$E2E_ALONE_CODE"; do
         [ -n "$code" ] || fail "no setup code in a log"
         echo "::add-mask::$code"
     done
     export E2E_MAIN_CODE E2E_UNKNOWN_CODE E2E_BIG_CODE E2E_VENDORS_CODE E2E_COVERS_CODE
+    export E2E_OLD_CODE E2E_ALONE_CODE
 }
 
 start_all

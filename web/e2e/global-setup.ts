@@ -6,6 +6,7 @@ import { request } from "@playwright/test";
 
 import { folder, state, url, type Server } from "./helpers";
 
+/** The two people on a server, or only the first: how one person's screens look. */
 async function prepare(server: Server): Promise<void> {
   const passphrase = process.env.E2E_PASSPHRASE!;
   const first = await request.newContext({ baseURL: url(server) });
@@ -20,12 +21,13 @@ async function prepare(server: Server): Promise<void> {
   });
   if (!made.ok()) throw new Error(`${server}: setup answered ${made.status()}`);
   const { csrf_token: csrf } = await made.json();
+  await first.storageState({ path: state(server, "first") });
+  if (server === "alone") return void (await first.dispose());
   const added = await first.post("/api/v1/users", {
     headers: { "X-BowerShelf-CSRF": csrf },
     data: { username: "second", display_name: "Second", password: passphrase },
   });
   if (!added.ok()) throw new Error(`${server}: adding a person answered ${added.status()}`);
-  await first.storageState({ path: state(server, "first") });
 
   const second = await request.newContext({ baseURL: url(server) });
   const signed = await second.post("/api/v1/session", {
@@ -40,7 +42,8 @@ async function prepare(server: Server): Promise<void> {
 
 export default async function globalSetup(): Promise<void> {
   mkdirSync(folder, { recursive: true });
-  for (const server of ["main", "unknown", "big", "vendors", "covers"] as const) {
+  const servers = ["main", "unknown", "big", "vendors", "covers", "old", "alone"] as const;
+  for (const server of servers) {
     await prepare(server);
   }
   execFileSync(
