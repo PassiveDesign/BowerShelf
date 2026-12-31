@@ -206,3 +206,12 @@ small .star-shape { width: 0.95em; height: 0.95em; vertical-align: -0.1em; }
 .choices-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .choices-list button { width: 100%; height: 100%; min-height: 56px; display: grid; gap: 2px; text-align: left; white-space: normal; padding: 8px 12px; }
 .choices-list small { color: var(--muted); }
+
+/* A library's preview: a row is ticked, or chosen from. */
+.library-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.library-rows span, .library-rows b, .library-rows small { display: block; overflow-wrap: anywhere; }
+.library-rows small { color: var(--muted); }
+.library-rows select { width: 100%; min-width: 0; }
+.tick { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.tick input { width: 22px; height: 22px; margin: 0; flex: none; }
+.tick span { min-width: 0; }

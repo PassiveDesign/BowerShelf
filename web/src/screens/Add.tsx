@@ -199,7 +199,11 @@ export function Add({
       setEntry(db ? (await queued(db)).find((held) => held.id === waiting) : undefined);
     })();
   }, [waiting]);
-  const imports = module ? [...(category?.imports ?? []), ...(category?.accounts ?? [])] : [];
+  // An account that needs a key is offered only where the server has it.
+  const accounts = (category?.accounts ?? []).filter(
+    (spec) => !spec.only_with_key || spec.configured,
+  );
+  const imports = module ? [...(category?.imports ?? []), ...accounts] : [];
 
   return (
     <div className="page">

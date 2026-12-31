@@ -10,6 +10,7 @@ import type { CategoryModule } from "../categories/contract";
 import { RawDetails, unknownModule } from "../categories/unknown";
 import { PRIORITIES } from "../forms/labels";
 import { formatMoney } from "../forms/money";
+import { fromSteam } from "../lib/playtime";
 import { AddCopy } from "../parts/AddCopy";
 import { Confirm } from "../parts/Confirm";
 import { CopySheet } from "../parts/CopyForm";
@@ -276,7 +277,7 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
   // The menu and the bar follow the title's own type, however it was reached.
   const { belongs } = usePlace();
   useLayoutEffect(() => belongs(title.category), [title.category, belongs]);
-  const { user, categories } = useSession();
+  const { user, users, categories } = useSession();
   const [open, setOpen] = useState<Open>(null);
   const undo = useUndo(reload);
   // Reloading a title that was just deleted would only fail.
@@ -355,6 +356,13 @@ function Loaded({ title, reload }: { title: Title; reload: () => void }) {
           <StatusChoice title={title} statuses={module.statuses} onChanged={reload} />
         ) : null}
       </section>
+      {title.playtimes?.length ? (
+        <section className="block" aria-label="Playing time">
+          {fromSteam(title.playtimes, users).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      ) : null}
       <section className="block">
         <h2>Copies</h2>
         {title.copies.length === 0 ? <p className="muted">Nobody owns this yet.</p> : null}

@@ -6,6 +6,7 @@ import { api, ApiError, messageOf } from "../api/client";
 import type { Status, Title, Unsorted } from "../api/types";
 import { moduleFor } from "../categories";
 import { showDay } from "../lib/days";
+import { fromSteam } from "../lib/playtime";
 import { useLink } from "../local/link";
 import { Cover } from "../parts/Cover";
 import { ErrorNote } from "../parts/ErrorNote";
@@ -245,6 +246,9 @@ export function SortOut({ type, query }: { type: string; query: URLSearchParams 
                 {module.plays!.last} {showDay(shown.plays[0].played_on)}
               </p>
             ) : null}
+            {fromSteam(shown.playtimes ?? [], users).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
           </div>
         </div>
       ) : id ? (

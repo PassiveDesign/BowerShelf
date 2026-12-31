@@ -10,6 +10,7 @@ import { TitleForm, titleFieldNames } from "../forms/TitleForm";
 import { useSave } from "../forms/useSave";
 import { useSession } from "../session";
 import { ErrorNote } from "./ErrorNote";
+import { Lookup } from "./Lookup";
 import { Sheet } from "./Sheet";
 import { StaleDialog } from "./StaleDialog";
 
@@ -43,7 +44,25 @@ export function TitleSheet({
   }
 
   return (
-    <Sheet title="Edit title" onClose={onClose} onSubmit={() => void submit()} busy={form.busy}>
+    <Sheet
+      title="Edit title"
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      busy={form.busy}
+      above={
+        module.unmatched?.(opened.details)
+          ? module.lookups?.map((lookup) => (
+              <Lookup
+                key={lookup.key}
+                module={module}
+                lookup={lookup}
+                draft={draft}
+                onFill={setDraft}
+              />
+            ))
+          : null
+      }
+    >
       <TitleForm module={module} draft={draft} onChange={setDraft} errors={form.errors} />
       <ErrorNote message={form.problem} />
       {form.stale ? (

@@ -9,6 +9,7 @@ export function Sheet({
   onSubmit,
   submitLabel = "Save",
   busy = false,
+  above,
   children,
 }: {
   title: string;
@@ -16,6 +17,8 @@ export function Sheet({
   onSubmit: () => void;
   submitLabel?: string;
   busy?: boolean;
+  /** Shown over the form, for what has a form of its own. */
+  above?: ReactNode;
   children: ReactNode;
 }) {
   const ref = useModal();
@@ -30,6 +33,7 @@ export function Sheet({
         if (event.target === ref.current) onClose();
       }}
     >
+      {above ? <div className="form-body">{above}</div> : null}
       <form
         noValidate
         onSubmit={(event: FormEvent) => {

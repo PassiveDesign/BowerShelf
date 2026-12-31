@@ -223,6 +223,13 @@ export interface CategoryInfo {
     hint: string;
     service: string;
     account_label: string;
+    /** It lists somebody's own games, to be brought in again and again. */
+    library?: boolean;
+    /** What a person is told before it starts. */
+    statement?: string[];
+    /** Offered only where the service has its key. */
+    only_with_key?: boolean;
+    configured?: boolean;
   }[];
 }
 
@@ -406,7 +413,12 @@ export interface ImportDone {
   batch_id: string;
   titles_added: number;
   added: number;
-  changed: number;
+  changed?: number; // of a file, or of an account that counts copies
+  // Of a library.
+  joined?: number;
+  backlog?: number;
+  refreshed?: number;
+  unmatched?: number;
 }
 
 /** An account's import, as the server works on it. */
@@ -431,6 +443,30 @@ export interface AccountPreview extends ImportPreview {
   /** Rows that asking again could pick up. */
   again: number;
 }
+
+/** One game of a library's preview that is not simply there already. */
+export interface LibraryRow {
+  line: number;
+  name: string;
+  match: string; // the name it is known by, or ""
+  minutes: number | null;
+  last_played: string | null;
+  reason: string;
+  options: { id: string; label: string }[];
+}
+
+export type LibrarySection =
+  "new" | "joined" | "choose" | "unmatched" | "apart" | "left_out" | "removed";
+
+export type LibraryPreview = Record<LibrarySection, LibraryRow[]> & {
+  counts: Record<LibrarySection | "rows" | "same" | "missing", number>;
+  missing: { name: string }[];
+  /** No game has any time or date. */
+  untimed: boolean;
+  notes: string[];
+  again: number;
+  digest: string;
+};
 
 export interface Settings {
   version: string;

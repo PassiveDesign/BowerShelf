@@ -5,7 +5,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { typePath } from "../addresses";
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
-import type { AccountPreview, ImportDone, ImportJob, Location, Service, User } from "../api/types";
+import type {
+  AccountPreview,
+  ImportDone,
+  ImportJob,
+  LibraryPreview,
+  Location,
+  Service,
+  User,
+} from "../api/types";
 import { moduleFor } from "../categories";
 import { Field } from "../forms/Field";
 import { newId } from "../forms/drafts";
@@ -18,6 +26,7 @@ import { personName } from "../people";
 import { Link } from "../router";
 import { useSession } from "../session";
 import { defaultTicks, Preview, type AccountChoice, type Ticks } from "./Import";
+import { LibraryForm, LibraryPreviewView, type Selection } from "./LibraryImport";
 
 const POLL_MS = 2000;
 const CHANGED = "Something changed since the preview, so here it is again. Check it over.";
@@ -49,6 +58,7 @@ export function AccountImport({
   const [wanted, setWanted] = useState(""); // the location on the form
   const [place, setPlace] = useState<string | null>(null); // chosen beside the preview
   const [seen, setSeen] = useState<{ id: string; preview: AccountPreview } | null>(null);
+  const [library, setLibrary] = useState<{ id: string; preview: LibraryPreview } | null>(null);
   const [ticks, setTicks] = useState<Ticks>({ add: new Set(), change: new Set() });
   const [turn, setTurn] = useState(0); // asks for the preview again
   const [problem, setProblem] = useState("");
@@ -112,14 +122,18 @@ export function AccountImport({
   const ready = mine?.state === "ready" ? mine.id : "";
   useEffect(() => {
     setSeen(null);
+    setLibrary(null);
     setLost("");
     if (!ready) return;
     let left = false;
-    api.fetch<AccountPreview>(`/imports/jobs/${ready}/preview`, undefined, 30_000).then(
+    const path = `/imports/jobs/${ready}/preview`;
+    // A library of many thousands is a large preview.
+    api.fetch<AccountPreview | LibraryPreview>(path, undefined, spec.library ? 120_000 : 30_000).then(
       (preview) => {
         if (left) return;
-        setSeen({ id: ready, preview });
-        setTicks(defaultTicks(preview, { skipHeld: true }));
+        if (spec.library) return setLibrary({ id: ready, preview: preview as LibraryPreview });
+        setSeen({ id: ready, preview: preview as AccountPreview });
+        setTicks(defaultTicks(preview as AccountPreview, { skipHeld: true }));
       },
       (error: unknown) => !left && setLost(messageOf(error)),
     );
@@ -151,7 +165,9 @@ export function AccountImport({
 
   function start(event: FormEvent) {
     event.preventDefault();
-    if (!account.trim()) return setProblem("Type a username first");
+    if (!account.trim()) {
+      return setProblem(spec.library ? "Say which account first" : "Type a username first");
+    }
     void run(async () => {
       id.current ??= newId();
       const body = {
@@ -159,8 +175,10 @@ export function AccountImport({
         category: spec.category,
         importer: spec.key,
         account: account.trim(),
-        owner,
-        location_id: wanted || null,
+        // A library is your own, and its copies are nowhere.
+        owner: spec.library ? user.id : owner,
+        location_id: spec.library ? null : wanted || null,
+        ...(spec.library ? { agreed: true } : {}),
       };
       try {
         const made = await api.post<ImportJob>("/imports/jobs", body, {
@@ -224,6 +242,28 @@ export function AccountImport({
     });
   }
 
+  function bringLibrary(job: ImportJob, preview: LibraryPreview, selection: Selection) {
+    void run(async () => {
+      const body = { digest: preview.digest, change: [], ...selection };
+      try {
+        const path = `/imports/jobs/${job.id}/confirm`;
+        const result = await api.post<ImportDone>(path, body, { wait: 120_000 });
+        took({ ...job, state: "done", result });
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "preview_changed") {
+          setTurn((value) => value + 1);
+          setProblem(CHANGED);
+          return;
+        }
+        // The reply may be what was lost: the job says whether it was done.
+        if (error instanceof ApiError && (error.status === 0 || error.status === 404)) {
+          if ((await read())?.state === "done") return;
+        }
+        throw error;
+      }
+    });
+  }
+
   const credit = (
     <>
       <p className="muted">{lookup?.credit}</p>
@@ -236,7 +276,8 @@ export function AccountImport({
       <>
         {credit}
         <p role="status">
-          This needs a {service.label} token. Set {service.needs.join(" and ")} on the server; the
+          This needs a {service.label} {spec.library ? "key" : "token"}. Set{" "}
+          {service.needs.join(" and ")} on the server; the
           README says how to get one.
         </p>
       </>
@@ -272,6 +313,40 @@ export function AccountImport({
         <ErrorNote message={problem} />
         {stop}
       </section>
+    );
+  }
+
+  if (mine?.state === "ready" && spec.library) {
+    const preview = library?.id === mine.id ? library.preview : null;
+    return (
+      <>
+        {credit}
+        <NeedsConnection />
+        <ErrorNote message={problem || lost} />
+        {preview ? (
+          <LibraryPreviewView
+            key={preview.digest}
+            preview={preview}
+            service={spec.label}
+            busy={busy}
+            again={() => again(mine)}
+            onImport={(selection) => bringLibrary(mine, preview, selection)}
+            onDrop={() => drop(mine)}
+          />
+        ) : (
+          <>
+            <p role="status">Getting the preview ready</p>
+            <div className="actions">
+              <ServerButton onClick={() => setTurn((value) => value + 1)}>
+                Ask for it again
+              </ServerButton>
+              <ServerButton disabled={busy} onClick={() => drop(mine)}>
+                Start again
+              </ServerButton>
+            </div>
+          </>
+        )}
+      </>
     );
   }
 
@@ -374,9 +449,31 @@ export function AccountImport({
       {mine && done ? (
         <section className="block" role="status">
           <h2>Imported</h2>
-          <p>
-            {done.added} added, {done.changed} changed, {counted(done.titles_added, "new title")}.
-          </p>
+          {spec.library ? (
+            <>
+              <p>
+                {done.titles_added} added, {done.joined} beside a copy you had, {done.backlog} in
+                Backlog, {done.unmatched} to be looked up later.
+                {done.refreshed ? ` Hours refreshed for ${counted(done.refreshed, "game")}.` : ""}
+              </p>
+              <p>
+                <Link
+                  to={typePath(
+                    spec.category,
+                    "p/statuses",
+                    new URLSearchParams({ owner: user.id }),
+                  )}
+                >
+                  Go through the games without a status
+                </Link>
+              </p>
+            </>
+          ) : (
+            <p>
+              {done.added} added, {done.changed} changed,{" "}
+              {counted(done.titles_added, "new title")}.
+            </p>
+          )}
           <p>
             <Link to={typePath(spec.category)}>See {label}</Link>
           </p>
@@ -387,6 +484,17 @@ export function AccountImport({
           </div>
         </section>
       ) : null}
+      {spec.library ? (
+        <LibraryForm
+          label={spec.account_label}
+          hint={spec.hint}
+          statement={spec.statement ?? []}
+          account={account}
+          onAccount={setAccount}
+          onStart={start}
+          busy={busy}
+        />
+      ) : (
       <form className="block" onSubmit={start} noValidate>
         <Field label={spec.account_label} hint={spec.hint}>
           {(props) => (
@@ -433,6 +541,7 @@ export function AccountImport({
           </ServerButton>
         </div>
       </form>
+      )}
       <NeedsConnection />
       <ErrorNote message={problem} />
     </>

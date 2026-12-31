@@ -267,7 +267,9 @@ export function Import({ type }: { type: string }) {
       category.imports.map((spec) => ({ kind: "file" as const, ...spec, category: category.key })),
     ),
     ...own.flatMap((category) =>
-      (category.accounts ?? []).map((spec) => ({
+      (category.accounts ?? [])
+        .filter((spec) => !spec.only_with_key || spec.configured)
+        .map((spec) => ({
         kind: "account" as const,
         ...spec,
         category: category.key,

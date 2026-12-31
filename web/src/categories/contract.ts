@@ -96,6 +96,8 @@ export interface CategoryModule {
   hides?(details: Details): string[];
   /** Where a copy is, for one that is in no location. */
   where?(copy: CopyLike): string;
+  /** A title that is waiting to be told what it is, which its edit form can then look up. */
+  unmatched?(details: Details): boolean;
 }
 
 /** A detail as text, or "" when it is not there. */

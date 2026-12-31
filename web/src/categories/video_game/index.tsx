@@ -74,6 +74,7 @@ const videoGame: CategoryModule = {
       details.condition ? optionLabel(CONDITIONS, details.condition) : "",
     ),
   copyDefaults: {},
+  unmatched: (details) => !!details?.steam_id && !details.igdb_id,
   hides: (details) => (details.digital ? ["completeness", "condition", "location_id"] : []),
   where: ({ details }) =>
     details?.digital ? `Digital, from ${optionLabel(SHOPS, details.digital)}` : "",
