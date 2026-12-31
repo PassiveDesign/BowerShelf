@@ -221,6 +221,12 @@ export interface PickTitles {
   left_out: number; // never picked, though they match
 }
 
+/** Owned titles without a status of mine, and those in my Backlog played since. */
+export interface Unsorted {
+  ids: string[];
+  again: string[];
+}
+
 export interface PickOffers {
   owners: string[];
   location_ids: string[];

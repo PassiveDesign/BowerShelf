@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { typePath } from "../addresses";
 import { api, ApiError, messageOf } from "../api/client";
 import { useLoad } from "../api/load";
-import type { ListItem, Page } from "../api/types";
+import type { ListItem, Page, Unsorted } from "../api/types";
 import { moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { pagesFor, type Pages } from "../lib/pages";
@@ -21,6 +21,7 @@ import { VirtualList } from "../parts/VirtualList";
 import { carried } from "../pick/address";
 import { arrivedByBack, Link, navigate } from "../router";
 import { useSession } from "../session";
+import { unsortedPath } from "./SortOut";
 
 const number = new Intl.NumberFormat("en-AU");
 const DETAIL = "f.";
@@ -254,6 +255,24 @@ function Results({
   );
 }
 
+/** The way to the quick screen, while any game is left for it. */
+function ToGoThrough({ type, query }: { type: string; query: URLSearchParams }) {
+  const { data } = useLoad<Unsorted>(unsortedPath(type, query));
+  const count = data?.ids.length ?? 0;
+  const again = data?.again.length ?? 0;
+  if (!count && !again) return null;
+  const words = count
+    ? `${number.format(count)} ${count === 1 ? "game has" : "games have"} no status`
+    : `${number.format(again)} in your Backlog ${again === 1 ? "was" : "were"} played since`;
+  const kept = carried(query, query.get("q") ?? "");
+  kept.delete("mine");
+  return (
+    <p>
+      {words}. <Link to={typePath(type, "p/statuses", kept)}>Go through them</Link>
+    </p>
+  );
+}
+
 export function Collection({ type, query }: { type: string; query: URLSearchParams }) {
   const [filtering, setFiltering] = useState(false);
   const inAddress = query.get("q") ?? "";
@@ -338,6 +357,7 @@ export function Collection({ type, query }: { type: string; query: URLSearchPara
           </button>
         ) : null}
       </div>
+      {module?.statuses ? <ToGoThrough type={type} query={query} /> : null}
       <Results key={asked} type={type} label={label} pages={pages} query={query} />
       {filtering ? (
         <Dialog title="Filters" onClose={() => setFiltering(false)}>

@@ -24,6 +24,7 @@ import { Scan } from "./screens/Scan";
 import { Settings } from "./screens/Settings";
 import { Setup } from "./screens/Setup";
 import { SignIn } from "./screens/SignIn";
+import { SortOut } from "./screens/SortOut";
 import { TitlePage } from "./screens/TitlePage";
 import { Waiting } from "./screens/Waiting";
 import { Wishlists } from "./screens/Wishlists";
@@ -104,6 +105,9 @@ function screen(page: string, type: string | null, query: URLSearchParams): Reac
     if (page === "/choose") return <Choose key={query.toString()} query={query} />;
     if (page === "/p/pick" && moduleFor(type)?.picker) {
       return <Picker type={type} query={query} />;
+    }
+    if (page === "/p/statuses" && moduleFor(type)?.statuses) {
+      return <SortOut type={type} query={query} />;
     }
   } else {
     if (page === "/") return <Home query={query} />;
