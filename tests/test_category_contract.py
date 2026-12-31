@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from bowershelf.categories.registry import MODULES, load_registry
+from tests.dummy_category.stamps import CATEGORY as STAMPS
 
 TESTS = Path(__file__).parent
 SERVER = TESTS.parent / "server"
@@ -71,3 +72,7 @@ def test_core_code_names_no_category() -> None:
         if word.search(line)
     ]
     assert found == []
+
+
+def test_the_dummy_type_works_with_neither_plays_nor_statuses() -> None:
+    assert STAMPS.plays is None and STAMPS.statuses == ()

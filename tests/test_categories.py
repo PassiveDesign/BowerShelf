@@ -7,7 +7,14 @@ from fastapi.testclient import TestClient
 from pydantic import Field, ValidationError
 
 from bowershelf.categories import magic, vinyl
-from bowershelf.categories.contract import Category, Details, FilterSpec, SortSpec, Text
+from bowershelf.categories.contract import (
+    Category,
+    Details,
+    FilterSpec,
+    SortSpec,
+    StatusSpec,
+    Text,
+)
 from bowershelf.categories.registry import MODULES, Registry, RegistryError, load_registry
 from bowershelf.lookups.contract import Vendor
 from scripts.describe_categories import described
@@ -168,3 +175,35 @@ def test_storing_switches_a_category_off() -> None:
     ):
         with pytest.raises(RegistryError):
             Registry([broken])
+
+
+def test_which_types_are_played() -> None:
+    registry = load_registry(MODULES)
+    words = {c.key: None if c.plays is None else c.plays.button for c in registry}
+    assert words == {
+        "vinyl": "Played",
+        "cd": "Played",
+        "book": "Finished reading",
+        "video_game": "Played",
+        "board_game": "Played",
+        "magic": None,
+    }
+    assert {c.key: [s.key for s in c.statuses] for c in registry if c.statuses} == {
+        "video_game": ["backlog", "active", "shelved", "finished", "abandoned"]
+    }
+    game = registry.get("video_game")
+    assert game is not None
+    assert [s.key for s in game.statuses if s.unplayed] == ["backlog"]
+
+
+@pytest.mark.parametrize(
+    "keys", [("one", "one"), ("none",), ("fresh", "new")], ids=["twice", "none", "unplayed"]
+)
+def test_registry_refuses_bad_statuses(keys: tuple[str, ...]) -> None:
+    game = load_registry(MODULES).get("video_game")
+    assert game is not None
+    statuses = tuple(
+        StatusSpec(key, key, "Meaning", unplayed=key in ("fresh", "new")) for key in keys
+    )
+    with pytest.raises(RegistryError):
+        Registry([replace(game, statuses=statuses)])

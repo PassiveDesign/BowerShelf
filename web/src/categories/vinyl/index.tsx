@@ -1,4 +1,4 @@
-import { joined, text, type CategoryModule } from "../contract";
+import { PLAYED, joined, text, type CategoryModule } from "../contract";
 import {
   creators,
   discogs,
@@ -45,6 +45,7 @@ const vinyl: CategoryModule = {
     { key: "sleeve_condition", label: "Sleeve condition", options: HOLDER },
   ],
   picker: { filters: ["genre", "style"] },
+  plays: PLAYED,
   sorts: [
     { key: "artist", label: "Artist" },
     { key: "label", label: "Label" },

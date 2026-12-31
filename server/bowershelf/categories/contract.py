@@ -73,6 +73,25 @@ class PickSpec:
 
 
 @dataclass(frozen=True)
+class PlaySpec:
+    """That a title of this type can be played or read through, and in what words."""
+
+    button: str  # "Played", "Finished reading"
+    last: str = "Last played"
+    times: tuple[str, str] = ("play", "plays")  # one, and several
+
+
+@dataclass(frozen=True)
+class StatusSpec:
+    """One thing a person can say about where they are with a title."""
+
+    key: str
+    label: str
+    meaning: str
+    unplayed: bool = False  # says that it was not played yet
+
+
+@dataclass(frozen=True)
 class SortSpec:
     key: str
     label: str
@@ -202,6 +221,8 @@ class Category:
     # Names of export columns, where the field's key with spaces is not good enough.
     column_names: Mapping[str, str] = field(default_factory=dict)
     pick: PickSpec | None = None  # None: there is no picking one at random
+    plays: PlaySpec | None = None  # None: there is nothing to play
+    statuses: tuple[StatusSpec, ...] = ()
 
     @property
     def stores_covers(self) -> bool:

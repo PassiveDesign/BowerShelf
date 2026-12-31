@@ -4,6 +4,7 @@ import {
   options,
   text,
   type CategoryModule,
+  PLAYED,
 } from "../contract";
 
 const COMPLETENESS = options(["loose", "boxed", "complete", "sealed"], {
@@ -70,6 +71,14 @@ const videoGame: CategoryModule = {
     { key: "condition", label: "Condition", options: CONDITIONS },
   ],
   picker: { filters: ["platform", "genre"] },
+  plays: PLAYED,
+  statuses: [
+    { key: "backlog", label: "Backlog", meaning: "Not played yet", unplayed: true },
+    { key: "active", label: "Active", meaning: "Playing now", unplayed: false },
+    { key: "shelved", label: "Shelved", meaning: "Paused, means to return", unplayed: false },
+    { key: "finished", label: "Finished", meaning: "Reached the end, or done with it", unplayed: false },
+    { key: "abandoned", label: "Abandoned", meaning: "Stopped, not going back", unplayed: false },
+  ],
   sorts: [
     { key: "platform", label: "Platform" },
     { key: "developer", label: "Developer" },

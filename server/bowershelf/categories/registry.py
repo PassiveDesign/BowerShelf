@@ -34,7 +34,7 @@ CORE_COPY_FIELDS = frozenset(
         "notes",
     }
 )
-CORE_SORTS = frozenset({"name", "created_at", "year", "price"})
+CORE_SORTS = frozenset({"name", "created_at", "year", "price", "last_played", "rating"})
 _KEY = re.compile(r"[a-z][a-z0-9_]*")
 
 
@@ -135,6 +135,11 @@ def _check(category: Category) -> None:
         or category.cover_setting not in {vendor.key for vendor in category.vendors}
     ):
         raise RegistryError(f"{category.key}: cover_setting needs a cover and a listed service")
+    words = [status.key for status in category.statuses]
+    if len(words) != len(set(words)) or "none" in words:  # "none" asks for no status
+        raise RegistryError(f'{category.key}: a status key is repeated or is "none"')
+    if sum(status.unplayed for status in category.statuses) > 1:
+        raise RegistryError(f"{category.key}: two statuses say that it was not played")
     importers = [spec.key for spec in category.imports]
     importers += [account.key for account in category.accounts]
     if len(importers) != len(set(importers)):

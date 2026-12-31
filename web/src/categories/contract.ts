@@ -47,6 +47,22 @@ export interface LookupModule {
   page(details: Details): string | null; // the vendor's public page
 }
 
+/** That a title can be played or read through, and in what words. */
+export interface PlaySpec {
+  button: string;
+  last: string;
+  times: readonly [string, string]; // one, and several
+}
+
+export interface StatusSpec {
+  key: string;
+  label: string;
+  meaning: string;
+  unplayed: boolean; // says that it was not played yet
+}
+
+export const PLAYED: PlaySpec = { button: "Played", last: "Last played", times: ["play", "plays"] };
+
 export interface CategoryModule {
   key: string;
   label: string;
@@ -72,6 +88,8 @@ export interface CategoryModule {
   };
   /** The copy field that a code typed to tell pressings apart is offered for. */
   etched?: string;
+  plays?: PlaySpec;
+  statuses?: readonly StatusSpec[];
   /** Lines about a copy, beyond its condition. */
   copyFacts?(copy: CopyLike): [string, string][];
 }

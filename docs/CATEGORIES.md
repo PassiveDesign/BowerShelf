@@ -28,6 +28,8 @@ Create `server/bowershelf/categories/<key>/__init__.py` with a `CATEGORY`, an in
 | `people` | Title details that name creators, so that search finds them |
 | `column_names` | Optional: names of CSV export columns, by field, where the key with spaces is not good enough. No two columns may have one name |
 | `identities` | Optional: from a title's details, the vendor ids that say which thing it is. Two titles that both have some are flagged as possible duplicates only if they share one |
+| `plays` | Optional: `PlaySpec(button, last, times)` for a type that is played or read through: the words on its button, before the last date, and for one and several plays. Left out, its titles have no plays |
+| `statuses` | Optional: `StatusSpec(key, label, meaning, unplayed)` for each thing a person can say about where they are with a title. Keys are unique, none is `none`, and at most one is `unplayed`, saying that it was not played yet |
 
 Every string needs a limit (`Text`, `Literal`, a pattern or a format) and every list a `max_length`.
 
@@ -95,7 +97,7 @@ adding it touches nothing else.
 
 Create `web/src/categories/<key>/index.tsx` with a default export of `CategoryModule`
 (`web/src/categories/contract.ts`): the fields, filters, sorts, a second line for list rows and, if a
-list of fields is not enough, a `Detail` component. For each lookup, `lookups` gives the same `key`,
+list of fields is not enough, a `Detail` component. `plays` and `statuses` repeat the server's words. For each lookup, `lookups` gives the same `key`,
 `label` and inputs as the server, the credit to show, and how to read the vendor's id and public page from
 the details. The import screen needs nothing here.
 

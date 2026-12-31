@@ -13,6 +13,7 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     PickSpec,
+    PlaySpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -129,6 +130,7 @@ CATEGORY = Category(
         "isbn": "ISBN",
         "open_library_id": "Open Library ID",
     },
+    plays=PlaySpec("Finished reading", "Last read", ("read", "reads")),
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

@@ -58,6 +58,7 @@ const book: CategoryModule = {
     { key: "signed", label: "Signed", options: SIGNED },
   ],
   picker: { filters: ["author", "format", "series"] },
+  plays: { button: "Finished reading", last: "Last read", times: ["read", "reads"] },
   sorts: [
     { key: "author", label: "Author" },
     { key: "series", label: "Series" },

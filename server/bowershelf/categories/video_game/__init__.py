@@ -11,7 +11,9 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     PickSpec,
+    PlaySpec,
     SortSpec,
+    StatusSpec,
     Text,
     ViewSpec,
 )
@@ -122,6 +124,14 @@ CATEGORY = Category(
     column_names={
         "igdb_id": "IGDB ID",
     },
+    plays=PlaySpec("Played"),
+    statuses=(
+        StatusSpec("backlog", "Backlog", "Not played yet", unplayed=True),
+        StatusSpec("active", "Active", "Playing now"),
+        StatusSpec("shelved", "Shelved", "Paused, means to return"),
+        StatusSpec("finished", "Finished", "Reached the end, or done with it"),
+        StatusSpec("abandoned", "Abandoned", "Stopped, not going back"),
+    ),
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

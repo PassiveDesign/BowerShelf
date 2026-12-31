@@ -5,6 +5,7 @@ import {
   text,
   texts,
   type CategoryModule,
+  PLAYED,
 } from "../contract";
 
 const CONDITIONS = options(["new", "very_good", "good", "acceptable", "poor"], {
@@ -81,6 +82,7 @@ const boardGame: CategoryModule = {
     leftOut: (n) => `${n} ${n === 1 ? "expansion matches" : "expansions match"} too. They are never picked.`,
     lacking: "the number of players or the play time",
   },
+  plays: PLAYED,
   sorts: [
     { key: "designer", label: "Designer" },
     { key: "play_time", label: "Play time" },

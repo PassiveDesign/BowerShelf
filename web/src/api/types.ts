@@ -154,6 +154,10 @@ export interface CategoryInfo {
   sorts: { key: string; label: string; path: string }[];
   /** How one can be picked at random. Missing in an account kept by an older version. */
   pick?: { filters: string[]; leaves_out: string } | null;
+  /** What playing one is called. Missing in an account kept by an older version. */
+  plays?: { button: string; last: string; times: [string, string] } | null;
+  /** Missing in an account kept by an older version. */
+  statuses?: { key: string; label: string; meaning: string; unplayed: boolean }[];
   /** Title details that name creators, for search. */
   people: string[];
   lookups: {

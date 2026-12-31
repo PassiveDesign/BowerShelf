@@ -9,6 +9,7 @@ from bowershelf.categories.contract import (
     Details,
     FilterSpec,
     PickSpec,
+    PlaySpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -87,6 +88,7 @@ CATEGORY = Category(
         "discogs_id": "Discogs ID",
         "matrix_runout": "Matrix / runout",
     },
+    plays=PlaySpec("Played"),
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

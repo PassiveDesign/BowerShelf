@@ -94,6 +94,14 @@ describe("category modules", () => {
     }
   });
 
+  it("says the server's words for playing and for statuses", () => {
+    for (const category of described as unknown as CategoryInfo[]) {
+      const module = modules.find((item) => item.key === category.key)!;
+      expect(module.plays ?? null, category.key).toEqual(category.plays);
+      expect(module.statuses ?? [], category.key).toEqual(category.statuses);
+    }
+  });
+
   it("offers ten numbers of players and five lengths of game", () => {
     const module = modules.find((item) => item.key === "board_game")!;
     const offered = (key: string) =>

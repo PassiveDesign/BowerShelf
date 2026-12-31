@@ -84,6 +84,15 @@
       ],
       "leaves_out": ""
     },
+    "plays": {
+      "button": "Played",
+      "last": "Last played",
+      "times": [
+        "play",
+        "plays"
+      ]
+    },
+    "statuses": [],
     "views": {
       "list_fields": [
         "name",
@@ -558,6 +567,15 @@
       ],
       "leaves_out": ""
     },
+    "plays": {
+      "button": "Played",
+      "last": "Last played",
+      "times": [
+        "play",
+        "plays"
+      ]
+    },
+    "statuses": [],
     "views": {
       "list_fields": [
         "name",
@@ -1011,6 +1029,15 @@
       ],
       "leaves_out": ""
     },
+    "plays": {
+      "button": "Finished reading",
+      "last": "Last read",
+      "times": [
+        "read",
+        "reads"
+      ]
+    },
+    "statuses": [],
     "views": {
       "list_fields": [
         "name",
@@ -1349,6 +1376,46 @@
       ],
       "leaves_out": ""
     },
+    "plays": {
+      "button": "Played",
+      "last": "Last played",
+      "times": [
+        "play",
+        "plays"
+      ]
+    },
+    "statuses": [
+      {
+        "key": "backlog",
+        "label": "Backlog",
+        "meaning": "Not played yet",
+        "unplayed": true
+      },
+      {
+        "key": "active",
+        "label": "Active",
+        "meaning": "Playing now",
+        "unplayed": false
+      },
+      {
+        "key": "shelved",
+        "label": "Shelved",
+        "meaning": "Paused, means to return",
+        "unplayed": false
+      },
+      {
+        "key": "finished",
+        "label": "Finished",
+        "meaning": "Reached the end, or done with it",
+        "unplayed": false
+      },
+      {
+        "key": "abandoned",
+        "label": "Abandoned",
+        "meaning": "Stopped, not going back",
+        "unplayed": false
+      }
+    ],
     "views": {
       "list_fields": [
         "name",
@@ -1663,6 +1730,15 @@
       ],
       "leaves_out": "expansion_of"
     },
+    "plays": {
+      "button": "Played",
+      "last": "Last played",
+      "times": [
+        "play",
+        "plays"
+      ]
+    },
+    "statuses": [],
     "views": {
       "list_fields": [
         "name",
@@ -2011,6 +2087,8 @@
       }
     ],
     "pick": null,
+    "plays": null,
+    "statuses": [],
     "views": {
       "list_fields": [
         "name",

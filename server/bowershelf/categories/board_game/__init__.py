@@ -21,6 +21,7 @@ from bowershelf.categories.contract import (
     FilterSpec,
     LookupSpec,
     PickSpec,
+    PlaySpec,
     SortSpec,
     Text,
     ViewSpec,
@@ -170,6 +171,7 @@ CATEGORY = Category(
         "min_age": "Minimum age",
         "bgg_id": "BGG ID",
     },
+    plays=PlaySpec("Played"),
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,
