@@ -75,7 +75,7 @@ describe("a new category", () => {
       year: 1900,
       barcodes: [],
       details: { country: "Freedonia", face_value: "1d" },
-      summary: { owners: ["shared"], quantity: 2, wanted_by: [], cover: null, lowest_price: null },
+      summary: { owners: ["shared"], quantity: 2, wanted_by: [], cover: null, lowest_price: null, ratings: [], statuses: [] },
     };
     const row = renderToString(
       createElement(ListRow, { item: title, module, label: "Stamps", users: [] }),

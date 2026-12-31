@@ -80,7 +80,7 @@ function Waiting() {
 
 /** A few of each type that match, with the way to all of them. */
 function Results({ q }: { q: string }) {
-  const { users, categories } = useSession();
+  const { users, categories, user } = useSession();
   const { data, error } = useLoad<SearchGroups>(`/search?${new URLSearchParams({ q })}`);
   if (error) return <ErrorNote message={error.message} />;
   if (!data) return <p role="status">Searching…</p>;
@@ -108,6 +108,7 @@ function Results({ q }: { q: string }) {
                   module={moduleFor(item.category)}
                   label={group.label}
                   users={users}
+                  me={user?.id}
                 />
               </li>
             ))}

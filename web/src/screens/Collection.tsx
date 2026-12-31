@@ -8,6 +8,7 @@ import type { ListItem, Page } from "../api/types";
 import { moduleFor } from "../categories";
 import type { CategoryModule } from "../categories/contract";
 import { pagesFor, type Pages } from "../lib/pages";
+import { starWords } from "../lib/stars";
 import { Dialog } from "../parts/Dialog";
 import { Empty } from "../parts/Empty";
 import { ErrorNote } from "../parts/ErrorNote";
@@ -15,6 +16,7 @@ import { Heading } from "../parts/Heading";
 import { ListRow } from "../parts/ListRow";
 import { Recent } from "../parts/Recent";
 import { RunningImport } from "../parts/RunningImport";
+import { NO_STATUS } from "../parts/StatusChoice";
 import { VirtualList } from "../parts/VirtualList";
 import { carried } from "../pick/address";
 import { arrivedByBack, Link, navigate } from "../router";
@@ -29,6 +31,9 @@ const SORTS = [
   { key: "price", label: "Price paid" },
 ];
 
+// Newest, latest and best first is what these are usually for.
+const NEWEST_FIRST = ["created_at", "last_played", "rating"];
+
 type Set = (changes: Record<string, string>) => void;
 
 /** What the server is asked: this type's, narrowed by what the address says. */
@@ -40,6 +45,11 @@ export function apiQuery(type: string, query: URLSearchParams): URLSearchParams 
   }
   const location = query.get("location");
   if (location) asked.set("location_id", location);
+  const rated = query.get("rated");
+  if (rated) asked.set("rated", rated);
+  // "status" says owned or wanted, so mine has another name in the address.
+  const mine = query.get("mine");
+  if (mine) asked.set("play_status", mine);
   const status = query.get("status") ?? "owned";
   if (status === "owned") asked.set("owned", "true");
   if (status === "wanted") asked.set("wishlist", "any");
@@ -53,7 +63,8 @@ export function apiQuery(type: string, query: URLSearchParams): URLSearchParams 
 
 export const activeCount = (query: URLSearchParams) =>
   [...query.keys()].filter(
-    (name) => ["owner", "location", "status"].includes(name) || name.startsWith(DETAIL),
+    (name) =>
+      ["owner", "location", "status", "rated", "mine"].includes(name) || name.startsWith(DETAIL),
   ).length;
 
 /** What Clear empties: everything but the search text. */
@@ -106,7 +117,12 @@ function Filters({
 }) {
   const { users, locations } = useSession();
   const module = moduleFor(category);
-  const sorts = [...SORTS, ...(module?.sorts ?? [])];
+  const sorts = [
+    ...SORTS,
+    ...(module?.plays ? [{ key: "last_played", label: module.plays.last }] : []),
+    { key: "rating", label: "My rating" },
+    ...(module?.sorts ?? []),
+  ];
 
   const select = (
     label: string,
@@ -142,6 +158,20 @@ function Filters({
         { value: "", label: "Anywhere" },
         ...locations.map((location) => ({ value: location.id, label: location.name })),
       ])}
+      {select("My rating at least", "rated", [
+        { value: "", label: "Any" },
+        ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((halves) => ({
+          value: String(halves),
+          label: starWords(halves),
+        })),
+      ])}
+      {module?.statuses
+        ? select("My status", "mine", [
+            { value: "", label: "Any" },
+            ...module.statuses.map((status) => ({ value: status.key, label: status.label })),
+            { value: "none", label: NO_STATUS },
+          ])
+        : null}
       {module?.filters.map((filter) => (
         <DetailFilter
           key={`${category}-${filter.key}`}
@@ -156,7 +186,7 @@ function Filters({
         "sort",
         sorts.map((sort) => ({ value: sort.key === "name" ? "" : sort.key, label: sort.label })),
         // Newest first is what "date added" is usually for.
-        (value) => set({ sort: value, order: value === "created_at" ? "desc" : "" }),
+        (value) => set({ sort: value, order: NEWEST_FIRST.includes(value) ? "desc" : "" }),
       )}
       {select("Order", "order", [
         { value: "", label: "Ascending" },
@@ -177,7 +207,7 @@ function Results({
   pages: Pages<ListItem>;
   query: URLSearchParams;
 }) {
-  const { users } = useSession();
+  const { users, user } = useSession();
   const [, redraw] = useState(0);
   useEffect(() => pages.subscribe(() => redraw((turn) => turn + 1)), [pages]);
   const total = pages.total;
@@ -215,6 +245,7 @@ function Results({
             module={moduleFor(item.category)}
             label={label}
             users={users}
+            me={user?.id}
             showPrice={query.get("sort") === "price"}
           />
         )}

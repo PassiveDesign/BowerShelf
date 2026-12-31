@@ -19,7 +19,7 @@ const item = (id: string, category: string) => ({
   name: `Thing ${id}`,
   year: null,
   details: {},
-  summary: { owners: [], quantity: 1, wanted_by: [], cover: null, lowest_price: null },
+  summary: { owners: [], quantity: 1, wanted_by: [], cover: null, lowest_price: null, ratings: [], statuses: [] },
 });
 
 let page: ReturnType<typeof drawing>;
