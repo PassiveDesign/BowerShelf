@@ -17,6 +17,7 @@ import last from "./offline-1.0.0.json";
 import latest from "./offline-1.1.0.json";
 import released from "./offline-1.2.0.json";
 import previous from "./offline-1.3.0.json";
+import beforePlays from "./offline-1.4.0.json";
 
 vi.mock("../src/local/reader", () => ({ keepReader: vi.fn(async () => true) }));
 
@@ -256,5 +257,63 @@ describe("a copy from v0.4.1, synced", () => {
     const labels = (await heldAccount())!.categories.map((category) => category.label);
     expect(labels).toContain("MTG");
     expect(labels).not.toContain("Magic cards");
+  });
+});
+
+describe("a copy from v1.4.0", () => {
+  const user = beforePlays.meta.account.user;
+
+  it("keeps every record and what is waiting", async () => {
+    await asWritten(beforePlays);
+    const db = (await database())!;
+    expect(db.version).toBe(1);
+    const held = (await current())!;
+    expect([...held.titles.values()].map((title) => title.name).sort()).toEqual(
+      [...VERSIONS[1]!.titles.filter((name) => name !== "Waiting Game"), "Refused Disc", "Waiting Game"].sort(),
+    );
+    expect([...held.copies.keys()].sort()).toEqual(BEFORE_TYPES.copies);
+    expect([...held.entries.keys()]).toEqual(["w1"]);
+    expect(held.scans.map((scan) => scan.id)).toEqual(["s1"]);
+    expect((await queued(db)).map((entry) => [entry.id, entry.state])).toEqual([
+      ["q1", "waiting"],
+      ["q2", "refused"],
+    ]);
+    expect(await db.get("meta", "picks:u1:vinyl")).toEqual({
+      shown: { "t-vinyl": 1 },
+      last: "t-vinyl",
+    });
+  });
+
+  it("uploads the queue of v1.4.0", async () => {
+    await asWritten(beforePlays);
+    const sent: string[] = [];
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = url.replace("/api/v1", "").split("?")[0]!;
+      if (path === "/session") return json({ user, csrf_token: "c" });
+      if (path === "/sync/additions") {
+        const { entries } = JSON.parse(String(init!.body)) as { entries: { id: string }[] };
+        sent.push(...entries.map((entry) => entry.id));
+        return json({ results: entries.map(({ id }) => ({ id, status: "added", errors: [] })) });
+      }
+      if (path === "/sync") return json({ changes: [], next: "a:21", has_more: false, remaining: 0 });
+      if (path === "/categories") return json(beforePlays.meta.account.categories);
+      return json(path === "/settings" ? beforePlays.meta.account.settings : {});
+    });
+    await run();
+    expect(sent).toEqual(["q1"]);
+    expect((await queued((await database())!)).map((entry) => entry.id)).toEqual(["q2"]);
+  });
+
+  it("shows the plays that v1.4.0 had stored", async () => {
+    await asWritten(beforePlays);
+    expect(await local.read("/titles/t-vinyl")).toMatchObject({
+      plays: [{ id: "p1", played_on: "2025-11-02" }],
+      ratings: [{ user_id: "u1", half_stars: 9 }],
+    });
+    expect(await local.read("/titles/t-video_game")).toMatchObject({
+      plays: [{ id: "p2" }],
+      statuses: [{ user_id: "u1", status: "active" }],
+    });
   });
 });

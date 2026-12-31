@@ -453,7 +453,7 @@ export interface Home {
 
 export interface BinItem {
   deletion_id: string;
-  type: "title" | "copy" | "wishlist" | "photo" | "location" | "scan";
+  type: "title" | "copy" | "wishlist" | "photo" | "location" | "scan" | "play";
   name: string;
   detail: string;
   /** Of the title it is about; null for a place or a saved barcode. */

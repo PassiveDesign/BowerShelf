@@ -21,6 +21,7 @@ const KINDS: Record<BinItem["type"], string> = {
   photo: "Photo",
   location: "Location",
   scan: "Scanned barcode",
+  play: "Play",
 };
 const day = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric" });
 

@@ -26,8 +26,10 @@ export async function add(entry: NewEntry): Promise<"added" | "waiting"> {
     (held) => held.id === entry.id || (held.id === titleId && held.state !== "sent"),
   );
 
+  let tried = false;
   if (!db || (link.get().state === "online" && !inQueue)) {
     try {
+      tried = true;
       const { type, id, data } = entry;
       const { results } = await api.post<{ results: AdditionResult[] }>(
         "/sync/additions",
@@ -49,7 +51,7 @@ export async function add(entry: NewEntry): Promise<"added" | "waiting"> {
     }
   }
 
-  await enqueue(db, entry);
+  await enqueue(db, tried ? { ...entry, tried } : entry);
   askToKeep();
   if (link.get().state === "online") {
     await run();

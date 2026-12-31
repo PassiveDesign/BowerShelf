@@ -15,6 +15,7 @@ import {
   resend,
   retry,
   send,
+  withdraw,
   type Post,
 } from "../src/local/queue";
 
@@ -203,5 +204,32 @@ describe("after being told to start again", () => {
     expect(await resend(db)).toBe(true);
     await discard(db, "a");
     expect(await resend(db)).toBe(false);
+  });
+});
+
+describe("taking back what was added by mistake", () => {
+  it("drops what was never sent", async () => {
+    await add("p1", {}, "play");
+    expect(await withdraw(db, "p1")).toBe("gone");
+    expect(await states()).toEqual([]);
+  });
+
+  it("keeps what was tried: the server may have it", async () => {
+    await add("p1", {}, "play");
+    await expect(
+      send(db, "me", async () => {
+        throw new ApiError(0, "offline", "The reply was lost");
+      }),
+    ).rejects.toThrow("lost");
+    expect((await queued(db))[0]).toMatchObject({ state: "waiting", tried: true });
+    expect(await withdraw(db, "p1")).toBe("maybe-sent");
+    expect(await states()).toEqual(["p1:waiting"]);
+  });
+
+  it("says the same of what has gone, and remembers a try when added again", async () => {
+    expect(await withdraw(db, "p1")).toBe("maybe-sent");
+    await enqueue(db, { id: "p2", type: "play", data: {}, user_id: "me", label: "p2", tried: true });
+    await add("p2", {}, "play");
+    expect(await withdraw(db, "p2")).toBe("maybe-sent");
   });
 });

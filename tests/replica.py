@@ -352,6 +352,48 @@ def _collection(home: _Home, covers: Any, vendors: FakeVendors) -> None:
         )
 
 
+def _opinions(home: _Home) -> None:
+    """Plays, ratings and statuses of both people, with equal dates and ratings among them."""
+    first, second = home.first, home.second
+    me, them = home.people["first"], home.people["second"]
+
+    def titles(category: str) -> list[str]:
+        found = _ok(first.get(f"/api/v1/titles?category={category}&owned=true&limit=200"))
+        return [item["id"] for item in found["items"]]
+
+    def play(title_id: str, day: str, *people: str) -> None:
+        body = {"title_id": title_id, "played_on": day, "user_ids": list(people)}
+        _ok(first.post("/api/v1/plays", json=body), 201)
+
+    def put(client: Any, title_id: str, what: str, **body: Any) -> None:
+        _ok(client.put(f"/api/v1/titles/{title_id}/{what}", json=body))
+
+    home.later()
+    records, games = titles("vinyl"), titles("video_game")
+    for number, title_id in enumerate(records[:6]):
+        play(title_id, f"2025-0{1 + number // 2}-10", me)
+    play(records[0], "2025-09-09", them, me)
+    for number, title_id in enumerate(records[2:8]):
+        put(first, title_id, "rating", version=0, half_stars=2 + number // 2 * 3)
+    for title_id in records[5:9]:
+        put(second, title_id, "rating", version=0, half_stars=7)
+    put(first, records[2], "rating", version=1, half_stars=None)
+    for title_id in (*titles("book"), *titles("magic")[:2], *titles("board_game")):
+        put(first, title_id, "rating", version=0, half_stars=8)
+    for number, title_id in enumerate(games):
+        put(first, title_id, "status", version=0, status="backlog" if number % 2 == 0 else "active")
+        put(second, title_id, "status", version=0, status="finished")
+    home.later()
+    play(games[0], "2025-11-11", me)
+    home.later()
+    home.record("Second Game", {"platform": "Console One"}, category="video_game")
+    home.record("Third Game", {"platform": "Console One"}, category="video_game")
+    put(second, titles("video_game")[0], "status", version=1, status=None)
+    gone = _ok(first.get("/api/v1/plays?limit=1"))["items"][0]
+    home.restore(home.delete(f"plays/{gone['id']}?version=1"))
+    home.delete(f"plays/{_ok(first.get('/api/v1/plays'))['items'][-1]['id']}?version=1")
+
+
 def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:
     first = home.first
     me, them = home.people["first"], home.people["second"]
@@ -438,8 +480,33 @@ def _paths(home: _Home, categories: list[dict[str, Any]]) -> list[str]:
     paths += ["/wishlist"]
     paths += [f"/copies?location_id={place['id']}" for place in location]
     paths += ["/copies?location_id=none", f"/copies?location_id={shelf}&limit=2&offset=1"]
+    paths += _mine(categories)
     every = _ok(first.get("/api/v1/titles?limit=200"))["items"]
     paths += [f"/titles/{title['id']}" for title in every]
+    return paths
+
+
+def _mine(categories: list[dict[str, Any]]) -> list[str]:
+    """What depends on plays, or on whose rating and status are asked about."""
+    paths = [f"/titles?sort=rating&order={order}&limit=200" for order in ("asc", "desc")]
+    paths += ["/titles?rated=1&limit=200", "/titles?rated=8&limit=200"]
+    for category in categories:
+        key = category["key"]
+        of = f"/titles?category={key}&limit=200"
+        if category["plays"] is not None:
+            paths += [f"{of}&sort=last_played&order={order}" for order in ("asc", "desc")]
+        paths += [f"{of}&sort=rating&order={order}" for order in ("asc", "desc")]
+        paths.append(f"{of}&rated=5")
+        if category["pick"] is not None:
+            paths.append(f"/pick/titles?category={key}&rated=5")
+        if not category["statuses"]:
+            continue
+        for status in ("none", *(spec["key"] for spec in category["statuses"])):
+            paths += [
+                f"{of}&play_status={status}",
+                f"/pick/titles?category={key}&play_status={status}",
+            ]
+        paths += [f"/unsorted?category={key}", f"/unsorted?category={key}&q=game&rated=1"]
     return paths
 
 
@@ -492,12 +559,14 @@ def build(folder: Path) -> str:
             sign_in = {"username": "second", "password": PASSPHRASE}
             _ok(second.post("/api/v1/session", json=sign_in))
             _collection(home, app.state.covers, vendors)
+            _opinions(home)
 
             categories = _ok(first.get("/api/v1/categories"))
             replies = [
                 {"as": home.people[name], "path": path, "reply": _unmarked(_ok(client.get(url)))}
                 for name, client, path in [
                     *(("first", first, path) for path in _paths(home, categories)),
+                    *(("second", second, path) for path in _mine(categories)),
                     ("second", second, "/wishlist"),
                     ("second", second, "/home"),
                 ]

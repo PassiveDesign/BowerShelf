@@ -3,7 +3,7 @@ import { ApiError } from "../api/client";
 import type { Addition, AdditionResult } from "../api/types";
 import type { Db, Problem, Queued } from "./db";
 
-export type NewEntry = Pick<Queued, "id" | "type" | "data" | "user_id" | "label">;
+export type NewEntry = Pick<Queued, "id" | "type" | "data" | "user_id" | "label" | "tried">;
 
 export type Post = (entries: Addition[]) => Promise<{ results: AdditionResult[] }>;
 
@@ -36,6 +36,7 @@ export async function enqueue(db: Db, entry: NewEntry): Promise<void> {
     state: "waiting",
     problem: null,
     ...(before ? { order: before.order } : {}),
+    ...(entry.tried || before?.tried ? { tried: true } : {}),
   };
   await tx.store.put(queued);
   await tx.done;
@@ -63,6 +64,20 @@ export async function discard(db: Db, id: string): Promise<void> {
   const key = await tx.store.index("id").getKey(id);
   if (key !== undefined) await tx.store.delete(key);
   await tx.done;
+}
+
+/**
+ * Take back what was added by mistake. Only what was never sent can simply go: of what was
+ * tried, the server may have it already, and it would come back with the next download.
+ * Call with no sync going on.
+ */
+export async function withdraw(db: Db, id: string): Promise<"gone" | "maybe-sent"> {
+  const tx = db.transaction("queue", "readwrite");
+  const entry = await tx.store.index("id").get(id);
+  const sent = !entry || entry.tried || entry.state === "sent";
+  if (!sent) await tx.store.delete(entry.order!);
+  await tx.done;
+  return sent ? "maybe-sent" : "gone";
 }
 
 /**
@@ -134,6 +149,8 @@ export async function send(db: Db, userId: string, post: Post): Promise<void> {
   }
 
   async function deliver(entries: Queued[]): Promise<void> {
+    // Written before the request leaves: a reply that is lost must not hide that it did.
+    for (const entry of entries) await change(db, entry.id, { tried: true });
     const { results } = await post(entries.map(wire));
     for (const entry of entries) {
       await settle(

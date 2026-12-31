@@ -72,7 +72,7 @@ export async function current(): Promise<Snapshot | undefined> {
 }
 
 const HANDLED =
-  /^\/(home|search|recent|users|locations(\/counts)?|categories(\/[^/]+\/values\/[^/]+)?|settings|titles(\/[^/]+(\/live-image)?)?|wishlist|copies|scans|duplicates|pick\/(titles|offers))(\?|$)/;
+  /^\/(home|search|recent|users|locations(\/counts)?|categories(\/[^/]+\/values\/[^/]+)?|settings|titles(\/[^/]+(\/live-image)?)?|wishlist|copies|scans|duplicates|unsorted|pick\/(titles|offers))(\?|$)/;
 
 export const local: Local = {
   handles: (path) => HANDLED.test(path),

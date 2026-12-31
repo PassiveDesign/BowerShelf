@@ -89,3 +89,35 @@ describe("the queue over the copy", () => {
     expect(snapshot(records, [saved, done]).scans.map((item) => item.id)).toEqual(["s2"]);
   });
 });
+
+describe("plays over the copy", () => {
+  const title = stored("title", "t", { category: "c", name: "Held", barcodes: [], details: {} });
+  const sent = stored("play", "p1", {
+    title_id: "t",
+    played_on: "2026-01-05",
+    user_ids: ["you"],
+    created_at: "2026-01-05T00:00:00Z",
+  });
+
+  it("shows a waiting play at once, the newest first", () => {
+    const waiting = queuedEntry("play", "p2", {
+      title_id: "t",
+      played_on: "2026-02-01",
+      user_ids: ["you", "me"],
+    });
+    const held = snapshot([title, sent], [waiting]);
+    expect(held.playsOf.get("t")!.map((play) => play.id)).toEqual(["p2", "p1"]);
+    expect(held.playsOf.get("t")![0]).toMatchObject({ waiting: true, user_ids: ["me", "you"] });
+  });
+
+  it("does not show one the server has twice", () => {
+    const again = queuedEntry("play", "p1", { title_id: "t", played_on: "2026-01-05" });
+    expect(snapshot([title, sent], [again]).playsOf.get("t")).toHaveLength(1);
+  });
+
+  it("shows nothing for a queued kind it does not know", () => {
+    const unknown = queuedEntry("hologram" as Queued["type"], "h", { title_id: "t" });
+    const held = snapshot([title], [unknown]);
+    expect([held.scans.length, held.playsOf.size, held.copies.size]).toEqual([0, 0, 0]);
+  });
+});

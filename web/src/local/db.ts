@@ -60,6 +60,8 @@ export interface Queued {
   label: string;
   queued_at: string;
   state: "waiting" | "refused" | "sent";
+  /** Set just before the first attempt to send it: it may be on the server since. */
+  tried?: boolean;
   problem: Problem | null;
 }
 

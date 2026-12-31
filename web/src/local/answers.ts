@@ -113,7 +113,7 @@ export function summary(held: Snapshot, title: TitleRecord): Summary {
     lowest_price: lowest(held, title.id),
     wanted_by: [...entriesOf(held, title.id)].sort(byId).map((entry) => entry.user_id),
     cover: coverOf(held, title),
-    last_played: held.playsOf.get(title.id)?.[0]?.played_on ?? null,
+    last_played: lastPlayed(held, title.id),
     ratings: (held.ratingsOf.get(title.id) ?? []).flatMap(({ user_id, half_stars }) =>
       half_stars === null ? [] : [{ user_id, half_stars }],
     ),
@@ -162,6 +162,37 @@ function asked(category: CategoryInfo | undefined, query: URLSearchParams): Filt
   });
 }
 
+const lastPlayed = (held: Snapshot, titleId: string) =>
+  held.playsOf.get(titleId)?.[0]?.played_on ?? null;
+
+/** The signed-in person's rating, in half stars, or null. */
+const ratingOf = (held: Snapshot, account: Account, titleId: string) =>
+  held.ratingsOf.get(titleId)?.find((one) => one.user_id === account.user.id)?.half_stars ?? null;
+
+const statusOf = (held: Snapshot, account: Account, titleId: string) =>
+  held.statusesOf.get(titleId)?.find((one) => one.user_id === account.user.id);
+
+/** The `rated` and `play_status` of a question, checked as the server checks them. */
+function mine(category: CategoryInfo | undefined, query: URLSearchParams) {
+  const rated = query.get("rated");
+  if (rated !== null && !/^([1-9]|10)$/.test(rated)) {
+    throw invalid("bad_filter", "A rating is from 1 to 10 half stars");
+  }
+  const status = query.get("play_status");
+  if (status !== null) {
+    if (query.get("category") === null) {
+      throw invalid("category_required", "That filter needs a type");
+    }
+    // An account kept by an older version does not know which words there are.
+    if (category && category.statuses === undefined) throw unfinished();
+    const words = category?.statuses?.map((one) => one.key) ?? [];
+    if (!words.length || (status !== "none" && !words.includes(status))) {
+      throw invalid("unknown_status", "There is no such status");
+    }
+  }
+  return { rated: rated === null ? null : Number(rated), status };
+}
+
 /** The titles that meet everything a question asks, in no order. */
 function matching(
   held: Snapshot,
@@ -184,6 +215,10 @@ function matching(
     }
   }
   const ofCopy = filters.filter((filter) => filter.scope === "copy");
+  const { rated, status } = mine(
+    account.categories.find((one) => one.key === chosen),
+    query,
+  );
 
   return [...held.titles.values()].filter((title) => {
     if (chosen !== null && title.category !== chosen) return false;
@@ -204,6 +239,11 @@ function matching(
       return false;
     }
     if (owned !== null && copies.length > 0 !== (owned === "true")) return false;
+    if (rated !== null && (ratingOf(held, account, title.id) ?? 0) < rated) return false;
+    if (status !== null) {
+      const said = statusOf(held, account, title.id)?.status ?? null;
+      if (status === "none" ? said !== null : said !== status) return false;
+    }
     if (
       wishlist !== null &&
       !entriesOf(held, title.id).some((e) => wishlist === "any" || e.user_id === wishlist)
@@ -251,7 +291,7 @@ function pickTitles(held: Snapshot, account: Account, query: URLSearchParams) {
     else ids.push(title.id);
   }
   ids.sort(compare);
-  const last_played = ids.map((id) => held.playsOf.get(id)?.[0]?.played_on ?? null);
+  const last_played = ids.map((id) => lastPlayed(held, id));
   return { ids, last_played, skipped, left_out: leftOut };
 }
 
@@ -303,6 +343,13 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
   else if (sort === "created_at") order = (a, b) => way * compare(a.created_at, b.created_at);
   else if (sort === "year") order = missingLast((title) => title.year);
   else if (sort === "price") order = missingLast((t) => lowest(held, t.id)?.cents ?? null);
+  else if (sort === "rating") order = missingLast((t) => ratingOf(held, account, t.id));
+  else if (sort === "last_played") {
+    if (category && category.plays === undefined) throw unfinished();
+    if (!category?.plays) throw invalid("unknown_sort", "There is no such sort");
+    // Never played is longest ago: "" comes before every date.
+    order = (a, b) => way * compare(lastPlayed(held, a.id) ?? "", lastPlayed(held, b.id) ?? "");
+  }
   else {
     const spec = category?.sorts.find((one) => one.key === sort);
     if (!spec) throw invalid("unknown_sort", "There is no such sort");
@@ -317,6 +364,38 @@ function titles(held: Snapshot, account: Account, query: URLSearchParams) {
   return {
     items: found.slice(offset, offset + limit).map((title) => item(held, title)),
     total: found.length,
+  };
+}
+
+/** As the server's `store.unsorted`: which games wait for a status, and which were played since. */
+function unsorted(held: Snapshot, account: Account, query: URLSearchParams) {
+  const category = account.categories.find((one) => one.key === query.get("category"));
+  if (!category) throw invalid("unknown_category", "There is no such type");
+  if (category.statuses === undefined) throw unfinished();
+  if (!category.statuses.length) throw invalid("no_statuses", "This type has no statuses");
+  const asking = new URLSearchParams(query);
+  asking.set("owned", "true");
+  asking.delete("play_status");
+  const found = matching(held, account, asking, asked(category, asking)).sort(
+    (a, b) => compare(nocase(a.name), nocase(b.name)) || compare(a.id, b.id),
+  );
+  const unplayed = category.statuses.find((one) => one.unplayed)?.key;
+  const playedSince = (title: TitleRecord) => {
+    const said = statusOf(held, account, title.id);
+    return (
+      !!unplayed &&
+      said?.status === unplayed &&
+      (held.playsOf.get(title.id) ?? []).some(
+        (play) =>
+          play.user_ids.includes(account.user.id) && compare(play.created_at, said.set_at) > 0,
+      )
+    );
+  };
+  return {
+    ids: found
+      .filter((title) => (statusOf(held, account, title.id)?.status ?? null) === null)
+      .map((title) => title.id),
+    again: found.filter(playedSince).map((title) => title.id),
   };
 }
 
@@ -522,6 +601,7 @@ export function answer(path: string, held: Snapshot, account: Account): unknown 
     if (first === "copies") return copiesIn(held, query);
     if (first === "scans") return { items: held.scans };
     if (first === "duplicates") return duplicates(held);
+    if (first === "unsorted") return unsorted(held, account, query);
   }
   if (first === "locations" && second === "counts" && parts.length === 2) {
     return locationCounts(held);
