@@ -184,6 +184,8 @@ class LibrarySpec:
     apart: Callable[[str, Found | None], bool]
     # By a title's details: whether it could be one of the library's, as a PC game is Steam's.
     fits: Callable[[Mapping[str, Any]], bool]
+    # The title detail that says it is known what a title is: nothing is looked up for it.
+    matched_field: str
 
 
 @dataclass(frozen=True)

@@ -26,6 +26,7 @@ from bowershelf.categories.contract import (
 )
 from bowershelf.clock import format_time
 from bowershelf.lookups.contract import Found
+from bowershelf.matching import UNKNOWN_AGAIN
 from bowershelf.store import Record
 from bowershelf.writer import Writer
 
@@ -339,7 +340,7 @@ class _Writing:
                 "INSERT OR REPLACE INTO match_jobs (title_id, importer, ref, user_id, state,"
                 " next_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (title_id, self.spec.key, row.wants[0], writer.user.id, state,
-                 int(writer.now.timestamp())),
+                 int(writer.now.timestamp()) + (UNKNOWN_AGAIN if state == "unknown" else 0)),
             )  # fmt: skip
         return title_id
 

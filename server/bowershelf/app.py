@@ -46,6 +46,7 @@ from bowershelf.import_jobs import ImportJobs
 from bowershelf.lookups.cache import Cache
 from bowershelf.lookups.contract import Access
 from bowershelf.lookups.http import Web
+from bowershelf.matching import Matching
 from bowershelf.migrate import migrate
 from bowershelf.photos import PhotoStore
 from bowershelf.scan_answers import ScanAnswers
@@ -62,6 +63,7 @@ WEB_DIR = Path(__file__).parents[2] / "web" / "dist"
 logger = logging.getLogger("bowershelf")
 PURGE_EVERY_SECONDS = 6 * 60 * 60
 COVERS_IDLE_SECONDS = 5
+MATCHING_IDLE_SECONDS = 30
 BACKUP_CHECK_SECONDS = 60
 
 
@@ -106,6 +108,19 @@ async def _import_forever(app: FastAPI) -> None:
         await asyncio.sleep(1 if wait is None else min(1, wait))
 
 
+async def _match_forever(app: FastAPI) -> None:
+    """Look up what a library import brought in without details, however long it takes."""
+    while True:
+        worked = False
+        try:
+            worked = await asyncio.to_thread(app.state.matching.step)
+        except Exception as error:
+            # The type only: a message could hold an address that was called.
+            logger.error("Games could not be matched: %s", type(error).__name__)
+        if not worked:
+            await asyncio.sleep(MATCHING_IDLE_SECONDS)
+
+
 async def _back_up_nightly(app: FastAPI) -> None:
     """At 03:30, and within a minute of a start when a night was missed."""
     while True:
@@ -124,6 +139,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         tasks.append(asyncio.create_task(_fetch_covers_forever(app)))
         tasks.append(asyncio.create_task(_back_up_nightly(app)))
         tasks.append(asyncio.create_task(_import_forever(app)))
+        tasks.append(asyncio.create_task(_match_forever(app)))
     try:
         yield
     finally:
@@ -198,6 +214,7 @@ def create_app(
     app.state.lookups = Access(web, Cache(database, app.state.clock))
     app.state.scan_answers = ScanAnswers(app.state.clock)
     app.state.import_jobs = ImportJobs(database, app.state.clock, registry, app.state.lookups)
+    app.state.matching = Matching(database, app.state.clock, registry, app.state.lookups)
     (settings.config_dir / "covers").mkdir(exist_ok=True)
     app.state.covers = Covers(
         database,

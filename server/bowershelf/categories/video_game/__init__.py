@@ -164,6 +164,7 @@ CATEGORY = Category(
                 copy_details={"digital": "steam"},
                 apart=steam.apart,
                 fits=_on_pc,
+                matched_field="igdb_id",
             ),
         ),
     ),

@@ -116,7 +116,8 @@ class Person:
         return items
 
     def title(self, name: str) -> dict[str, Any]:
-        [summary] = [one for one in self.titles() if one["name"] == name]
+        found = self.titles(f"&q={name}")
+        [summary] = [one for one in found if one["name"] == name]
         result: dict[str, Any] = self.client.get(f"/api/v1/titles/{summary['id']}").json()
         return result
 
