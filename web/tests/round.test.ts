@@ -117,3 +117,97 @@ describe("picking in rounds", () => {
     expect(choose(ids, NOTHING, () => 0.9999999)!.id).toBe("t4");
   });
 });
+
+describe("favouring what was not played lately", () => {
+  const TODAY = "2026-12-31";
+  const never = titles(10, "never");
+  const lately = titles(10, "lately");
+  const ids = [...never, ...lately];
+  const dates = new Map<string, string | null>([
+    ...never.map((id) => [id, null] as const),
+    ...lately.map((id) => [id, TODAY] as const),
+  ]);
+
+  it("gives a long unplayed title more of a chance", () => {
+    const random = seeded(7);
+    let unplayed = 0;
+    for (let turn = 0; turn < 10_000; turn++) {
+      const { id } = choose(ids, NOTHING, random, dates, TODAY)!;
+      if (id.startsWith("never")) unplayed += 1;
+    }
+    process.stdout.write(`CHANCE never played ${(unplayed / 10_000).toFixed(3)}\n`);
+    expect(unplayed / 10_000).toBeGreaterThan(0.8);
+    expect(unplayed).toBeLessThan(10_000); // weighted, not a fixed order
+  });
+
+  it("weighs by the days since, up to a year", () => {
+    const two = ["old", "new"];
+    const share = (old: string, fresh: string) => {
+      const when = new Map([
+        ["old", old],
+        ["new", fresh],
+      ]);
+      let count = 0;
+      for (let step = 0; step < 1100; step++) {
+        if (choose(two, NOTHING, () => step / 1100, when, TODAY)!.id === "old") count += 1;
+      }
+      return count;
+    };
+    expect(share("2025-01-01", TODAY)).toBe(1000);
+    expect(share("2020-01-01", "2025-12-31")).toBe(550);
+    expect(share(TODAY, "2027-06-01")).toBe(550); // a date ahead counts as today
+  });
+
+  it("still shows every title within a round", () => {
+    for (const seed of seeds) {
+      const random = seeded(seed);
+      let memory: Memory = NOTHING;
+      const found = Array.from({ length: ids.length }, () => {
+        const { id } = choose(ids, memory, random, dates, TODAY)!;
+        memory = appeared(ids, memory, id);
+        return id;
+      });
+      expect(new Set(found).size).toBe(ids.length);
+    }
+  });
+
+  it("is off when no dates are given: all alike", () => {
+    const share = new Map<string, number>();
+    for (let step = 0; step < 1000; step++) {
+      const { id } = choose(["a", "b"], NOTHING, () => step / 1000)!;
+      share.set(id, (share.get(id) ?? 0) + 1);
+    }
+    expect([...share.values()]).toEqual([500, 500]);
+  });
+});
+
+describe("starting again", () => {
+  it("is said at the first repeat after narrowing and widening", () => {
+    const jazz = titles(2, "jazz");
+    const all = [...jazz, ...titles(2, "rock")];
+    for (const seed of seeds) {
+      const run = picking(seeded(seed));
+      run.take(jazz, 6); // jazz three times over
+      const wide = run.take(all, 6);
+      // The two not shown yet come first, then everything has been: it is said at once.
+      expect(wide.map((one) => one.again)).toEqual([false, false, true, false, false, false]);
+      expect(run.take(all, 1)[0]!.again).toBe(true);
+    }
+  });
+
+  it("is said when everything has been shown but not equally often", () => {
+    const often = titles(1, "often");
+    const once = titles(2, "once");
+    for (const seed of seeds) {
+      const run = picking(seeded(seed));
+      run.take(often, 3);
+      run.take(once, 2);
+      expect(run.take([...often, ...once], 1)[0]!.again).toBe(true);
+    }
+  });
+
+  it("keeps the old rule for a memory written by the version before", () => {
+    const memory = { shown: { a: 1, b: 1 }, last: "a" };
+    expect(choose(["a", "b"], memory, () => 0)!.again).toBe(true);
+  });
+});

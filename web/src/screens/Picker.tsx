@@ -11,7 +11,12 @@ import type { CategoryModule } from "../categories/contract";
 import { Cover } from "../parts/Cover";
 import { ErrorNote } from "../parts/ErrorNote";
 import { Heading } from "../parts/Heading";
+import { PlayButton } from "../parts/PlayButton";
+import { NO_STATUS } from "../parts/StatusChoice";
+import { today } from "../lib/days";
+import { starWords } from "../lib/stars";
 import { DETAIL, narrowed, pickQuery } from "../pick/address";
+import { favouring, setFavouring } from "../pick/favour";
 import { recall, remember } from "../pick/memory";
 import { appeared, choose } from "../pick/round";
 import { arrivedByBack, Link, navigate } from "../router";
@@ -64,6 +69,12 @@ function others(module: CategoryModule, query: URLSearchParams) {
   const found: { name: string; words: string }[] = [];
   const q = query.get("q");
   if (q) found.push({ name: "q", words: `Search: ${q}` });
+  const rated = query.get("rated");
+  if (rated) {
+    found.push({ name: "rated", words: `My rating at least: ${starWords(Number(rated))}` });
+  }
+  const mine = query.get("mine");
+  if (mine && !module.statuses) found.push({ name: "mine", words: `My status: ${mine}` });
   for (const [name, value] of query) {
     const key = name.slice(DETAIL.length);
     if (!name.startsWith(DETAIL) || !value || module.picker!.filters.includes(key)) continue;
@@ -105,6 +116,9 @@ export function Picker({
   const pressed = useRef(false); // a person's press that has not been answered yet
   const gone = useRef(new Set<string>()); // deleted since the list was made
   const restoring = useRef(back);
+  const played = useRef<Map<string, string | null> | undefined>(undefined); // last played
+  const [favour, setFavour] = useState(favouring);
+  const favoured = useRef(favour);
   useEffect(() => () => void (turn.current += 1), []);
 
   function put(next: Shown | null) {
@@ -132,7 +146,17 @@ export function Picker({
       if (mine !== turn.current) return;
       const ids = newest.current; // the list may have been read again meanwhile
       const same = restore && memory.last !== null && ids.includes(memory.last);
-      const chosen = same ? { id: memory.last!, again: false } : choose(ids, memory, random)!;
+      const weights = module.plays && favoured.current ? played.current : undefined;
+      const chosen = same
+        ? { id: memory.last!, again: false }
+        : choose(ids, memory, random, weights, today());
+      if (!chosen) {
+        // The list emptied meanwhile.
+        put(null);
+        setSaid("Nothing matches");
+        rest();
+        return;
+      }
       pending.current = chosen.id;
       let title: Title;
       try {
@@ -171,6 +195,8 @@ export function Picker({
     setKnown(data);
     const ids = left(data);
     newest.current = ids;
+    played.current =
+      data.last_played && new Map(data.ids.map((id, at) => [id, data.last_played![at] ?? null]));
     const restore = restoring.current;
     restoring.current = false;
     if (!ids.length) {
@@ -311,11 +337,46 @@ export function Picker({
                 </li>
               ))}
             </ul>
+            {module.plays ? (
+              <div className="actions">
+                <PlayButton
+                  key={title.id}
+                  title={title}
+                  spec={module.plays}
+                  onChanged={matches.reload}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
+      {module.plays ? (
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={favour}
+            onChange={(event) => {
+              favoured.current = event.target.checked;
+              setFavour(event.target.checked);
+              setFavouring(event.target.checked);
+            }}
+          />
+          Favour what was not played lately
+        </label>
+      ) : null}
       <h2>Narrow it down</h2>
       <div className="filters">
+        {module.statuses ? (
+          <Select
+            label="My status"
+            value={query.get("mine") ?? ""}
+            choices={[
+              ...module.statuses.map((one) => ({ value: one.key, label: one.label })),
+              { value: "none", label: NO_STATUS },
+            ]}
+            onChange={(value) => set({ mine: value })}
+          />
+        ) : null}
         {picker.filters.map((key) => {
           const filter = module.filters.find((one) => one.key === key)!;
           return (

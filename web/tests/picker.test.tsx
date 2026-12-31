@@ -7,6 +7,7 @@ import { api, ApiError } from "../src/api/client";
 import type { PickOffers, PickTitles, Title } from "../src/api/types";
 import { modules } from "../src/categories";
 import { forget } from "../src/local/copy";
+import { today } from "../src/lib/days";
 import { link } from "../src/local/link";
 import { recall } from "../src/pick/memory";
 import { Collection } from "../src/screens/Collection";
@@ -21,6 +22,7 @@ const session = vi.hoisted(() => ({
     { key: "vinyl", label: "Vinyl", filters: [], sorts: [] },
     { key: "board_game", label: "Board games", filters: [], sorts: [] },
     { key: "magic", label: "MTG", filters: [], sorts: [] },
+    { key: "video_game", label: "Video games", filters: [], sorts: [] },
   ],
 }));
 vi.mock("../src/session", () => ({ useSession: () => session }));
@@ -359,5 +361,70 @@ describe("picking one", () => {
     expect(genres).toEqual(["Any", "Jazz", "Rock"]);
     await draw("f.genre=Polka");
     expect(select("Genre").value).toBe("Polka");
+  });
+});
+
+describe("plays in the picker", () => {
+  const box = () => page.box.querySelector<HTMLInputElement>(".check-row input[type=checkbox]")!;
+
+  it("shows nothing matches when a title fails to load and the list empties", async () => {
+    matches[""] = found(["a"]);
+    gone.add("a");
+    await draw();
+    expect(page.text()).toContain("Nothing in Vinyl to pick from yet");
+    expect(page.text()).not.toMatch(/TypeError|undefined|Cannot read/);
+  });
+
+  it("favours unless switched off, and remembers the switch", async () => {
+    matches[""] = found(["a", "b"], { last_played: [today(), null] });
+    chance = 0.5; // even chances give the second, weights of 1 and 10 give it too
+    await draw();
+    expect(box().checked).toBe(true);
+    await page.press(box());
+    expect(localStorage.getItem("bowershelf.pick.favour")).toBe("off");
+    page.done();
+    page = drawing();
+    await draw();
+    expect(box().checked).toBe(false);
+    localStorage.clear();
+  });
+
+  it("weighs by when each was last played, and not when off", async () => {
+    matches[""] = found(["a", "b"], { last_played: [today(), null] });
+    chance = 0.3;
+    await draw();
+    expect(picked()).toBe("Album b"); // 1 to 10
+    page.done();
+    await forget();
+    localStorage.setItem("bowershelf.pick.favour", "off");
+    page = drawing();
+    await draw();
+    expect(picked()).toBe("Album a");
+    localStorage.clear();
+  });
+
+  it("starts no new round when a play is recorded", async () => {
+    const post = vi.spyOn(api, "post").mockImplementation(async (_, body) => {
+      const { entries } = body as { entries: { id: string }[] };
+      return { results: entries.map(({ id }) => ({ id, status: "added" })) } as never;
+    });
+    await draw();
+    const shown = picked();
+    const before = await recall("u1", "vinyl");
+    matches[""] = found(["a", "b", "c"], { last_played: [today(), null, null] });
+    await press("Played");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(picked()).toBe(shown);
+    expect(await recall("u1", "vinyl")).toEqual(before);
+  });
+
+  it("narrows by my status where the type has statuses", async () => {
+    await draw("mine=backlog&rated=8", "video_game");
+    const sent = new URLSearchParams(asked.find((one) => one.startsWith("/pick/titles"))!.split("?")[1]);
+    expect(sent.get("play_status")).toBe("backlog");
+    expect(sent.get("rated")).toBe("8");
+    expect(select("My status").value).toBe("backlog");
+    expect(page.text()).toContain("My rating at least: 4 stars");
+    expect(button("Remove My rating at least: 4 stars")).toBeTruthy();
   });
 });
