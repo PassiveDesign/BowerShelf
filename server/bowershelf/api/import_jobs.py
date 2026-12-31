@@ -22,7 +22,7 @@ from bowershelf.api.imports import (
     write_chosen,
 )
 from bowershelf.api.lookups import AccessDep, answering
-from bowershelf.categories.contract import AccountImport, Category
+from bowershelf.categories.contract import AccountImport, Category, Several
 from bowershelf.categories.registry import Registry, RegistryDep
 from bowershelf.clock import ClockDep
 from bowershelf.db import DatabaseDep
@@ -155,7 +155,8 @@ def _planned(
     stored = connection.execute(
         "SELECT notes, doubtful, content FROM import_jobs WHERE id = ?", (job["id"],)
     ).fetchone()
-    rows, matches = jobs.load(connection, job["id"])
+    rows, loaded = jobs.load(connection, job["id"])
+    matches = {line: value for line, value in loaded.items() if not isinstance(value, Several)}
     doubtful = tuple(json.loads(stored["doubtful"]))
     found = imports.plan(connection, category, spec, job["owner"], rows, matches, doubtful)
     shown = imports.shown(spec, found)

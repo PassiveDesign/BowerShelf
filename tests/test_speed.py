@@ -18,7 +18,6 @@ from fastapi.testclient import TestClient
 
 from bowershelf.api.catalogue import NewTitle, write_title
 from bowershelf.categories.contract import ImportRow
-from bowershelf.import_jobs import MOST_ROWS
 from bowershelf.lookups.contract import Found
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.writer import Writer
@@ -193,6 +192,7 @@ def test_speed_of_confirming_an_import_of_2000(
 ) -> None:
     """The most an account's import can hold, all new, in one transaction."""
     spec = app.state.registry.get("board_game").accounts[0]
+    most = spec.most
     job = str(uuid4())
     with app.state.database.write() as connection:
         connection.execute(
@@ -200,7 +200,7 @@ def test_speed_of_confirming_an_import_of_2000(
             " changed_at) VALUES (?, ?, 'board_game', ?, 'shared', 'ready', 'invented', 0)",
             (job, account.user_id, spec.key),
         )
-        for number in range(1, MOST_ROWS + 1):
+        for number in range(1, most + 1):
             row = ImportRow(
                 number,
                 {},
@@ -219,17 +219,17 @@ def test_speed_of_confirming_an_import_of_2000(
             )
     preview = client.get(f"/api/v1/imports/jobs/{job}/preview")
     assert preview.status_code == 200, preview.text
-    body = {"digest": preview.json()["digest"], "add": list(range(1, MOST_ROWS + 1))}
+    body = {"digest": preview.json()["digest"], "add": list(range(1, most + 1))}
 
     def confirm(turn: int) -> None:
         reply = client.post(f"/api/v1/imports/jobs/{job}/confirm", json=body)
         assert reply.status_code == 201, reply.text
-        assert reply.json()["added"] == MOST_ROWS
+        assert reply.json()["added"] == most
 
     started = time.perf_counter()
     confirm(0)
     taken = time.perf_counter() - started
-    print(f"TIME confirm an import of {MOST_ROWS} {taken * 1000:.0f}")
+    print(f"TIME confirm an import of {most} {taken * 1000:.0f}")
     assert taken < 30
 
 

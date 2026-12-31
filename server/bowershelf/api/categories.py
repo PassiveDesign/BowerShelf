@@ -1,9 +1,10 @@
 """What the client needs to know about each category."""
 
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from bowershelf import store
 from bowershelf.categories.contract import Category, LookupSpec
@@ -20,7 +21,10 @@ def _pictures(registry: Registry, spec: LookupSpec) -> bool:
     return vendor is not None and registry.shows_pictures(vendor)
 
 
-def describe(category: Category, registry: Registry) -> dict[str, Any]:
+def describe(
+    category: Category, registry: Registry, has_key: Callable[[str], bool] = lambda name: False
+) -> dict[str, Any]:
+    """``has_key``: whether a lookup key's variable is set here."""
     return {
         "key": category.key,
         "label": category.label,
@@ -51,6 +55,10 @@ def describe(category: Category, registry: Registry) -> dict[str, Any]:
                 "hint": spec.hint,
                 "service": spec.vendor.key,
                 "account_label": spec.account_label,
+                "library": spec.library is not None,
+                "statement": spec.statement,
+                "only_with_key": spec.only_with_key,
+                "configured": all(has_key(name) for name in spec.vendor.needs),
             }
             for spec in category.accounts
         ],
@@ -68,8 +76,11 @@ def describe(category: Category, registry: Registry) -> dict[str, Any]:
 
 
 @router.get("/categories")
-def categories(user: CurrentUser, registry: RegistryDep) -> list[dict[str, Any]]:
-    return [describe(category, registry) for category in registry]
+def categories(request: Request, user: CurrentUser, registry: RegistryDep) -> list[dict[str, Any]]:
+    keys = request.app.state.settings.lookup_keys
+    return [
+        describe(category, registry, lambda name: bool(keys.get(name))) for category in registry
+    ]
 
 
 @router.get("/categories/{key}/values/{filter_key}")

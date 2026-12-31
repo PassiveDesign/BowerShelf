@@ -122,6 +122,8 @@ class ImportRow:
     copy_details: dict[str, Any] = field(default_factory=dict)
     notes: str | None = None
     wants: tuple[str, ...] = ()  # what ``match`` needs; an account's: the service's id first
+    minutes: int | None = None  # how long it was played, where an account says
+    last_played: int | None = None  # and when, in Unix seconds
     # Added to a title only when the import creates it.
     title_details: dict[str, Any] = field(default_factory=dict)
 
@@ -162,6 +164,27 @@ class Collected:
 
 
 @dataclass(frozen=True)
+class Several:
+    """The things one row could be, for a person to choose between."""
+
+    options: tuple[Found, ...]
+
+
+@dataclass(frozen=True)
+class LibrarySpec:
+    """An account that lists what somebody has, with their playing of it: their own copies,
+    matched by the service's id, imported again and again.
+    """
+
+    source: str  # goes into playtimes.source
+    id_field: str  # the title detail for the service's id
+    title_details: Mapping[str, Any]  # every title from it
+    copy_details: Mapping[str, Any]  # every copy from it
+    # By name and what was found: whether it is listed apart, unticked.
+    apart: Callable[[str, Found | None], bool]
+
+
+@dataclass(frozen=True)
 class AccountImport:
     """A collection kept by a service, asked for by the name of an account."""
 
@@ -175,11 +198,16 @@ class AccountImport:
     ask: Callable[[Access, str, str], Listing]  # access, account, part
     join: Callable[[Mapping[str, Listing]], Collected]
     batch: int  # the most ids for one call of ``fetch``
-    cached: Callable[[Access, Sequence[str]], dict[str, Found]]  # no call
-    fetch: Callable[
-        [Access, Sequence[str]], dict[str, Found]
-    ]  # one call; what is not there is left out
+    cached: Callable[[Access, Sequence[str]], Mapping[str, Found | Several]]  # no call
+    # One call, or a few; what is not there is left out.
+    fetch: Callable[[Access, Sequence[str]], Mapping[str, Found | Several]]
     identities: Callable[[dict[str, Any]], tuple[str, ...]]
+    most: int = 2000  # rows
+    messages: Mapping[str, str] = field(default_factory=dict)  # its own words, by code
+    details_vendor: Vendor | None = None  # who ``fetch`` asks, where that is another
+    statement: tuple[str, ...] = ()  # what a person is told before it starts
+    only_with_key: bool = False  # offered only where its service has its key
+    library: LibrarySpec | None = None
 
 
 class Importer(Protocol):

@@ -19,6 +19,7 @@ from bowershelf.categories.contract import (
 )
 from bowershelf.categories.dates import PartialDate
 from bowershelf.categories.video_game.igdb import IGDB, Igdb
+from bowershelf.categories.video_game.steam import STEAM
 from bowershelf.lookups.upcitemdb import TITLES, UPCITEMDB, levels
 from bowershelf.search import fold
 
@@ -123,7 +124,7 @@ CATEGORY = Category(
             shop_claims=_shop_claims,
         ),
     ),
-    vendors=(IGDB, UPCITEMDB),
+    vendors=(IGDB, UPCITEMDB, STEAM),
     identities=_identities,
     filters=(
         FilterSpec("platform", "Platform", "title", "platform"),

@@ -68,6 +68,7 @@ def test_each_configured_provider_is_called_once(
         "PASS UPCitemdb",
         "SKIP BoardGameGeek covers: BOWERSHELF_STORE_COVERS does not name bgg",
         "SKIP Open Library covers: BOWERSHELF_STORE_COVERS does not name openlibrary",
+        "SKIP Steam: BOWERSHELF_STEAM_API_KEY is not set",
     ]
     assert sorted(call.url.host for call in vendors.calls) == sorted(PROBES)
 

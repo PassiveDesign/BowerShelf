@@ -17,7 +17,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from bowershelf.categories.contract import AccountImport, Category, ImportRow, Listing
+from bowershelf.categories.contract import (
+    AccountImport,
+    Category,
+    ImportRow,
+    Listing,
+    Several,
+)
 from bowershelf.categories.registry import Registry
 from bowershelf.clock import Clock
 from bowershelf.db import Database
@@ -43,7 +49,6 @@ QUEUED_LIMIT = 600
 AGAIN_AFTER = 10  # after a reply that failed or cannot be read
 MOST_BUSY = 4  # in a row
 MOST_FAILURES = 3  # in a row
-MOST_ROWS = 2000
 KEPT_SECONDS = 24 * 60 * 60  # a job that is no longer working
 _TIDY_EVERY_SECONDS = 60
 WORKING = ("asking", "details")
@@ -73,8 +78,13 @@ _REASONS = {
     "failed": "{label} could not be reached",
     "trouble": "{label} had a problem. Try again later",
     "missing": "{label} has no details for this game",
+    "no_key": "{label} has no key on this server",
     "unfit": "The details do not fit this type",
 }
+
+
+# A row's details as they are stored: what was found, or why not, or the choices.
+_Answer = tuple[str | None, str | None, str | None]
 
 
 class Working(Exception):
@@ -114,11 +124,16 @@ def _code(problem: LookupProblem) -> str:
         (NoAccount, "unknown_account"),
         (Hidden, "hidden"),
         (Refused, "refused"),
-        (NotConfigured, "refused"),
+        (NotConfigured, "no_key"),
         (Unreadable, "unreadable"),
         (Trouble, "trouble"),
     )
     return next((code for kind, code in kinds if isinstance(problem, kind)), "failed")
+
+
+def _asked(spec: AccountImport) -> str:
+    """Who is asked about the rows' details."""
+    return (spec.details_vendor or spec.vendor).label
 
 
 class ImportJobs:
@@ -156,7 +171,7 @@ class ImportJobs:
                 if known is None:
                     connection.execute("DELETE FROM import_jobs WHERE id = ?", (job["id"],))
                 elif job["state"] == "asking":
-                    self._fail(connection, job["id"], "interrupted", known[1].vendor.label)
+                    self._fail(connection, job["id"], "interrupted", known[1])
                 elif job["state"] == "details":
                     resumed.append((job["id"], *known))
         for job_id, category, spec in resumed:
@@ -242,7 +257,7 @@ class ImportJobs:
         if job is None:
             return None
         done, total = connection.execute(
-            "SELECT COALESCE(SUM(found IS NOT NULL OR reason IS NOT NULL"
+            "SELECT COALESCE(SUM(found IS NOT NULL OR reason IS NOT NULL OR options IS NOT NULL"
             " OR json_extract(row, '$.problem') <> ''), 0), COUNT(*)"
             " FROM import_job_rows WHERE job_id = ?",
             (job["id"],),
@@ -255,18 +270,22 @@ class ImportJobs:
 
     def load(
         self, connection: sqlite3.Connection, job_id: str
-    ) -> tuple[list[ImportRow], dict[int, Found | str]]:
+    ) -> tuple[list[ImportRow], dict[int, Found | Several | str]]:
         """The stored rows, and by line what was found or why not."""
         rows: list[ImportRow] = []
-        matches: dict[int, Found | str] = {}
+        matches: dict[int, Found | Several | str] = {}
         for stored in connection.execute(
-            "SELECT line, row, found, reason FROM import_job_rows WHERE job_id = ? ORDER BY line",
+            "SELECT line, row, found, reason, options FROM import_job_rows"
+            " WHERE job_id = ? ORDER BY line",
             (job_id,),
         ):
             values = json.loads(stored["row"])
             rows.append(ImportRow(**{**values, "wants": tuple(values["wants"])}))
             if stored["found"] is not None:
                 matches[stored["line"]] = Found(**json.loads(stored["found"]))
+            elif stored["options"] is not None:
+                options = json.loads(stored["options"])
+                matches[stored["line"]] = Several(tuple(Found(**one) for one in options))
             elif stored["reason"] is not None:
                 matches[stored["line"]] = stored["reason"]
         return rows, matches
@@ -307,8 +326,13 @@ class ImportJobs:
                 (int(now) - KEPT_SECONDS,),
             )
 
-    def _fail(self, connection: sqlite3.Connection, job_id: str, code: str, label: str) -> None:
-        message = _MESSAGES[code].format(label=label, most=MOST_ROWS)
+    def _fail(
+        self, connection: sqlite3.Connection, job_id: str, code: str, spec: AccountImport
+    ) -> None:
+        # A list without a key is refused before any job; one withdrawn since reads so too.
+        code = "refused" if code == "no_key" else code
+        words = spec.messages.get(code, _MESSAGES[code])
+        message = words.format(label=spec.vendor.label, most=spec.most)
         connection.execute(
             "UPDATE import_jobs SET state = 'failed', code = ?, message = ?, changed_at = ?"
             " WHERE id = ?",
@@ -322,7 +346,7 @@ class ImportJobs:
                 "SELECT 1 FROM import_jobs WHERE id = ? AND state IN ('asking', 'details')",
                 (run.id,),
             ).fetchone():
-                self._fail(connection, run.id, code, run.spec.vendor.label)
+                self._fail(connection, run.id, code, run.spec)
         self._forget(run.id)
 
     def _busy(self, run: _Run, busy: Busy) -> bool:
@@ -381,7 +405,7 @@ class ImportJobs:
         run.listings = {}
         if not collected.rows:
             return self._end(run, "empty")
-        if len(collected.rows) > MOST_ROWS:
+        if len(collected.rows) > run.spec.most:
             return self._end(run, "too_many")
         refs = list(dict.fromkeys(row.wants[0] for row in collected.rows if row.wants))
         cached = run.spec.cached(self._access, refs)
@@ -389,9 +413,9 @@ class ImportJobs:
         open_rows = 0
         for row in collected.rows:
             ref = row.wants[0] if row.wants else ""
-            found, reason = self._checked(run, cached[ref]) if ref in cached else (None, None)
-            open_rows += not row.problem and found is None and reason is None
-            stored.append((run.id, row.line, ref, json.dumps(asdict(row)), found, reason))
+            answer = self._checked(run, cached[ref]) if ref in cached else (None, None, None)
+            open_rows += not row.problem and answer == (None, None, None)
+            stored.append((run.id, row.line, ref, json.dumps(asdict(row)), *answer))
         notes = [[None, note] for note in collected.notes]
         notes += [[prefix, note] for prefix, note in collected.absent]
         keys = sorted(row.row_key for row in collected.rows)
@@ -411,28 +435,32 @@ class ImportJobs:
             ).rowcount
             if kept:
                 connection.executemany(
-                    "INSERT INTO import_job_rows (job_id, line, ref, row, found, reason)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO import_job_rows (job_id, line, ref, row, found, reason, options)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     stored,
                 )
         if not kept or not open_rows:
             self._forget(run.id)
         return None
 
-    def _checked(self, run: _Run, found: Found) -> tuple[str | None, str | None]:
-        """What to store of one thing that was found: it, or why it cannot be used."""
+    def _checked(self, run: _Run, found: Found | Several) -> _Answer:
+        """What to store of what was found: it, the choices, or why it cannot be used."""
+        options = found.options if isinstance(found, Several) else (found,)
         try:
-            run.category.title_details.model_validate(found.details)
+            for one in options:
+                run.category.title_details.model_validate(one.details)
         except ValidationError:
-            return None, _REASONS["unfit"]
-        return json.dumps(asdict(found)), None
+            return None, _REASONS["unfit"], None
+        if isinstance(found, Several):
+            return None, None, json.dumps([asdict(one) for one in options])
+        return json.dumps(asdict(found)), None, None
 
     def _open(self, run: _Run) -> list[str]:
         """The ids that still have neither details nor a reason."""
         with self._database.read() as connection:
             rows = connection.execute(
                 "SELECT ref FROM import_job_rows WHERE job_id = ? AND ref <> ''"
-                " AND found IS NULL AND reason IS NULL ORDER BY line",
+                " AND found IS NULL AND reason IS NULL AND options IS NULL ORDER BY line",
                 (run.id,),
             ).fetchall()
         return list(dict.fromkeys(row["ref"] for row in rows))
@@ -453,7 +481,7 @@ class ImportJobs:
                 return None
             code = _code(problem)
             run.busy = 0
-            if code == "refused":
+            if code in ("refused", "no_key"):
                 return self._give_up(run, refs, code)
             if not run.retried:
                 run.retried = True
@@ -461,32 +489,31 @@ class ImportJobs:
                 return None
             run.retried = False
             run.lost += 1
-            if run.lost >= MOST_FAILURES:
+            # A library keeps what has no details, so there is no need to wait for them.
+            if run.lost >= MOST_FAILURES or run.spec.library is not None:
                 return self._give_up(run, refs, code)
             run.next_at = self._now()
-            reason = _REASONS[code].format(label=run.spec.vendor.label)
+            reason = _REASONS[code].format(label=_asked(run.spec))
             return self._write(
-                run, {ref: (None, reason) for ref in batch}, ready=len(batch) == len(refs)
+                run, {ref: (None, reason, None) for ref in batch}, ready=len(batch) == len(refs)
             )
         if self._access.web.closed:
             return None
         run.busy = run.lost = 0
         run.retried = False
         run.next_at = self._now()
-        missing = _REASONS["missing"].format(label=run.spec.vendor.label)
+        missing = _REASONS["missing"].format(label=_asked(run.spec))
         answers = {
-            ref: self._checked(run, found[ref]) if ref in found else (None, missing)
+            ref: self._checked(run, found[ref]) if ref in found else (None, missing, None)
             for ref in batch
         }
         return self._write(run, answers, ready=len(batch) == len(refs))
 
     def _give_up(self, run: _Run, refs: list[str], code: str) -> None:
-        reason = _REASONS[code].format(label=run.spec.vendor.label)
-        self._write(run, {ref: (None, reason) for ref in refs}, ready=True)
+        reason = _REASONS[code].format(label=_asked(run.spec))
+        self._write(run, {ref: (None, reason, None) for ref in refs}, ready=True)
 
-    def _write(
-        self, run: _Run, answers: dict[str, tuple[str | None, str | None]], *, ready: bool
-    ) -> None:
+    def _write(self, run: _Run, answers: dict[str, _Answer], *, ready: bool) -> None:
         with self._database.write() as connection:
             kept = connection.execute(
                 "UPDATE import_jobs SET state = ?, changed_at = ?"
@@ -495,8 +522,9 @@ class ImportJobs:
             ).rowcount
             if kept:
                 connection.executemany(
-                    "UPDATE import_job_rows SET found = ?, reason = ? WHERE job_id = ? AND ref = ?",
-                    [(found, reason, run.id, ref) for ref, (found, reason) in answers.items()],
+                    "UPDATE import_job_rows SET found = ?, reason = ?, options = ?"
+                    " WHERE job_id = ? AND ref = ?",
+                    [(*answer, run.id, ref) for ref, answer in answers.items()],
                 )
         if ready or not kept:  # finished, or dropped or replaced meanwhile
             self._forget(run.id)

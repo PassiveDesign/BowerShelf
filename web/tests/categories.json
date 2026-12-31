@@ -1695,7 +1695,11 @@
         "label": "BoardGameGeek",
         "hint": "Games you own there, with expansions",
         "service": "bgg",
-        "account_label": "BoardGameGeek username"
+        "account_label": "BoardGameGeek username",
+        "library": false,
+        "statement": [],
+        "only_with_key": false,
+        "configured": false
       }
     ],
     "filters": [

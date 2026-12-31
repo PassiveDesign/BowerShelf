@@ -12,7 +12,6 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from bowershelf import import_jobs
 from bowershelf.categories.registry import MODULES, Registry, load_registry
 from bowershelf.config import Settings
 from tests.bgg_fake import COLLECTION, HOST, QUEUED, Bgg, build, drain, text
@@ -265,7 +264,8 @@ def test_a_refused_key_in_the_details(app: FastAPI, clock: FakeClock, bgg: Bgg, 
 def test_more_entries_than_can_be_brought_in(
     app: FastAPI, clock: FakeClock, bgg: Bgg, user: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert import_jobs.MOST_ROWS == 2000
+    [spec] = app.state.registry.get("board_game").accounts
+    assert spec.most == 2000
     bgg.owns(*range(1, 2002))
     start(app, user)
     drain(app, clock)

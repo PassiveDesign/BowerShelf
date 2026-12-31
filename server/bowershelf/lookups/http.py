@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal, cast
 from xml.etree import ElementTree
 
@@ -34,6 +35,11 @@ from bowershelf.lookups.contract import (
 from bowershelf.security.body import parse_json, usable
 
 logger = logging.getLogger("bowershelf")
+
+# At INFO the client logs every address it calls, and at DEBUG every header: either can hold a
+# key or an account. Held here, so that no way of starting the program lets them through.
+for _client in ("httpx2", "httpcore2"):
+    logging.getLogger(_client).setLevel(logging.WARNING)
 
 HOMEPAGE = "https://github.com/PassiveDesign/BowerShelf"
 MAX_JSON = 8 * 1024 * 1024
@@ -132,6 +138,11 @@ class Web:
         self._local = threading.local()  # what this thread asks, and who watches it
         self._tokens: dict[str, tuple[str, float]] = {}  # in memory only
         self._token_lock = threading.Lock()
+        # What a vendor's own code has found out and wants again, until the server stops.
+        self.remembered: dict[str, str] = {}
+
+    def now(self) -> datetime:
+        return self._clock.now()
 
     def key(self, name: str) -> str:
         value = self._keys.get(name)
@@ -183,12 +194,29 @@ class Web:
         url: str,
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
+        *,
+        limit: int = MAX_JSON,
+        seconds: float = TOTAL_SECONDS,
+        read_seconds: float | None = None,
     ) -> object:
+        """``limit``, ``seconds``: the largest and slowest reply taken. ``read_seconds``:
+        the longest wait for its next piece.
+        """
         address = httpx2.URL(url)
         if params:
             address = address.copy_merge_params(params)
         sent = {"Accept": "application/json", **(headers or {})}
-        return self._json(vendor, self._call(vendor, "GET", address, sent, {}, MAX_JSON))
+        content = self._call(
+            vendor,
+            "GET",
+            address,
+            sent,
+            {},
+            limit,
+            seconds=seconds,
+            read_seconds=read_seconds,
+        )
+        return self._json(vendor, content)
 
     def post_json(self, vendor: Vendor, url: str, body: object) -> object:
         return self._post(vendor, url, {}, json=body)
@@ -342,6 +370,8 @@ class Web:
         redirects: bool = False,
         queues: bool = False,
         reads: frozenset[int] = frozenset({200}),
+        seconds: float = TOTAL_SECONDS,
+        read_seconds: float | None = None,
     ) -> bytes:
         headers = {**headers, "User-Agent": self._agent(vendor)}
         deadline: float | None = None
@@ -363,8 +393,13 @@ class Web:
             host = self._host(address.host)
             self._turn(vendor, host, gap)
             if deadline is None:
-                deadline = self._clock.now().timestamp() + TOTAL_SECONDS
-            request = client.build_request(method, address, headers=headers, **body)
+                deadline = self._clock.now().timestamp() + seconds
+            waits = (
+                httpx2.USE_CLIENT_DEFAULT
+                if read_seconds is None
+                else httpx2.Timeout(8.0, connect=5.0, read=read_seconds)
+            )
+            request = client.build_request(method, address, headers=headers, timeout=waits, **body)
             try:
                 reply = client.send(request, stream=True)
                 try:

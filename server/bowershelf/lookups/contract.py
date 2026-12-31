@@ -142,6 +142,7 @@ class Found:
     details: dict[str, Any]
     image: str | None = None
     picture: str | None = None  # the best picture to keep, if one may be
+    extra: bool = False  # an add-on, pack, mod or update of something else
 
 
 @dataclass(frozen=True)
