@@ -6,11 +6,17 @@ from typing import Any
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from bowershelf.categories.contract import Several
+from bowershelf.categories.video_game.igdb import by_steam, steam_kept
 from bowershelf.config import Settings
-from tests.conftest import Account, FakeVendors
+from bowershelf.lookups.contract import Access
+from bowershelf.lookups.http import Web
+from tests.conftest import Account, FakeClock, FakeVendors
 from tests.records import add, copy
+from tests.steam_fake import Catalogue
 from tests.vendor_replies import TOKEN, igdb_game
 
 TWITCH = "id.twitch.tv"
@@ -273,3 +279,93 @@ def test_a_digital_copy_is_nowhere(client: TestClient, account: Account) -> None
     found = client.get("/api/v1/copies?location_id=none").json()
     assert [item["title"]["name"] for item in found["items"]] == ["Boxed"]
     assert found["total"] == 1
+
+
+def by_app(app: FastAPI, *ids: int) -> dict[str, Any]:
+    return dict(by_steam(app.state.lookups, [str(one) for one in ids]))
+
+
+@pytest.fixture
+def catalogue(vendors: FakeVendors) -> Catalogue:
+    return Catalogue(vendors)
+
+
+def asked(catalogue: Catalogue, path: str) -> list[str]:
+    return [question for where, question in catalogue.calls if where.endswith(f"/{path}")]
+
+
+def test_games_are_found_by_steams_number_in_batches(app: FastAPI, catalogue: Catalogue) -> None:
+    for number in range(1, 451):
+        catalogue.knows(number)
+    found = by_app(app, *range(1, 451))
+    assert len(found) == 450
+    assert found["7"].details["steam_id"] == 7
+    assert found["7"].details["platform"] == "PC (Microsoft Windows)"
+    assert found["7"].year == 2015
+    assert len(asked(catalogue, "external_game_sources")) == 1
+    assert len(asked(catalogue, "external_games")) == 3
+    assert len(asked(catalogue, "games")) == 3
+
+
+def test_200_games_in_one_reply_are_all_read(app: FastAPI, catalogue: Catalogue) -> None:
+    for number in range(1, 201):
+        catalogue.knows(number)
+    assert len(by_app(app, *range(1, 201))) == 200
+
+
+def test_a_full_reply_is_asked_again_in_halves(app: FastAPI, catalogue: Catalogue) -> None:
+    for number in range(1, 201):
+        catalogue.knows(number, number * 10, number * 10 + 1, number * 10 + 2)
+    found = by_app(app, *range(1, 201))
+    assert len(found) == 200
+    assert all(isinstance(one, Several) and len(one.options) == 3 for one in found.values())
+    assert len(asked(catalogue, "external_games")) == 3
+
+
+def test_what_is_kept_answers_without_a_call_and_without_keys_nothing_does(
+    app: FastAPI, catalogue: Catalogue, settings: Settings, tmp_path: Path, clock: FakeClock
+) -> None:
+    catalogue.knows(5)
+    found = by_app(app, 5)
+    calls = len(catalogue.calls)
+    assert steam_kept(app.state.lookups, ["5", "6"]) == found
+    assert len(catalogue.calls) == calls
+    web = Web({}, "", clock)
+    assert steam_kept(Access(web, app.state.lookups.cache), ["5"]) == {}
+
+
+def test_the_main_game_wins_over_an_edition_and_an_add_on(
+    app: FastAPI, catalogue: Catalogue
+) -> None:
+    catalogue.knows(1, 11, 12, 13)
+    catalogue.games[12]["game_type"] = 1  # DLC
+    catalogue.games[13]["version_parent"] = 11  # an edition
+    found = by_app(app, 1)["1"]
+    assert (found.ref, found.extra) == ("11", False)
+
+
+def test_two_main_games_are_a_choice(app: FastAPI, catalogue: Catalogue) -> None:
+    catalogue.knows(1, 11, 12)
+    found = by_app(app, 1)["1"]
+    assert isinstance(found, Several) and [one.ref for one in found.options] == ["11", "12"]
+
+
+def test_an_id_igdb_does_not_know_is_left_out_and_an_add_on_is_said(
+    app: FastAPI, catalogue: Catalogue
+) -> None:
+    catalogue.knows(1)
+    catalogue.games[1001]["game_type"] = 2
+    found = by_app(app, 1, 2)
+    assert list(found) == ["1"] and found["1"].extra
+
+
+def test_calls_are_a_quarter_of_a_second_apart(
+    app: FastAPI, catalogue: Catalogue, clock: FakeClock
+) -> None:
+    for number in range(1, 1001):
+        catalogue.knows(number)
+    started = clock.now().timestamp()
+    by_app(app, *range(1, 1001))
+    calls = len(catalogue.calls)
+    assert calls == 11  # the source, five of ids, five of games
+    assert clock.now().timestamp() - started >= 0.25 * (calls - 1) - 0.001

@@ -1,13 +1,16 @@
-"""A pretend Steam, in the documented shape. Every account, game and number is invented.
+"""A pretend Steam, and IGDB's answers about its games, in the documented shapes.
+Every account, game and number is invented.
 
 The ids are below the range Steam gives to people.
 """
 
+import re
 from typing import Any
 
 import httpx2
 
 from tests.conftest import FakeVendors
+from tests.vendor_replies import TOKEN, igdb_game
 
 HOST = "api.steampowered.com"
 OWNED = "/IPlayerService/GetOwnedGames/v1/"
@@ -70,3 +73,60 @@ class Steam:
         if number is None:
             return httpx2.Response(200, json={"response": {"success": 42, "message": "No match"}})
         return httpx2.Response(200, json={"response": {"success": 1, "steamid": number}})
+
+
+API = "api.igdb.com"
+SOURCE = 7  # not 1: the number must be asked for
+
+
+class Catalogue:
+    """IGDB, asked about Steam ids."""
+
+    def __init__(self, vendors: FakeVendors) -> None:
+        self.links: dict[str, list[int]] = {}  # Steam id to games
+        self.games: dict[int, dict[str, Any]] = {}
+        self.status = 200
+        self.calls: list[tuple[str, str]] = []  # path, question
+        vendors.json("id.twitch.tv", "/oauth2/token", TOKEN, method="POST")
+        for path in ("/v4/external_game_sources", "/v4/external_games", "/v4/games"):
+            vendors.register("POST", API, path, self._answer)
+
+    def knows(self, steam_id: int, *games: int, **changed: Any) -> None:
+        """This id is these games; each is made where it is not there yet."""
+        numbers = list(games) or [steam_id + 1000]
+        self.links[str(steam_id)] = numbers
+        for number in numbers:
+            self.games.setdefault(
+                number,
+                igdb_game(
+                    number,
+                    name=f"Catalogued Game {steam_id}",
+                    platforms=[{"name": "PC (Microsoft Windows)"}],
+                    release_dates=[{"platform": {"name": "PC (Microsoft Windows)"}, "y": 2015}],
+                    game_type=0,
+                    **changed,
+                ),
+            )
+
+    def _answer(self, request: httpx2.Request) -> httpx2.Response:
+        path, question = request.url.path, request.content.decode()
+        self.calls.append((path, question))
+        if self.status != 200:
+            return httpx2.Response(self.status, text="Invented trouble")
+        if path.endswith("sources"):
+            return httpx2.Response(
+                200, json=[{"id": 1, "name": "Elsewhere"}, {"id": SOURCE, "name": "Steam"}]
+            )
+        if path.endswith("external_games"):
+            assert f"external_game_source = {SOURCE} " in question
+            asked = re.findall(r'"([0-9]+)"', question)
+            rows = [
+                {"id": number, "uid": uid, "game": number}
+                for uid in asked
+                for number in self.links.get(uid, [])
+            ]
+            return httpx2.Response(200, json=rows[:500])
+        found = re.search(r"where id = \(([0-9,]+)\)", question)
+        assert found, question
+        numbers = [int(one) for one in found[1].split(",")]
+        return httpx2.Response(200, json=[self.games[n] for n in numbers if n in self.games])
