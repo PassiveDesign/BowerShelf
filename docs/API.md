@@ -100,6 +100,82 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 Board games have the filters `players` (within the fewest and the most) and `time` (no longer than asked). Each
 takes a whole number, or 422 `bad_filter`; a game that does not say is not matched.
 
+## Plays
+
+A play says that a title was played or read through: a day, the people who took part, and the title. Vinyl, CDs,
+books, board games and video games have them; MTG and unknown types do not (`plays` in
+`GET /api/v1/categories` says which). It is a shared record: either person can correct or delete it.
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/plays?title_id=` | `{items, total}`, the newest first; of all titles without `title_id`. `limit` (50, at most 200), `offset` |
+| `POST /api/v1/plays` | `id?`, `title_id`, `played_on?`, `user_ids?`. 201 |
+| `PATCH /api/v1/plays/{id}` | `{version, changes}`: `played_on`, `user_ids` |
+| `DELETE /api/v1/plays/{id}?version=n` | 204, to the bin, with `X-BowerShelf-Deletion-Id` |
+
+- `played_on` is `YYYY-MM-DD`, without a time, from 1900 on. Left out, it is today in `BOWERSHELF_TZ`. A date later
+  than today in the time zone furthest ahead (UTC+14) is 422 `future_date`; another bad date is 422 `bad_date`.
+- `user_ids` left out means the person signed in. An empty list is 422 `nobody`, a stranger 422 `unknown_person`.
+- Only something owned can be played: a title that is only wanted is 409 `not_owned`. A type without plays is
+  422 `no_plays`.
+
+### From another program
+
+Sign in, find the title, record the play, then read the list back. There is no other way of signing in: use one of
+the household's accounts.
+
+```bash
+base=http://localhost:8485/api/v1
+jar="$(mktemp)"
+read -r -p 'Username: ' username
+read -r -s -p 'Password: ' passphrase
+body="$(printf '%s' "$passphrase" | python3 -c 'import json, sys; print(json.dumps({"username": sys.argv[1], "password": sys.stdin.read()}))' "$username")"
+token="$(printf '%s' "$body" | curl -fsS -c "$jar" -H 'X-BowerShelf-CSRF: 1' -H 'Content-Type: application/json' \
+    --data-binary @- "$base/session" | python3 -c 'import json, sys; print(json.load(sys.stdin)["csrf_token"])')"
+
+title="$(curl -fsS -b "$jar" -G --data-urlencode 'q=Blue' "$base/titles" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["id"])')"
+
+id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+printf '{"id": "%s", "title_id": "%s"}' "$id" "$title" |
+    curl -fsS -b "$jar" -H "X-BowerShelf-CSRF: $token" -H 'Content-Type: application/json' \
+        --data-binary @- "$base/plays"
+
+curl -fsS -b "$jar" "$base/plays?title_id=$title"
+rm "$jar"
+```
+
+Send your own `id`, a UUID. When no reply comes you cannot know whether the play was saved: send the same request
+again. A second `POST /api/v1/plays` with a used `id` is refused with 409 `id_exists`, which tells you it was saved;
+through [Additions](#additions-from-a-phone) it is answered `already`.
+
+## Ratings and statuses
+
+Each person has their own, both are visible to both, and a request only ever writes the signed-in person's.
+
+| Request | Body | Result |
+|---|---|---|
+| `PUT /api/v1/titles/{id}/rating` | `version`, `half_stars` (1 to 10, or `null`) | The rating |
+| `PUT /api/v1/titles/{id}/status` | `version`, `status` (a key, or `null`) | The status |
+| `GET /api/v1/unsorted?category=` | Also `owner`, `location_id`, `filter`, `q`, `rated` | `{ids, again}` |
+
+- Every type can be rated, one the server no longer knows included. Video games have the statuses `backlog`,
+  `active`, `shelved`, `finished` and `abandoned` (`statuses` in `GET /api/v1/categories`); another word is 422
+  `unknown_status`, a type without statuses 422 `no_statuses`.
+- `version` is the one you saw, 0 when there was none. If it is out of date and you ask for something else, the answer
+  is 409 `stale_version`; asking for what is already so answers 200 and writes nothing, so a lost reply can be sent again.
+- A status saved again with the right version counts as said now.
+- `unsorted` is of owned titles, by name: `ids` have no status of yours; `again` are in your `backlog` and were
+  played by you since you said so.
+- A play never changes a status, and a status never records a play.
+
+A title read by `GET /api/v1/titles/{id}` has `plays`, `ratings` and `statuses`. The `summary` of a listed title has
+`last_played` (a date or `null`), `ratings` (`{user_id, half_stars}`) and `statuses` (`{user_id, status}`).
+
+`GET /api/v1/titles` also takes `rated` (your rating is at least this many half stars) and `play_status` (your status,
+or `none`; it needs `category`). `sort=last_played` needs a `category` with plays and counts anyone's: ascending puts
+never played first, descending last. `sort=rating` is by your rating, the unrated last either way.
+
 ## Picking one at random
 
 The server says which titles can be picked. Which one is shown, and what has been, is the page's and stays on
@@ -107,7 +183,7 @@ the device.
 
 | Request | Notes |
 |---|---|
-| `GET /api/v1/pick/titles?category=` | Also `q`, `owner`, `location_id`, `filter=key:value`. Returns `{ids, skipped, left_out}`: every owned title that matches, once; how many lack what `players` or `time` needs; how many match but are never picked (expansions) |
+| `GET /api/v1/pick/titles?category=` | Also `q`, `owner`, `location_id`, `filter=key:value`, `rated`, `play_status`. Returns `{ids, last_played, skipped, left_out}`: every owned title that matches, once; when each was last played, in the order of `ids`; how many lack what `players` or `time` needs; how many match but are never picked (expansions) |
 | `GET /api/v1/pick/offers?category=` | `{owners, location_ids, filters: {key: [value]}}`: what the titles that can be picked have |
 
 422 `unknown_category`, or `no_picker` for a type without one.
@@ -271,7 +347,8 @@ it; only the marker removes it. A link must be `http` or `https` (422 `bad_link`
 
 - 1 to 100 entries. `user_id` must be the person signed in (409 `wrong_person`).
 - `type` is `title` (the body of `POST /api/v1/titles` without `id`), `copy` (of `POST /api/v1/copies`),
-  `wishlist` (of `POST /api/v1/wishlist`) or `scan` (`code`, `owner`, `note?`).
+  `wishlist` (of `POST /api/v1/wishlist`), `scan` (`code`, `owner`, `note?`) or `play` (of `POST /api/v1/plays`
+  without `id`). A play that waited on a phone did happen: it is taken even if the last copy has gone since.
 - Every record has an ID chosen by the client, including each copy and wish inside a title.
 - A `title`, `copy` or `wishlist` entry may carry `scan_id`: the saved barcode it completes, which is
   then removed. A `copy` may carry `seen`, the IDs of the title's copies the phone knew of.
@@ -327,8 +404,9 @@ A stale delete has empty `yours` and `conflicts`.
 ```
 
 - There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
-  `photo`, `wishlist`, `cover` (`title_id`, `source`, `ref`, `width`, `height`), `scan` or `duplicate`
-  (`kind`, `first_id`, `second_id`). A restore is an `upsert`. Wishlist marks are not in the feed.
+  `photo`, `wishlist`, `cover` (`title_id`, `source`, `ref`, `width`, `height`), `scan`, `duplicate`
+  (`kind`, `first_id`, `second_id`), `play` (`title_id`, `played_on`, `user_ids`), `rating` (`title_id`, `user_id`,
+  `half_stars`) or `status` (`title_id`, `user_id`, `status`, `set_at`). Pass over a `type` you do not know. A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
 - Leave out `since` (or send `0`) to start from the beginning.
 - Store `next` and send it as the following `since`. Do not build a cursor from a `seq`.
@@ -353,7 +431,7 @@ a command, not a request: see [BACKUP.md](BACKUP.md).
 |---|---|
 | `GET /api/v1/export` | `{titles, photos, bytes, busy, categories: [{key, label, titles}]}` |
 | `GET /api/v1/export/everything.zip` | `bowershelf-<date>.zip`: `bowershelf.json` and `photos/<id>.jpg` |
-| `GET /api/v1/export/{category}.csv` | One row for each copy. 404 `unknown_category` |
+| `GET /api/v1/export/{category}.csv` | One row for each copy, with `Last played`, `Times played`, `Ratings` and `Statuses` at the end. 404 `unknown_category` |
 
 At most two downloads are made at once, or 409 `export_busy`. Too little room on the server is 507 `no_room`.
 

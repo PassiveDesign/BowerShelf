@@ -103,6 +103,18 @@ front: to read it back, drop one `'` from a cell that starts with `'` and then, 
 spaces, `=`, `+`, `-`, `@`, their full-width forms, a tab or a line break. No form of CSV is safe in every
 program, so treat a file of somebody else's text with care.
 
+## Plays, ratings and statuses
+
+- **Played** (books: **Finished reading**) on a title's page records today for you, with Undo. **Another day or people**
+  sets the date and who took part. It works with no connection and uploads later. The page says when it was last
+  played, how often and by whom; either of you can correct or delete a play.
+- **My rating:** half a star to five stars, on every type. Both of you see both.
+- **My status** for video games: Backlog, Active, Shelved, Finished or Abandoned. Nothing has one until you set it.
+  **Go through them**, above the Video games collection, shows the games without one, one at a time.
+- Collections can be sorted by last played and by my rating, and filtered by rating and status.
+
+Ratings, statuses and changes to a play need a connection.
+
 ## Pick one for me
 
 Each type but MTG has **Pick one for me** beside its filters. It shows one of your titles at random, with
@@ -110,6 +122,10 @@ where each copy is, and can be narrowed by what the type offers, by owner, locat
 narrow by number of players and time available; expansions are never picked, and games that do not say are
 counted and skipped. Nothing comes up twice until everything that matches has been shown. That is remembered
 on the device only, for each account and type, and forgotten on signing out. It works offline.
+
+**Favour what was not played lately** is on to begin with: the longer ago something was played, the likelier it comes
+up, never played counting as longest ago. It is chance, not a fixed order, and nothing comes up twice in a round either
+way. The switch is remembered on the device.
 
 ## Lookups and covers
 

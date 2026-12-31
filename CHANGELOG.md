@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0
+
+- **Plays:** record that something was played or read, on a title's page or from the picker, offline too, with the
+  day and who took part.
+- **Ratings:** each person rates any title from half a star to five stars.
+- **Video game statuses:** Backlog, Active, Shelved, Finished or Abandoned, for each person, with a quick screen to
+  go through the games that have none.
+- Sort by last played or by my rating; filter by rating and status. Lists show my rating and status.
+- **The picker** can favour what was not played lately, and can be narrowed by status.
+- Fixed: "Starting again" is said at the right pick after filters were narrowed and widened, and a list that empties
+  while a title loads says that nothing matches.
+- Fixed: thousands of waiting covers no longer hold up the start of the cover queue while a service is down.
+- **Upgrading:** BowerShelf backs up first and adds tables to the database. 1.4.0 cannot open it afterwards: see
+  [docs/UPGRADE.md](docs/UPGRADE.md).
+
 ## 1.4.0
 
 - **Pick one for me:** each type but MTG can pick one of your titles at random, narrowed by genre, platform,
