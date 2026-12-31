@@ -526,7 +526,8 @@ class ImportJobs:
             ).rowcount
             if kept:
                 connection.executemany(
-                    "UPDATE import_job_rows SET found = ?, reason = ?, options = ?"
+                    "UPDATE import_job_rows INDEXED BY import_job_rows_ref"
+                    " SET found = ?, reason = ?, options = ?"
                     " WHERE job_id = ? AND ref = ?",
                     [(*answer, run.id, ref) for ref, answer in answers.items()],
                 )

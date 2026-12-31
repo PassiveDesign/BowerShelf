@@ -1,6 +1,7 @@
 """A whole import from Steam, over HTTP. Every account, game and number is invented."""
 
 import logging
+import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -562,6 +563,31 @@ def test_a_restart_in_each_state(
             drain(again, clock)
             person.confirm(person.preview())
         assert len(person.titles()) == 2
+
+
+def test_the_details_are_written_by_the_index_on_ref(
+    app: FastAPI, first: Person, library: Steam, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # By the primary key, each of up to 20,000 updates would read every row of the job.
+    database = app.state.database
+    connect = database._connect
+    ran: list[str] = []
+
+    def traced() -> sqlite3.Connection:
+        connection: sqlite3.Connection = connect()
+        connection.set_trace_callback(ran.append)
+        return connection
+
+    monkeypatch.setattr(database, "_connect", traced)
+    first.look()
+    updates = [
+        one for one in ran if one.startswith("UPDATE import_job_rows ") and "SET found" in one
+    ]
+    assert updates
+    with database.read() as connection:
+        for update in updates:
+            plan = [row["detail"] for row in connection.execute(f"EXPLAIN QUERY PLAN {update}")]
+            assert any("import_job_rows_ref (job_id=? AND ref=?)" in step for step in plan), plan
 
 
 def test_10000_games_in_one_import(first: Person, steam: Steam, igdb: Catalogue) -> None:
