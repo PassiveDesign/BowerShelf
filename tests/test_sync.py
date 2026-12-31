@@ -3,13 +3,17 @@
 import random
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tests.conftest import PASSPHRASE, Account, make_client
+from bowershelf.security.sessions import SignedInUser
+from bowershelf.store import Kind
+from bowershelf.writer import Writer
+from tests.conftest import PASSPHRASE, Account, FakeClock, make_client
 from tests.records import add, copy, record_body
 
 PAGE_SIZES = [1, 3, 7, 500]
@@ -327,3 +331,32 @@ def test_no_secrets_in_the_feed(client: TestClient, busy: Activity) -> None:
         client.cookies["bowershelf_session"],
     ):
         assert secret not in text
+
+
+def test_plays_ratings_and_statuses_are_in_the_feed_and_so_is_their_deletion(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    title = add(client, record_body())
+    user = SignedInUser(account.user_id, "first", "First", True, 1, "")
+    made: dict[str, dict[str, Any]] = {
+        "play": {"played_on": "2026-12-31", "user_ids": [account.user_id]},
+        "rating": {"user_id": account.user_id, "half_stars": 9},
+        "status": {
+            "user_id": account.user_id,
+            "status": "finished",
+            "set_at": "2026-12-31T00:00:00Z",
+        },
+    }
+    with app.state.database.write() as connection:
+        writer = Writer(connection, user, clock.now(), app.state.registry)
+        for kind, fields in made.items():
+            fields |= writer.fresh(str(uuid4())) | {"title_id": title["id"]}
+            writer.create(cast(Kind, kind), fields)
+    changes, since = read_feed(client, 2)
+    for kind, fields in made.items():
+        (item,) = [c for c in changes if c["type"] == kind]
+        assert item["data"] == fields
+    assert client.delete(f"/api/v1/titles/{title['id']}?version=1").status_code == 204
+    later, _ = read_feed(client, 500, since=since)
+    gone = {(c["type"], c["op"]) for c in later}
+    assert {(kind, "delete") for kind in made} <= gone

@@ -12,7 +12,18 @@ from typing import Any, Literal, get_args
 from bowershelf.clock import format_time
 
 EntityType = Literal[
-    "user", "location", "title", "copy", "photo", "wishlist", "cover", "scan", "duplicate"
+    "user",
+    "location",
+    "title",
+    "copy",
+    "photo",
+    "wishlist",
+    "cover",
+    "scan",
+    "duplicate",
+    "play",
+    "rating",
+    "status",
 ]
 Action = Literal["create", "update", "delete", "restore"]
 

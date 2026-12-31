@@ -10,7 +10,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-Kind = Literal["title", "copy", "location", "photo", "wishlist", "cover", "scan", "duplicate"]
+Kind = Literal[
+    "title",
+    "copy",
+    "location",
+    "photo",
+    "wishlist",
+    "cover",
+    "scan",
+    "duplicate",
+    "play",
+    "rating",
+    "status",
+]
 Record = dict[str, Any]
 
 SHARED = "shared"
@@ -25,6 +37,9 @@ _TABLES: dict[Kind, str] = {
     "cover": "covers",
     "scan": "scans",
     "duplicate": "duplicates",
+    "play": "plays",
+    "rating": "ratings",
+    "status": "statuses",
 }
 _STAMPS = ("version", "created_at", "updated_at", "deleted_at")
 _COLUMNS: dict[Kind, tuple[str, ...]] = {
@@ -69,6 +84,9 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
     ),
     "scan": ("id", "user_id", "code", "owner_id", "note", "title_id", *_STAMPS),
     "duplicate": ("id", "kind", "first_id", "second_id", *_STAMPS),
+    "play": ("id", "title_id", "played_on", "user_ids", *_STAMPS),
+    "rating": ("id", "title_id", "user_id", "half_stars", *_STAMPS),
+    "status": ("id", "title_id", "user_id", "status", "set_at", *_STAMPS),
 }
 _OWNED: tuple[Kind, ...] = ("copy", "scan")  # "owner" is stored as owner_id
 _CORE_SORTS = {"name": "t.name COLLATE NOCASE", "created_at": "t.created_at"}
@@ -81,6 +99,8 @@ def _to_row(kind: Kind, record: Record) -> list[Any]:
         values["owner_id"] = None if owner == SHARED else owner
     if "details" in values:
         values["details"] = json.dumps(values["details"], ensure_ascii=False)
+    if "user_ids" in values:
+        values["user_ids"] = json.dumps(sorted(values["user_ids"]))
     return [values[column] for column in _COLUMNS[kind]]
 
 
@@ -88,6 +108,8 @@ def _from_row(connection: sqlite3.Connection, kind: Kind, row: sqlite3.Row) -> R
     record: Record = {column: row[column] for column in _COLUMNS[kind]}
     if "details" in record:
         record["details"] = json.loads(record["details"])
+    if "user_ids" in record:
+        record["user_ids"] = json.loads(record["user_ids"])
     if kind in _OWNED:
         record["owner"] = record.pop("owner_id") or SHARED
     if kind == "title":
@@ -198,6 +220,48 @@ def seen_before(connection: sqlite3.Connection, entity_type: str, record_id: str
         (entity_type, record_id),
     ).fetchone()
     return row is not None
+
+
+def live_plays(connection: sqlite3.Connection, title_id: str) -> list[Record]:
+    """A title's plays, the newest first."""
+    rows = connection.execute(
+        "SELECT * FROM plays WHERE title_id = ? AND deleted_at IS NULL"
+        " ORDER BY played_on DESC, created_at DESC, id DESC",
+        (title_id,),
+    ).fetchall()
+    return [_from_row(connection, "play", row) for row in rows]
+
+
+def ratings_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:
+    """Everybody's rating of a title, those taken back included."""
+    rows = connection.execute(
+        "SELECT * FROM ratings WHERE title_id = ? AND deleted_at IS NULL ORDER BY user_id",
+        (title_id,),
+    ).fetchall()
+    return [_from_row(connection, "rating", row) for row in rows]
+
+
+def statuses_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:
+    """Everybody's status of a title, those cleared included."""
+    rows = connection.execute(
+        "SELECT * FROM statuses WHERE title_id = ? AND deleted_at IS NULL ORDER BY user_id",
+        (title_id,),
+    ).fetchall()
+    return [_from_row(connection, "status", row) for row in rows]
+
+
+def mine(
+    connection: sqlite3.Connection,
+    kind: Literal["rating", "status"],
+    title_id: str,
+    user_id: str,
+) -> Record | None:
+    """One person's rating or status of a title. There is at most one row, for ever."""
+    row = connection.execute(
+        f"SELECT * FROM {_TABLES[kind]} WHERE title_id = ? AND user_id = ?",  # noqa: S608
+        (title_id, user_id),
+    ).fetchone()
+    return None if row is None else _from_row(connection, kind, row)
 
 
 def live_scans(connection: sqlite3.Connection) -> list[Record]:

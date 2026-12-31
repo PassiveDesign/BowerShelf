@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from bowershelf import duplicates, memory, search
 from bowershelf.app import create_app
+from bowershelf.categories.registry import MODULES, load_registry
 from bowershelf.config import Settings
 from bowershelf.db import Database, sqlite_has_wal_fix
 from bowershelf.migrate import MIGRATIONS, MigrationError, migrate
@@ -297,7 +299,7 @@ def test_data_from_v1_0_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 8
+    assert migrate(path) == 9
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -340,7 +342,7 @@ def test_data_from_v1_1_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 8
+    assert migrate(path) == 9
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -383,7 +385,7 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 8
+    assert migrate(path) == 9
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -451,9 +453,28 @@ _SINCE_V041 = (
 )
 
 
-def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
+def built(tmp_path: Path, count: int) -> Path:
+    """A database as the version with the first ``count`` migrations made it."""
+    directory = tmp_path / f"first-{count}"
+    directory.mkdir()
+    for script in sorted(MIGRATIONS.glob("*.sql"))[:count]:
+        shutil.copy(script, directory)
     path = tmp_path / "bowershelf.db"
-    assert migrate(path) == 8
+    assert migrate(path, directory) == count
+    return path
+
+
+def everything(path: Path) -> dict[str, list[tuple[object, ...]]]:
+    with Database(path).read() as connection:
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return {
+            table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")]  # noqa: S608
+            for table in sorted(row[0] for row in names.fetchall())
+        }
+
+
+def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
+    path = built(tmp_path, 8)
     with Database(path).write() as connection:
         connection.execute(
             "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
@@ -466,27 +487,17 @@ def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
         # As v1.2.0 leaves them once it has looked through both.
         connection.execute("INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)")
 
-    def contents() -> dict[str, list[tuple[object, ...]]]:
-        with Database(path).read() as connection:
-            names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-            return {
-                table: [
-                    tuple(row)
-                    for row in connection.execute(f"SELECT * FROM {table}")  # noqa: S608
-                ]
-                for table in sorted(row[0] for row in names.fetchall())
-            }
-
-    before = contents()
+    before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
+    assert migrate(path) == 9
     create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
-    assert contents() == before
+    after = everything(path)
+    assert {table: after[table] for table in before} == before
 
 
 def test_v1_3_0_data_is_untouched(tmp_path: Path) -> None:
     """A row in every table stays as it is, but for the job that was given up on."""
-    path = tmp_path / "bowershelf.db"
-    assert migrate(path) == 8
+    path = built(tmp_path, 8)
     with Database(path).write() as connection:
         connection.execute(
             "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
@@ -506,27 +517,44 @@ def test_v1_3_0_data_is_untouched(tmp_path: Path) -> None:
     def start() -> None:
         create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
 
-    start()  # what any start makes of rows written by hand: the search index
+    # What any start makes of rows written by hand: the search index. A start would also
+    # migrate, which is for later.
+    registry = load_registry(MODULES)
+    for fill_missing in (search.fill_missing, memory.fill_missing, duplicates.fill_missing):
+        fill_missing(Database(path), registry)
     with Database(path).write() as connection:
         connection.execute("INSERT OR REPLACE INTO cover_jobs VALUES ('f', 'u', 'failed', 6, 1, 1)")
 
-    def contents() -> dict[str, list[tuple[object, ...]]]:
-        with Database(path).read() as connection:
-            names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-            return {
-                table: [
-                    tuple(row)
-                    for row in connection.execute(f"SELECT * FROM {table}")  # noqa: S608
-                ]
-                for table in sorted(row[0] for row in names.fetchall())
-            }
-
-    before = contents()
+    before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
+    assert migrate(path) == 9
     start()
-    after = contents()
+    after = everything(path)
+    after = {table: after[table] for table in before}
     jobs_before, jobs_after = before.pop("cover_jobs"), after.pop("cover_jobs")
     assert after == before
     [(title, user, state, attempts, queued, _)] = [row for row in jobs_after if row[0] == "f"]
     assert (title, user, state, attempts, queued) == ("f", "u", "waiting", 0, 0)
     assert [row for row in jobs_after if row[0] != "f"] == [r for r in jobs_before if r[0] != "f"]
+
+
+def test_v1_4_0_data_is_untouched(tmp_path: Path) -> None:
+    """The update writes no row: nobody has a play, a rating or a status because of it."""
+    path = built(tmp_path, 8)
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', ?, ?, ?)",
+            (cheap_hasher().hash(PASSPHRASE), _AT, _AT),
+        )
+        for statement in (*_ONE_OF_EACH, *_SINCE_V041, *_IMPORT_JOB):
+            connection.execute(statement, {"at": _AT, "code": EAN13})
+        connection.execute("INSERT INTO cover_refusals VALUES ('t', 'coverart', 'u', ?)", (_AT,))
+        connection.execute("INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)")
+    before = everything(path)
+    assert [table for table, rows in before.items() if not rows] == []
+    assert migrate(path) == 9
+    create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
+    after = everything(path)
+    assert {table: after[table] for table in before} == before
+    assert after["plays"] == after["ratings"] == after["statuses"] == []

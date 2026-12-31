@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bowershelf import bin as deleted_things
+from bowershelf import store
 from bowershelf.config import Settings
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.store import Kind, Record
@@ -355,3 +356,83 @@ def test_the_bin_says_the_category(client: TestClient, account: Account) -> None
         ("copy", "vinyl"),
         ("location", None),
     }
+
+
+def opinions(app: FastAPI, clock: FakeClock, user_id: str, title_id: str) -> list[Record]:
+    """A play, a rating and a status of one title."""
+    return [
+        written(
+            app,
+            clock,
+            user_id,
+            "play",
+            title_id=title_id,
+            played_on="2026-12-31",
+            user_ids=[user_id],
+        ),
+        written(app, clock, user_id, "rating", title_id=title_id, user_id=user_id, half_stars=7),
+        written(
+            app,
+            clock,
+            user_id,
+            "status",
+            title_id=title_id,
+            user_id=user_id,
+            status=None,
+            set_at="2026-12-31T00:00:00Z",
+        ),
+    ]
+
+
+def kept_of(app: FastAPI, title_id: str) -> list[int]:
+    with app.state.database.read() as connection:
+        return [
+            len(read(connection, title_id))
+            for read in (store.live_plays, store.ratings_of, store.statuses_of)
+        ]
+
+
+def test_plays_ratings_and_statuses_go_and_come_back_with_their_title(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock, title: dict[str, Any]
+) -> None:
+    opinions(app, clock, account.user_id, title["id"])
+    assert kept_of(app, title["id"]) == [1, 1, 1]
+    deletion = delete(client, f"titles/{title['id']}")
+    assert kept_of(app, title["id"]) == [0, 0, 0]
+    (item,) = bin_items(client)
+    assert item["detail"].endswith("1 play")
+    assert restore(client, deletion).status_code == 200
+    assert kept_of(app, title["id"]) == [1, 1, 1]
+
+
+def test_a_play_alone_is_in_the_bin(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock, title: dict[str, Any]
+) -> None:
+    play = opinions(app, clock, account.user_id, title["id"])[0]
+    deletion = removed(app, clock, account.user_id, "play", play)
+    (item,) = bin_items(client)
+    assert (item["type"], item["name"], item["detail"]) == (
+        "play",
+        title["name"],
+        "Played 2026-12-31",
+    )
+    delete(client, f"titles/{title['id']}")
+    assert code(restore(client, deletion), 409) == "parent_deleted"
+    later = next(one for one in bin_items(client) if one["type"] == "title")
+    assert restore(client, later["deletion_id"]).status_code == 200
+    assert kept_of(app, title["id"]) == [0, 1, 1]
+    assert restore(client, deletion).status_code == 200
+    assert kept_of(app, title["id"]) == [1, 1, 1]
+
+
+def test_purge_takes_them(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock, title: dict[str, Any]
+) -> None:
+    opinions(app, clock, account.user_id, title["id"])
+    delete(client, f"titles/{title['id']}")
+    clock.advance(days=31)
+    deleted_things.purge(app.state.database, app.state.photos, app.state.covers.files, clock.now())
+    with app.state.database.read() as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        for table in ("plays", "ratings", "statuses", "titles"):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0  # noqa: S608

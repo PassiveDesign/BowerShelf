@@ -318,6 +318,12 @@ def remove_title(writer: Writer, title: Record, deletion_id: str) -> None:
         remove_copy(writer, copy, deletion_id)
     for entry in store.live_entries(writer.connection, title["id"]):
         writer.remove("wishlist", entry, deletion_id)
+    for play in store.live_plays(writer.connection, title["id"]):
+        writer.remove("play", play, deletion_id)
+    for rating in store.ratings_of(writer.connection, title["id"]):
+        writer.remove("rating", rating, deletion_id)
+    for status in store.statuses_of(writer.connection, title["id"]):
+        writer.remove("status", status, deletion_id)
     cover = store.live_cover(writer.connection, title["id"])
     if cover is not None:
         writer.remove("cover", cover, deletion_id)

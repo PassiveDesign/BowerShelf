@@ -23,6 +23,9 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("title", "titles"),
     ("copy", "copies"),
     ("wishlist", "wishlist_entries"),
+    ("play", "plays"),
+    ("rating", "ratings"),
+    ("status", "statuses"),
     ("photo", "photos"),
     ("cover", "covers"),
     ("location", "locations"),
@@ -30,8 +33,9 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("duplicate", "duplicates"),
 )
 # Never listed or restored. A cover is deleted with its title, replaced, or removed by a person,
-# and a removed flag means a person kept both records.
-_HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate"})
+# a removed flag means a person kept both records, and ratings and statuses are never deleted
+# but with their title.
+_HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate", "rating", "status"})
 _ALL_GROUPS = " UNION ALL ".join(
     f"SELECT deletion_id, deleted_at FROM {table} WHERE deleted_at IS NOT NULL"  # noqa: S608
     # A scan that became a title is done with; only a dismissed one can come back.
@@ -82,10 +86,15 @@ def _describe(connection: sqlite3.Connection, group: list[tuple[Kind, Record]]) 
             for what, one, many in (
                 ("copy", "copy", "copies"),
                 ("wishlist", "wishlist entry", "wishlist entries"),
+                ("play", "play", "plays"),
             )
             if what in kinds
         ]
         title, detail = top, ", ".join(parts)
+    elif kind == "play":
+        found = store.get(connection, "title", top["title_id"])
+        assert found is not None  # noqa: S101 - a child outlives its title only with it
+        title, detail = found, f"Played {top['played_on']}"
     else:
         copy = store.get(connection, "copy", top["copy_id"]) if kind == "photo" else None
         owned = copy or top
@@ -158,6 +167,8 @@ def restore(writer: Writer, deletion_id: str) -> Record:
                 raise api_error(409, "already_on_list", "That is already on the list again")
         elif kind == "photo":
             title_id = _live(connection, "copy", record["copy_id"])["title_id"]
+        elif kind in ("play", "rating", "status"):
+            title_id = _live(connection, "title", record["title_id"])["id"]
         elif kind == "cover":
             title_id = _live(connection, "title", record["title_id"])["id"]
         elif kind == "location" and store.location_named(
@@ -205,6 +216,9 @@ def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datet
         run("DELETE FROM copies WHERE id = ?", "copy")
         run("DELETE FROM title_barcodes WHERE title_id = ?", "title")
         run("DELETE FROM title_keys WHERE title_id = ?", "title")
+        run("DELETE FROM plays WHERE id = ?", "play")
+        run("DELETE FROM ratings WHERE id = ?", "rating")
+        run("DELETE FROM statuses WHERE id = ?", "status")
         run("DELETE FROM titles WHERE id = ?", "title")
         run("UPDATE copies SET location_id = NULL WHERE location_id = ?", "location")
         run("DELETE FROM locations WHERE id = ?", "location")
