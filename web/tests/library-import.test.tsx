@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { api } from "../src/api/client";
 import type { ImportJob, LibraryPreview, LibraryRow, Service } from "../src/api/types";
+import { moduleFor } from "../src/categories";
 import { fromSteam } from "../src/lib/playtime";
 import { Add } from "../src/screens/Add";
 import { Import } from "../src/screens/Import";
@@ -250,5 +251,14 @@ describe("hours from Steam", () => {
       "First: 12.5 hours, last played 3 Dec 2026, from Steam",
       "Second: 0.0 hours, from Steam",
     ]);
+  });
+});
+
+describe("a game that is waiting to be told what it is", () => {
+  it("is looked up from its edit form, and nothing else is", () => {
+    const module = moduleFor("video_game")!;
+    expect(module.unmatched!({ steam_id: 10 })).toBe(true);
+    expect(module.unmatched!({ steam_id: 10, igdb_id: 5 })).toBe(false);
+    expect(module.unmatched!({ platform: "PC" })).toBe(false);
   });
 });
