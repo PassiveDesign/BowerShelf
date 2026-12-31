@@ -56,6 +56,7 @@ function show(category: string, details: Record<string, unknown>, cover: CoverRe
     plays: [],
     ratings: [],
     statuses: [],
+    playtimes: [],
   };
   return renderToString(createElement(TitlePage, { id: "t" }));
 }

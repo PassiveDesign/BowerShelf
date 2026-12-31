@@ -85,7 +85,7 @@ function CopyBlock({
     ["Condition", module.condition(copy)],
     ...(module.copyFacts?.(copy) ?? []),
     ["Quantity", copy.quantity > 1 ? String(copy.quantity) : ""],
-    ["Location", place],
+    ["Location", module.where?.(copy) || place],
     [
       "Price paid",
       copy.price_cents === null ? "" : formatMoney(copy.price_cents, copy.currency),

@@ -18,17 +18,18 @@ import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 from uuid import UUID
 
 import httpx2
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bowershelf.app import create_app
 from bowershelf.config import Settings
 from tests.conftest import PASSPHRASE, FakeClock, FakeVendors, cheap_hasher, claim, make_client
-from tests.records import EAN8, EAN13, UPCA, copy, record_body
+from tests.records import EAN8, EAN13, UPCA, copy, playtime, record_body
 from tests.test_covers import album_cover, archive
 from tests.test_photos import picture, upload
 
@@ -64,6 +65,7 @@ class _Home:
     ) -> None:
         self.first = first
         self.second = second
+        self.app = cast(FastAPI, first.app)
         self.new_id = ids
         self.clock = clock
         self.people: dict[str, str] = {}
@@ -389,6 +391,25 @@ def _opinions(home: _Home) -> None:
     home.record("Second Game", {"platform": "Console One"}, category="video_game")
     home.record("Third Game", {"platform": "Console One"}, category="video_game")
     put(second, titles("video_game")[0], "status", version=1, status=None)
+    home.record(
+        "Download Game",
+        {"platform": "PC (Microsoft Windows)", "steam_id": 10},
+        category="video_game",
+        copies=[copy(details={"digital": "steam"})],
+    )
+    # Steam's figures: newer than every play, older, without a date, and grown since a status.
+    games = titles("video_game")
+    for number, title_id in enumerate(games):
+        playtime(
+            home.app,
+            me if number % 2 == 0 else them,
+            title_id,
+            90 * number,
+            ("2026-12-01", "2024-02-02", None)[number % 3],
+            at=home.clock.now(),
+            grew_at="2027-01-01T00:00:00Z" if number == 0 else None,
+            record_id=home.new_id(),
+        )
     gone = _ok(first.get("/api/v1/plays?limit=1"))["items"][0]
     home.restore(home.delete(f"plays/{gone['id']}?version=1"))
     home.delete(f"plays/{_ok(first.get('/api/v1/plays'))['items'][-1]['id']}?version=1")

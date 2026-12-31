@@ -10,10 +10,12 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from bowershelf.clock import format_time
 from tests.conftest import Account, FakeClock
-from tests.records import add, copy, record_body
+from tests.records import add, copy, playtime, record_body
 from tests.test_wishlist import Other, code, other
 
 __all__ = ["other"]
@@ -28,7 +30,9 @@ def _ok(response: Any, status: int = 200) -> Any:
     return response.json()
 
 
-def _happen(people: dict[str, tuple[TestClient, str]], clock: FakeClock) -> dict[str, str]:
+def _happen(
+    app: FastAPI, people: dict[str, tuple[TestClient, str]], clock: FakeClock
+) -> dict[str, str]:
     """Make the titles and let the events happen, a minute apart. The titles' ids by key."""
     first = people["first"][0]
     ids = {}
@@ -47,6 +51,17 @@ def _happen(people: dict[str, tuple[TestClient, str]], clock: FakeClock) -> dict
     versions: dict[tuple[str, str, str], int] = {}
     for event in CASES["events"]:
         clock.advance(minutes=1)
+        if "playtime" in event:
+            playtime(
+                app,
+                people[event["who"]][1],
+                ids[event["playtime"]],
+                event["minutes"],
+                event["on"],
+                at=clock.now(),
+                grew_at=format_time(clock.now()) if event.get("grew") else None,
+            )
+            continue
         if "play" in event:
             by = [people[who][1] for who in event["by"]]
             body = {"title_id": ids[event["play"]], "played_on": event["on"], "user_ids": by}
@@ -67,10 +82,10 @@ def _happen(people: dict[str, tuple[TestClient, str]], clock: FakeClock) -> dict
 
 
 def test_the_shared_cases(
-    client: TestClient, account: Account, other: Other, clock: FakeClock
+    client: TestClient, app: FastAPI, account: Account, other: Other, clock: FakeClock
 ) -> None:
     people = {"first": (client, account.user_id), "second": (other.client, other.user_id)}
-    ids = _happen(people, clock)
+    ids = _happen(app, people, clock)
     keys = {title_id: key for key, title_id in ids.items()}
     for question in CASES["questions"]:
         who, path = question["as"], question["path"]

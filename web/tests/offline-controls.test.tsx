@@ -40,6 +40,7 @@ const title: Title = {
   plays: [],
   ratings: [],
   statuses: [],
+  playtimes: [],
 };
 
 vi.mock("../src/api/load", () => ({

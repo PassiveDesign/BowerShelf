@@ -22,6 +22,7 @@ Kind = Literal[
     "play",
     "rating",
     "status",
+    "playtime",
 ]
 Record = dict[str, Any]
 
@@ -40,6 +41,7 @@ _TABLES: dict[Kind, str] = {
     "play": "plays",
     "rating": "ratings",
     "status": "statuses",
+    "playtime": "playtimes",
 }
 _STAMPS = ("version", "created_at", "updated_at", "deleted_at")
 _COLUMNS: dict[Kind, tuple[str, ...]] = {
@@ -87,6 +89,17 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
     "play": ("id", "title_id", "played_on", "user_ids", *_STAMPS),
     "rating": ("id", "title_id", "user_id", "half_stars", *_STAMPS),
     "status": ("id", "title_id", "user_id", "status", "set_at", *_STAMPS),
+    "playtime": (
+        "id",
+        "title_id",
+        "user_id",
+        "source",
+        "ref",
+        "minutes",
+        "last_played_on",
+        "grew_at",
+        *_STAMPS,
+    ),
 }
 _OWNED: tuple[Kind, ...] = ("copy", "scan")  # "owner" is stored as owner_id
 _CORE_SORTS = {"name": "t.name COLLATE NOCASE", "created_at": "t.created_at"}
@@ -276,6 +289,16 @@ def statuses_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:
     return [_from_row(connection, "status", row) for row in rows]
 
 
+def playtimes_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:
+    """What services say about everybody's playing of a title."""
+    rows = connection.execute(
+        "SELECT * FROM playtimes WHERE title_id = ? AND deleted_at IS NULL"
+        " ORDER BY user_id, source, ref",
+        (title_id,),
+    ).fetchall()
+    return [_from_row(connection, "playtime", row) for row in rows]
+
+
 def mine(
     connection: sqlite3.Connection,
     kind: Literal["rating", "status"],
@@ -342,9 +365,14 @@ class TitleQuery:
     status: str | None = None  # the viewer's status; "none": they have none
 
 
-# When a title was last played, by anyone.
+# When a title was last played, by anyone: a play recorded here, or a date a service gave.
+# MAX of two is NULL if either is, so a missing one is "" until both have been compared.
 _LAST_PLAYED = (
-    "(SELECT MAX(pl.played_on) FROM plays pl WHERE pl.title_id = t.id AND pl.deleted_at IS NULL)"
+    "NULLIF(MAX("
+    "COALESCE((SELECT MAX(pl.played_on) FROM plays pl"
+    " WHERE pl.title_id = t.id AND pl.deleted_at IS NULL), ''),"
+    " COALESCE((SELECT MAX(pt.last_played_on) FROM playtimes pt"
+    " WHERE pt.title_id = t.id AND pt.deleted_at IS NULL), '')), '')"
 )
 # One person's rating of a title; the person is bound.
 _RATING = (
@@ -526,7 +554,8 @@ def unsorted(
     connection: sqlite3.Connection, query: TitleQuery, unplayed: str | None
 ) -> tuple[list[str], list[str]]:
     """The owned titles that the viewer has given no status, by name; and those they call
-    by the status for "not played yet" but have played since they said so.
+    by the status for "not played yet" but have played since they said so: a play recorded
+    after it, or a service's figures that grew after it.
     """
 
     def found(extra: str, bound: list[Any], **changes: Any) -> list[str]:
@@ -542,10 +571,14 @@ def unsorted(
     if unplayed is None:
         return ids, []
     since = (
-        " AND EXISTS (SELECT 1 FROM statuses st JOIN plays pl ON pl.title_id = st.title_id"
+        " AND EXISTS (SELECT 1 FROM statuses st"
         " WHERE st.title_id = t.id AND st.user_id = ? AND st.status = ?"
-        " AND st.deleted_at IS NULL AND pl.deleted_at IS NULL AND pl.created_at > st.set_at"
+        " AND st.deleted_at IS NULL AND ("
+        "EXISTS (SELECT 1 FROM plays pl WHERE pl.title_id = st.title_id"
+        " AND pl.deleted_at IS NULL AND pl.created_at > st.set_at"
         " AND EXISTS (SELECT 1 FROM json_each(pl.user_ids) WHERE value = st.user_id))"
+        " OR EXISTS (SELECT 1 FROM playtimes pt WHERE pt.title_id = st.title_id"
+        " AND pt.user_id = st.user_id AND pt.deleted_at IS NULL AND pt.grew_at > st.set_at)))"
     )
     return ids, found(since, [query.viewer, unplayed], status=None)
 
@@ -640,9 +673,13 @@ def summaries(connection: sqlite3.Connection, title_ids: Sequence[str]) -> dict[
     ):
         found[row["title_id"]]["wanted_by"].append(row["user_id"])
     for row in connection.execute(
-        "SELECT title_id, MAX(played_on) AS day FROM plays"  # noqa: S608 - only placeholders
-        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)}) GROUP BY title_id",
-        ids,
+        "SELECT title_id, MAX(day) AS day FROM ("  # noqa: S608 - only placeholders
+        "SELECT title_id, played_on AS day FROM plays"
+        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)})"
+        " UNION ALL SELECT title_id, last_played_on FROM playtimes"
+        f" WHERE deleted_at IS NULL AND title_id IN ({_marks(ids)})"
+        ") GROUP BY title_id",
+        [*ids, *ids],
     ):
         found[row["title_id"]]["last_played"] = row["day"]
     for table, column, name in (
@@ -861,19 +898,36 @@ def photo_count(connection: sqlite3.Connection, copy_id: str) -> int:
     return int(row[0])
 
 
+# A category and the copy detail that means a copy of it is nowhere.
+Nowhere = Sequence[tuple[str, str]]
+
+
+def _somewhere(nowhere: Nowhere) -> tuple[str, list[str]]:
+    """Leaves out the copies that are nowhere and have no location."""
+    clause = " AND NOT (c.location_id IS NULL AND t.category = ?"
+    clause += " AND json_extract(c.details, ?) IS NOT NULL)"
+    values = [value for category, detail in nowhere for value in (category, f"$.{detail}")]
+    return clause * len(nowhere), values
+
+
 def copies_in(
-    connection: sqlite3.Connection, location_id: str | None, limit: int, offset: int
+    connection: sqlite3.Connection,
+    location_id: str | None,
+    limit: int,
+    offset: int,
+    nowhere: Nowhere = (),
 ) -> tuple[list[Record], int]:
     """Live copies in one location, or in none, by title name."""
+    without, bound = _somewhere(nowhere)
     source = (
         "FROM copies c JOIN titles t ON t.id = c.title_id"
-        " WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL AND c.location_id IS ?"
+        " WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL AND c.location_id IS ?" + without
     )
-    total = connection.execute(f"SELECT COUNT(*) {source}", (location_id,)).fetchone()[0]  # noqa: S608
+    total = connection.execute(f"SELECT COUNT(*) {source}", (location_id, *bound)).fetchone()[0]  # noqa: S608
     rows = connection.execute(
         "SELECT c.*, t.name AS title_name, t.category AS title_category "  # noqa: S608
         f"{source} ORDER BY t.name COLLATE NOCASE, t.id, c.created_at, c.rowid LIMIT ? OFFSET ?",
-        (location_id, limit, offset),
+        (location_id, *bound, limit, offset),
     ).fetchall()
     items = [
         {
@@ -889,10 +943,12 @@ def copies_in(
     return items, total
 
 
-def location_counts(connection: sqlite3.Connection) -> dict[str, int]:
+def location_counts(connection: sqlite3.Connection, nowhere: Nowhere = ()) -> dict[str, int]:
+    without, bound = _somewhere(nowhere)
     rows = connection.execute(
-        "SELECT COALESCE(c.location_id, 'none') AS place, SUM(c.quantity) AS quantity"
+        "SELECT COALESCE(c.location_id, 'none') AS place, SUM(c.quantity) AS quantity"  # noqa: S608
         " FROM copies c JOIN titles t ON t.id = c.title_id"
-        " WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL GROUP BY 1"
+        f" WHERE c.deleted_at IS NULL AND t.deleted_at IS NULL{without} GROUP BY 1",
+        bound,
     ).fetchall()
     return {"none": 0, **{row["place"]: row["quantity"] for row in rows}}

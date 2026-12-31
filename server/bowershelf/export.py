@@ -58,6 +58,8 @@ END = (
     "Times played",
     "Ratings",
     "Statuses",
+    "Hours on Steam",
+    "Last played on Steam",
 )
 
 
@@ -91,6 +93,30 @@ def _text(value: Any) -> str:
 def stars(half_stars: int) -> int | float:
     """3.5 for seven half stars, 4 for eight."""
     return half_stars // 2 if half_stars % 2 == 0 else half_stars / 2
+
+
+def hours(minutes: int) -> float:
+    """To one decimal, as they are shown."""
+    return round(minutes / 60, 1)
+
+
+def _from_steam(
+    playtimes: list[store.Record], people: dict[str, str]
+) -> tuple[list[str], list[str]]:
+    """Each person's hours and latest date; several apps of one title are added up."""
+    minutes: dict[str, int] = {}
+    latest: dict[str, str] = {}
+    for row in playtimes:
+        if row["source"] != "steam":
+            continue
+        person = row["user_id"]
+        minutes[person] = minutes.get(person, 0) + row["minutes"]
+        if row["last_played_on"]:
+            latest[person] = max(latest.get(person, ""), row["last_played_on"])
+    return (
+        [f"{people.get(person, '')}: {total / 60:.1f}" for person, total in minutes.items()],
+        [f"{people.get(person, '')}: {latest[person]}" for person in minutes if person in latest],
+    )
 
 
 def clean_up(config_dir: Path) -> None:
@@ -204,6 +230,12 @@ class Export:
         statuses.sort(key=lambda item: order.get(item[0], len(order)))
         return ratings, statuses
 
+    def playtimes(self, title_id: str) -> list[store.Record]:
+        """In the order of people."""
+        order = {person: number for number, person in enumerate(self.people())}
+        found = store.playtimes_of(self.db, title_id)
+        return sorted(found, key=lambda row: order.get(row["user_id"], len(order)))
+
     def title_ids(self, category: str | None = None) -> list[str]:
         rows = self.db.execute(
             "SELECT id FROM titles WHERE deleted_at IS NULL AND (?1 IS NULL OR category = ?1)"
@@ -297,6 +329,15 @@ class _Everything:
             ],
             "statuses": [
                 {"person": self.people.get(person), "status": value} for person, value in statuses
+            ],
+            "playtimes": [
+                {
+                    "person": self.people.get(row["user_id"]),
+                    "source": row["source"],
+                    "hours": hours(row["minutes"]),
+                    "last_played_on": row["last_played_on"],
+                }
+                for row in self.export.playtimes(title_id)
             ],
         }
 
@@ -410,6 +451,7 @@ def _rows(export: Export, category: Category) -> Generator[list[str]]:
             len(plays) if category.plays else None,
             [f"{people.get(person, '')}: {stars(value)}" for person, value in ratings],
             [f"{people.get(person, '')}: {words.get(value, value)}" for person, value in statuses],
+            *_from_steam(export.playtimes(title_id), people),
         ]
         copies: list[store.Record | None] = [*store.live_copies(export.db, title_id)]
         for copy in copies or [None]:

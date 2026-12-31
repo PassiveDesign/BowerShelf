@@ -223,6 +223,7 @@ class Category:
     pick: PickSpec | None = None  # None: there is no picking one at random
     plays: PlaySpec | None = None  # None: there is nothing to play
     statuses: tuple[StatusSpec, ...] = ()
+    no_place: str = ""  # a copy detail that means the copy is nowhere, as a download is
 
     @property
     def stores_covers(self) -> bool:

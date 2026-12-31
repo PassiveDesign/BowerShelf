@@ -18,6 +18,9 @@ interface Event {
   who?: string;
   half_stars?: number | null;
   value?: string | null;
+  playtime?: string;
+  minutes?: number;
+  grew?: boolean;
 }
 
 const minute = (number: number) => new Date(Date.UTC(2026, 0, 1, 12, number)).toISOString();
@@ -62,7 +65,17 @@ function records(): Stored[] {
   }
   (cases.events as Event[]).forEach((event, number) => {
     const at = minute(number + 1);
-    if (event.play) {
+    if (event.playtime) {
+      keep("playtime", `t-${event.playtime}-${event.who}`, {
+        title_id: ids.get(event.playtime),
+        user_id: event.who,
+        source: "steam",
+        ref: "10",
+        minutes: event.minutes,
+        last_played_on: event.on,
+        grew_at: event.grew ? at : null,
+      });
+    } else if (event.play) {
       const body = { title_id: ids.get(event.play), played_on: event.on, user_ids: event.by };
       keep("play", `p-${number}`, { ...body, created_at: at });
     } else if (event.rate) {

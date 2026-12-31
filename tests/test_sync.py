@@ -346,6 +346,14 @@ def test_plays_ratings_and_statuses_are_in_the_feed_and_so_is_their_deletion(
             "status": "finished",
             "set_at": "2026-12-31T00:00:00Z",
         },
+        "playtime": {
+            "user_id": account.user_id,
+            "source": "steam",
+            "ref": "10",
+            "minutes": 90,
+            "last_played_on": "2026-12-03",
+            "grew_at": "2026-12-31T00:00:00Z",
+        },
     }
     with app.state.database.write() as connection:
         writer = Writer(connection, user, clock.now(), app.state.registry)

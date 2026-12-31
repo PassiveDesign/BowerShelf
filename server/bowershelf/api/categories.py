@@ -59,6 +59,7 @@ def describe(category: Category, registry: Registry) -> dict[str, Any]:
         "pick": None if category.pick is None else asdict(category.pick),
         "plays": None if category.plays is None else asdict(category.plays),
         "statuses": [asdict(spec) for spec in category.statuses],
+        "no_place": category.no_place,
         "views": asdict(category.views),
         "people": category.people,
         "title_schema": category.title_details.model_json_schema(),

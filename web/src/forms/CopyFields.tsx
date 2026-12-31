@@ -32,6 +32,7 @@ export function CopyFields({
   showQuantity?: boolean;
 }) {
   const { users, locations } = useSession();
+  const hidden = new Set(module.hides?.(draft.details) ?? []);
 
   const input = (
     name: "quantity" | "price" | "currency" | "purchase_date" | "bought_from",
@@ -72,7 +73,7 @@ export function CopyFields({
         )}
       </Field>
       {showQuantity ? input("quantity", "Quantity", "quantity", "text", "numeric") : null}
-      {module.copyFields.map((spec) => (
+      {module.copyFields.filter((spec) => !hidden.has(spec.key)).map((spec) => (
         <SpecField
           key={spec.key}
           spec={spec}
@@ -83,6 +84,7 @@ export function CopyFields({
           }
         />
       ))}
+      {hidden.has("location_id") ? null : (
       <Field label="Location" error={errorFor(errors, "location_id")}>
         {(props) => (
           <select
@@ -99,6 +101,7 @@ export function CopyFields({
           </select>
         )}
       </Field>
+      )}
       <div className="pair">
         {input("price", "Price paid", "price_cents", "text", "decimal")}
         {input("currency", "Currency", "currency")}

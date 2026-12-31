@@ -26,6 +26,7 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("play", "plays"),
     ("rating", "ratings"),
     ("status", "statuses"),
+    ("playtime", "playtimes"),
     ("photo", "photos"),
     ("cover", "covers"),
     ("location", "locations"),
@@ -33,9 +34,9 @@ _ORDER: tuple[tuple[Kind, str], ...] = (
     ("duplicate", "duplicates"),
 )
 # Never listed or restored. A cover is deleted with its title, replaced, or removed by a person,
-# a removed flag means a person kept both records, and ratings and statuses are never deleted
-# but with their title.
-_HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate", "rating", "status"})
+# a removed flag means a person kept both records, and ratings, statuses and playing time are
+# never deleted but with their title.
+_HIDDEN: frozenset[Kind] = frozenset({"cover", "duplicate", "rating", "status", "playtime"})
 _ALL_GROUPS = " UNION ALL ".join(
     f"SELECT deletion_id, deleted_at FROM {table} WHERE deleted_at IS NOT NULL"  # noqa: S608
     # A scan that became a title is done with; only a dismissed one can come back.
@@ -167,7 +168,7 @@ def restore(writer: Writer, deletion_id: str) -> Record:
                 raise api_error(409, "already_on_list", "That is already on the list again")
         elif kind == "photo":
             title_id = _live(connection, "copy", record["copy_id"])["title_id"]
-        elif kind in ("play", "rating", "status"):
+        elif kind in ("play", "rating", "status", "playtime"):
             title_id = _live(connection, "title", record["title_id"])["id"]
         elif kind == "cover":
             title_id = _live(connection, "title", record["title_id"])["id"]
@@ -219,6 +220,8 @@ def purge(database: Database, photos: PhotoStore, stored: PhotoStore, now: datet
         run("DELETE FROM plays WHERE id = ?", "play")
         run("DELETE FROM ratings WHERE id = ?", "rating")
         run("DELETE FROM statuses WHERE id = ?", "status")
+        run("DELETE FROM playtimes WHERE id = ?", "playtime")
+        run("DELETE FROM match_jobs WHERE title_id = ?", "title")
         run("DELETE FROM titles WHERE id = ?", "title")
         run("UPDATE copies SET location_id = NULL WHERE location_id = ?", "location")
         run("DELETE FROM locations WHERE id = ?", "location")

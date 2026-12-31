@@ -93,6 +93,7 @@
       ]
     },
     "statuses": [],
+    "no_place": "",
     "views": {
       "list_fields": [
         "name",
@@ -576,6 +577,7 @@
       ]
     },
     "statuses": [],
+    "no_place": "",
     "views": {
       "list_fields": [
         "name",
@@ -1038,6 +1040,7 @@
       ]
     },
     "statuses": [],
+    "no_place": "",
     "views": {
       "list_fields": [
         "name",
@@ -1355,6 +1358,14 @@
         "path": "condition",
         "match": "equals",
         "upper": ""
+      },
+      {
+        "key": "digital",
+        "label": "Digital from",
+        "scope": "copy",
+        "path": "digital",
+        "match": "equals",
+        "upper": ""
       }
     ],
     "sorts": [
@@ -1416,6 +1427,7 @@
         "unplayed": false
       }
     ],
+    "no_place": "digital",
     "views": {
       "list_fields": [
         "name",
@@ -1433,12 +1445,14 @@
         "release_date",
         "genres",
         "igdb_id",
+        "steam_id",
         "barcodes"
       ],
       "copy_fields": [
         "owner",
         "completeness",
         "condition",
+        "digital",
         "location_id",
         "price_cents",
         "currency",
@@ -1456,10 +1470,12 @@
         "release_date",
         "genres",
         "igdb_id",
+        "steam_id",
         "barcodes",
         "owner",
         "completeness",
         "condition",
+        "digital",
         "location_id",
         "price_cents",
         "currency",
@@ -1568,6 +1584,19 @@
           ],
           "default": null,
           "title": "Igdb Id"
+        },
+        "steam_id": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Steam Id"
         }
       },
       "title": "TitleDetails",
@@ -1612,6 +1641,27 @@
           ],
           "default": null,
           "title": "Condition"
+        },
+        "digital": {
+          "anyOf": [
+            {
+              "enum": [
+                "steam",
+                "gog",
+                "epic",
+                "xbox",
+                "playstation",
+                "nintendo",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Digital"
         }
       },
       "title": "CopyDetails",
@@ -1739,6 +1789,7 @@
       ]
     },
     "statuses": [],
+    "no_place": "",
     "views": {
       "list_fields": [
         "name",
@@ -2089,6 +2140,7 @@
     "pick": null,
     "plays": null,
     "statuses": [],
+    "no_place": "",
     "views": {
       "list_fields": [
         "name",

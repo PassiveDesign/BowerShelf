@@ -92,6 +92,10 @@ export interface CategoryModule {
   statuses?: readonly StatusSpec[];
   /** Lines about a copy, beyond its condition. */
   copyFacts?(copy: CopyLike): [string, string][];
+  /** What a copy with these details does not have, so is neither asked for nor sent. */
+  hides?(details: Details): string[];
+  /** Where a copy is, for one that is in no location. */
+  where?(copy: CopyLike): string;
 }
 
 /** A detail as text, or "" when it is not there. */

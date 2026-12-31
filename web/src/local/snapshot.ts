@@ -7,6 +7,7 @@ import type {
   Location,
   Photo,
   Play,
+  Playtime,
   Rating,
   Scan,
   Status,
@@ -38,6 +39,7 @@ export interface Snapshot {
   playsOf: Map<string, Play[]>; // by title, the newest first
   ratingsOf: Map<string, Rating[]>; // by title, by person
   statusesOf: Map<string, Status[]>; // by title, by person
+  playtimesOf: Map<string, Playtime[]>; // by title, by person
   locations: Map<string, Location>;
   users: User[];
   scans: Scan[];
@@ -238,6 +240,11 @@ export function snapshot(
     playsOf,
     ratingsOf: byPerson(plain<Rating>("rating")),
     statusesOf: byPerson(plain<Status>("status")),
+    playtimesOf: byPerson(
+      plain<Playtime>("playtime").sort(
+        (a, b) => compare(a.source, b.source) || compare(a.ref, b.ref),
+      ),
+    ),
     copies: new Map(copies.map((copy) => [copy.id, copy])),
     copiesOf,
     entries: new Map(entries.map((entry) => [entry.id, entry])),

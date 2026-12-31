@@ -95,6 +95,17 @@ export interface Status extends Versioned {
   set_at: string;
 }
 
+/** What a service says about one person's playing of one of its games. */
+export interface Playtime extends Versioned {
+  title_id: string;
+  user_id: string;
+  source: string; // "steam"
+  ref: string; // the service's id
+  minutes: number;
+  last_played_on: string | null;
+  grew_at: string | null; // when an import last found more than before
+}
+
 export interface Title extends TitleRecord {
   cover: CoverRef | null;
   copies: Copy[];
@@ -104,6 +115,7 @@ export interface Title extends TitleRecord {
   /** Those taken back too: a save names the version it was made against. */
   ratings: Rating[];
   statuses: Status[];
+  playtimes: Playtime[];
 }
 
 export interface Summary {
@@ -187,6 +199,8 @@ export interface CategoryInfo {
   plays?: { button: string; last: string; times: [string, string] } | null;
   /** Missing in an account kept by an older version. */
   statuses?: { key: string; label: string; meaning: string; unplayed: boolean }[];
+  /** A copy detail that means the copy is in no location. Missing in an older kept account. */
+  no_place?: string;
   /** Title details that name creators, for search. */
   people: string[];
   lookups: {

@@ -26,7 +26,7 @@ from bowershelf.photos import process
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.writer import Writer
 from tests.conftest import PASSPHRASE, Account, FakeClock, FakeVendors, claim, make_client
-from tests.records import add, card_body, copy, record_body
+from tests.records import add, card_body, copy, playtime, record_body
 from tests.test_covers import cover_of
 from tests.test_photos import picture, upload
 from tests.test_saved_covers import (
@@ -95,8 +95,10 @@ COLUMNS = {
         "Release date",
         "Genres",
         "IGDB ID",
+        "Steam ID",
         "Completeness",
         "Condition",
+        "Digital from",
     ],
     "board_game": [
         "Designers",
@@ -540,14 +542,43 @@ def test_plays_ratings_and_statuses_are_in_both_forms(
     assert title["statuses"] == [{"person": "First", "status": "finished"}]
 
     header, [row] = table(client, "video_game")
-    assert header[-4:] == ["Last played", "Times played", "Ratings", "Statuses"]
-    assert header[-5] == "Copy ID"
-    assert [row[name] for name in header[-4:]] == [
+    assert header[-6:-2] == ["Last played", "Times played", "Ratings", "Statuses"]
+    assert header[-7] == "Copy ID"
+    assert [row[name] for name in header[-6:-2]] == [
         "2025-06-02",
         "2",
         "First: 3.5; Second: 4",
         "First: Finished",
     ]
+
+
+def test_steam_figures_are_in_both_exports(
+    client: TestClient, app: FastAPI, account: Account
+) -> None:
+    person = {"username": "second", "display_name": "Second", "password": PASSPHRASE}
+    second = client.post("/api/v1/users", json=person).json()["id"]
+    game = add(
+        client,
+        record_body("Dated Game", category="video_game", details={"platform": "PC"}),
+    )
+    # Two apps of one game for one person, and another person without a date.
+    playtime(app, second, game["id"], minutes=180, ref="10")
+    playtime(app, account.user_id, game["id"], 600, "2026-12-03", ref="10")
+    playtime(app, account.user_id, game["id"], 150, "2026-11-20", ref="11")
+
+    _, document = archive(client)
+    [title] = document["titles"]
+    assert sorted((p["person"], p["hours"], p["last_played_on"]) for p in title["playtimes"]) == [
+        ("First", 2.5, "2026-11-20"),
+        ("First", 10.0, "2026-12-03"),
+        ("Second", 3.0, None),
+    ]
+    assert {p["source"] for p in title["playtimes"]} == {"steam"}
+    header, [row] = table(client, "video_game")
+    assert header[-2:] == ["Hours on Steam", "Last played on Steam"]
+    assert row["Hours on Steam"] == "First: 12.5; Second: 3.0"
+    assert row["Last played on Steam"] == "First: 2026-12-03"
+    assert row["Last played"] == ""
 
 
 def test_a_title_with_nothing_to_say_has_empty_columns(
@@ -556,6 +587,6 @@ def test_a_title_with_nothing_to_say_has_empty_columns(
     add(client, record_body())
     add(client, card_body())
     _, [record] = table(client, "vinyl")
-    assert [record[name] for name in END[-4:]] == ["", "0", "", ""]
+    assert [record[name] for name in END[-6:]] == ["", "0", "", "", "", ""]
     _, [card] = table(client, "magic")
     assert card["Times played"] == ""

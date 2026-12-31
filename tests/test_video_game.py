@@ -229,3 +229,47 @@ def test_filters_sorts_and_duplicates_by_platform(client: TestClient, account: A
     assert [item["name"] for item in filtered["items"]] == ["A"]
     assert not flagged(client, account, "Console Two", 1)
     assert flagged(client, account, "console one", 2)
+
+
+@pytest.mark.parametrize("field", [{"completeness": "boxed"}, {"condition": "good"}])
+def test_a_digital_copy_has_no_completeness_or_condition(
+    client: TestClient, account: Account, field: dict[str, str]
+) -> None:
+    refused = client.post(
+        "/api/v1/titles", json=body("A", copies=[copy(details={"digital": "gog", **field})])
+    )
+    assert refused.status_code == 422
+    assert "no completeness or condition" in refused.text
+    add(client, body("A", copies=[copy(details={"digital": "gog"})]))
+    params = {"category": "video_game", "filter": "digital:gog"}
+    assert client.get("/api/v1/titles", params=params).json()["total"] == 1
+
+
+@pytest.mark.parametrize("platform", ["PC", "Windows", "Microsoft Windows"])
+def test_the_pc_is_one_platform_by_any_name(
+    client: TestClient, account: Account, platform: str
+) -> None:
+    add(client, body("A", details={"igdb_id": 9, "platform": "PC (Microsoft Windows)"}))
+    assert flagged(client, account, platform, 9)
+
+
+def test_a_steam_id_is_an_identity(client: TestClient, account: Account) -> None:
+    add(client, body("A", details={"steam_id": 10}))
+    data = {
+        **body("Another Name", details={"steam_id": 10}),
+        "copies": [{"id": "33333333-3333-4333-8333-333333333339", **copy()}],
+    }
+    entry = {"type": "title", "id": "22222222-2222-4222-8222-222222222229", "data": data}
+    reply = client.post(
+        "/api/v1/sync/additions", json={"user_id": account.user_id, "entries": [entry]}
+    ).json()
+    assert reply["results"][0]["possible_duplicates"]
+
+
+def test_a_digital_copy_is_nowhere(client: TestClient, account: Account) -> None:
+    add(client, body("Download", copies=[copy(details={"digital": "steam"})]))
+    add(client, body("Boxed"))
+    assert client.get("/api/v1/locations/counts").json() == {"none": 1}
+    found = client.get("/api/v1/copies?location_id=none").json()
+    assert [item["title"]["name"] for item in found["items"]] == ["Boxed"]
+    assert found["total"] == 1

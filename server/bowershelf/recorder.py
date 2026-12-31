@@ -24,6 +24,7 @@ EntityType = Literal[
     "play",
     "rating",
     "status",
+    "playtime",
 ]
 Action = Literal["create", "update", "delete", "restore"]
 

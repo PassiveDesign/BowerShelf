@@ -40,13 +40,18 @@
     {"rate": "a", "who": "second", "half_stars": 2},
     {"rate": "d", "who": "second", "half_stars": 9},
     {"status": "c", "who": "second", "value": "backlog"},
-    {"play": "c", "on": "2025-05-05", "by": ["second"]}
+    {"play": "c", "on": "2025-05-05", "by": ["second"]},
+    {"playtime": "e", "who": "second", "on": "2026-02-01", "minutes": 120},
+    {"playtime": "d", "who": "first", "on": "2023-01-01", "minutes": 30, "grew": true},
+    {"playtime": "g", "who": "first", "on": "2024-06-01", "minutes": 45},
+    {"playtime": "f", "who": "first", "on": null, "minutes": 10},
+    {"playtime": "b", "who": "second", "on": null, "minutes": 5, "grew": true}
   ],
   "questions": [
     {"as": "first", "path": "/titles?category=video_game&owned=true", "ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]},
-    {"as": "first", "path": "/titles?category=video_game&owned=true&sort=last_played&order=asc", "ids": ["f", "g", "h", "i", "e", "d", "b", "c", "a"]},
-    {"as": "first", "path": "/titles?category=video_game&owned=true&sort=last_played&order=desc", "ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]},
-    {"as": "second", "path": "/titles?category=video_game&owned=true&sort=last_played&order=desc", "ids": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]},
+    {"as": "first", "path": "/titles?category=video_game&owned=true&sort=last_played&order=asc", "ids": ["f", "h", "i", "g", "d", "b", "c", "a", "e"]},
+    {"as": "first", "path": "/titles?category=video_game&owned=true&sort=last_played&order=desc", "ids": ["e", "a", "b", "c", "d", "g", "f", "h", "i"]},
+    {"as": "second", "path": "/titles?category=video_game&owned=true&sort=last_played&order=desc", "ids": ["e", "a", "b", "c", "d", "g", "f", "h", "i"]},
     {"as": "first", "path": "/titles?category=vinyl&sort=last_played", "ids": ["z"]},
     {"as": "first", "path": "/titles?category=video_game&owned=true&sort=rating&order=desc", "ids": ["b", "a", "c", "d", "e", "f", "g", "h", "i"]},
     {"as": "first", "path": "/titles?category=video_game&owned=true&sort=rating&order=asc", "ids": ["c", "a", "b", "d", "e", "f", "g", "h", "i"]},
@@ -66,11 +71,11 @@
     {"as": "first", "path": "/titles?category=video_game&owned=true&play_status=none", "ids": ["f"]},
     {"as": "second", "path": "/titles?category=video_game&owned=true&play_status=none", "ids": ["b", "d", "e", "f", "g", "h", "i"]},
     {"as": "second", "path": "/titles?category=video_game&owned=true&play_status=backlog", "ids": ["c"]},
-    {"as": "first", "path": "/titles?category=video_game&owned=true&play_status=backlog&sort=last_played&order=asc", "ids": ["e", "d", "b", "c"]},
-    {"as": "first", "path": "/pick/titles?category=video_game&play_status=backlog", "ids": ["b", "c", "d", "e"], "last": ["2025-06-01", "2025-06-01", "2025-01-01", "2024-01-01"]},
+    {"as": "first", "path": "/titles?category=video_game&owned=true&play_status=backlog&sort=last_played&order=asc", "ids": ["d", "b", "c", "e"]},
+    {"as": "first", "path": "/pick/titles?category=video_game&play_status=backlog", "ids": ["b", "c", "d", "e"], "last": ["2025-06-01", "2025-06-01", "2025-01-01", "2026-02-01"]},
     {"as": "first", "path": "/pick/titles?category=video_game&rated=8", "ids": ["a", "b"], "last": ["2025-12-01", "2025-06-01"]},
     {"as": "first", "path": "/pick/titles?category=video_game&play_status=none", "ids": ["f"], "last": [null]},
-    {"as": "first", "path": "/unsorted?category=video_game", "ids": ["f"], "again": ["b"]},
+    {"as": "first", "path": "/unsorted?category=video_game", "ids": ["f"], "again": ["b", "d"]},
     {"as": "second", "path": "/unsorted?category=video_game", "ids": ["b", "d", "e", "f", "g", "h", "i"], "again": ["c"]},
     {"as": "first", "path": "/unsorted?category=video_game&rated=10", "ids": [], "again": ["b"]}
   ]

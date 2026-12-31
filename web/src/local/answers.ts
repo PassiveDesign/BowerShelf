@@ -1,7 +1,7 @@
 // What the server would answer, worked out from the local copy. Where the server breaks a
 // tie by ID, so does this; where it goes by row order, `first` stands for it (see snapshot).
 import { ApiError } from "../api/client";
-import type { CategoryInfo, CoverRef, Photo, Summary, TitleRecord } from "../api/types";
+import type { CategoryInfo, Copy, CoverRef, Photo, Summary, TitleRecord } from "../api/types";
 import { normalise } from "../scan/barcode";
 import type { Account } from "./db";
 import { fold, terms } from "./fold";
@@ -162,8 +162,13 @@ function asked(category: CategoryInfo | undefined, query: URLSearchParams): Filt
   });
 }
 
+/** The newest of the plays recorded here and the dates a service gave. */
 const lastPlayed = (held: Snapshot, titleId: string) =>
-  held.playsOf.get(titleId)?.[0]?.played_on ?? null;
+  (held.playtimesOf.get(titleId) ?? []).reduce(
+    (latest, { last_played_on: day }) =>
+      day && (latest === null || day > latest) ? day : latest,
+    held.playsOf.get(titleId)?.[0]?.played_on ?? null,
+  );
 
 /** The signed-in person's rating, in half stars, or null. */
 const ratingOf = (held: Snapshot, account: Account, titleId: string) =>
@@ -385,10 +390,16 @@ function unsorted(held: Snapshot, account: Account, query: URLSearchParams) {
     return (
       !!unplayed &&
       said?.status === unplayed &&
-      (held.playsOf.get(title.id) ?? []).some(
+      ((held.playsOf.get(title.id) ?? []).some(
         (play) =>
           play.user_ids.includes(account.user.id) && compare(play.created_at, said.set_at) > 0,
-      )
+      ) ||
+        (held.playtimesOf.get(title.id) ?? []).some(
+          (one) =>
+            one.user_id === account.user.id &&
+            !!one.grew_at &&
+            compare(one.grew_at, said.set_at) > 0,
+        ))
     );
   };
   return {
@@ -481,6 +492,7 @@ function title(held: Snapshot, id: string) {
     plays: held.playsOf.get(id) ?? [],
     ratings: held.ratingsOf.get(id) ?? [],
     statuses: held.statusesOf.get(id) ?? [],
+    playtimes: held.playtimesOf.get(id) ?? [],
   };
 }
 
@@ -511,11 +523,19 @@ const locationsByName = (held: Snapshot) =>
     (a, b) => compare(nocase(a.name), nocase(b.name)) || compare(a.id, b.id),
   );
 
-function copiesIn(held: Snapshot, query: URLSearchParams) {
+/** As the server's `_somewhere`: a copy that is nowhere and has no location is left out. */
+function somewhere(held: Snapshot, account: Account, copy: Copy) {
+  if (copy.location_id !== null) return true;
+  const kind = held.titles.get(copy.title_id)?.category;
+  const detail = account.categories.find((one) => one.key === kind)?.no_place;
+  return !detail || copy.details[detail] === null || copy.details[detail] === undefined;
+}
+
+function copiesIn(held: Snapshot, account: Account, query: URLSearchParams) {
   const asked = query.get("location_id");
   const place = asked === "none" ? null : asked;
   const found = [...held.copies.values()]
-    .filter((copy) => copy.location_id === place)
+    .filter((copy) => copy.location_id === place && somewhere(held, account, copy))
     .map((copy) => ({ copy, title: held.titles.get(copy.title_id)! }))
     .sort(
       (a, b) =>
@@ -535,9 +555,10 @@ function copiesIn(held: Snapshot, query: URLSearchParams) {
   };
 }
 
-function locationCounts(held: Snapshot) {
+function locationCounts(held: Snapshot, account: Account) {
   const counts: Record<string, number> = { none: 0 };
   for (const copy of held.copies.values()) {
+    if (!somewhere(held, account, copy)) continue;
     const place = copy.location_id ?? "none";
     counts[place] = (counts[place] ?? 0) + copy.quantity;
   }
@@ -598,13 +619,13 @@ export function answer(path: string, held: Snapshot, account: Account): unknown 
     if (first === "settings") return account.settings;
     if (first === "titles") return titles(held, account, query);
     if (first === "wishlist") return wishlist(held, query.get("user") ?? account.user.id);
-    if (first === "copies") return copiesIn(held, query);
+    if (first === "copies") return copiesIn(held, account, query);
     if (first === "scans") return { items: held.scans };
     if (first === "duplicates") return duplicates(held);
     if (first === "unsorted") return unsorted(held, account, query);
   }
   if (first === "locations" && second === "counts" && parts.length === 2) {
-    return locationCounts(held);
+    return locationCounts(held, account);
   }
   if (first === "pick" && second === "titles" && parts.length === 2) {
     return pickTitles(held, account, query);

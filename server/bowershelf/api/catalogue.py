@@ -269,6 +269,7 @@ def title_view(connection: sqlite3.Connection, title: Record, user: SignedInUser
         # Those taken back too: a save names the version it was made against.
         "ratings": store.ratings_of(connection, title["id"]),
         "statuses": store.statuses_of(connection, title["id"]),
+        "playtimes": store.playtimes_of(connection, title["id"]),
     }
 
 
@@ -328,6 +329,8 @@ def remove_title(writer: Writer, title: Record, deletion_id: str) -> None:
         writer.remove("rating", rating, deletion_id)
     for status in store.statuses_of(writer.connection, title["id"]):
         writer.remove("status", status, deletion_id)
+    for playtime in store.playtimes_of(writer.connection, title["id"]):
+        writer.remove("playtime", playtime, deletion_id)
     cover = store.live_cover(writer.connection, title["id"])
     if cover is not None:
         writer.remove("cover", cover, deletion_id)
@@ -687,6 +690,7 @@ def move_copies(
 def list_copies(
     user: CurrentUser,
     database: DatabaseDep,
+    registry: RegistryDep,
     location_id: Literal["none"] | UUID,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0, le=10**12)] = 0,
@@ -694,11 +698,15 @@ def list_copies(
     """The copies in one location, or in none, with the title of each."""
     place = None if location_id == "none" else str(location_id)
     with database.read() as connection:
-        items, total = store.copies_in(connection, place, limit, offset)
+        items, total = store.copies_in(connection, place, limit, offset, _nowhere(registry))
     return {"items": items, "total": total}
 
 
 # Locations
+
+
+def _nowhere(registry: Registry) -> store.Nowhere:
+    return tuple((category.key, category.no_place) for category in registry if category.no_place)
 
 
 def _check_location_name(connection: sqlite3.Connection, location: Record) -> None:
@@ -713,9 +721,11 @@ def list_locations(user: CurrentUser, database: DatabaseDep) -> list[Record]:
 
 
 @router.get("/locations/counts")
-def location_counts(user: CurrentUser, database: DatabaseDep) -> dict[str, int]:
+def location_counts(
+    user: CurrentUser, database: DatabaseDep, registry: RegistryDep
+) -> dict[str, int]:
     with database.read() as connection:
-        return store.location_counts(connection)
+        return store.location_counts(connection, _nowhere(registry))
 
 
 @router.post("/locations", status_code=201)

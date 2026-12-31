@@ -21,6 +21,16 @@ const CONDITIONS = options(["new", "very_good", "good", "acceptable", "poor"], {
   poor: "Poor",
 });
 
+const SHOPS = options(["steam", "gog", "epic", "xbox", "playstation", "nintendo", "other"], {
+  steam: "Steam",
+  gog: "GOG",
+  epic: "Epic",
+  xbox: "Xbox",
+  playstation: "PlayStation",
+  nintendo: "Nintendo",
+  other: "Another shop",
+});
+
 // With the platform, so that a refresh gives that platform's date.
 const release = ({ igdb_id, platform }: Record<string, unknown>) => {
   if (typeof igdb_id !== "number") return null;
@@ -49,8 +59,10 @@ const videoGame: CategoryModule = {
     },
     { key: "genres", label: "Genres", kind: "list", hint: "One per line" },
     { key: "igdb_id", label: "IGDB ID", kind: "int" },
+    { key: "steam_id", label: "Steam ID", kind: "int" },
   ],
   copyFields: [
+    { key: "digital", label: "Digital from", kind: "choice", options: SHOPS },
     { key: "completeness", label: "Completeness", kind: "choice", options: COMPLETENESS },
     { key: "condition", label: "Condition", kind: "choice", options: CONDITIONS },
   ],
@@ -62,6 +74,9 @@ const videoGame: CategoryModule = {
       details.condition ? optionLabel(CONDITIONS, details.condition) : "",
     ),
   copyDefaults: {},
+  hides: (details) => (details.digital ? ["completeness", "condition", "location_id"] : []),
+  where: ({ details }) =>
+    details?.digital ? `Digital, from ${optionLabel(SHOPS, details.digital)}` : "",
   filters: [
     { key: "platform", label: "Platform" },
     { key: "region", label: "Region" },
@@ -69,6 +84,7 @@ const videoGame: CategoryModule = {
     { key: "developer", label: "Developer" },
     { key: "completeness", label: "Completeness", options: COMPLETENESS },
     { key: "condition", label: "Condition", options: CONDITIONS },
+    { key: "digital", label: "Digital from", options: SHOPS },
   ],
   picker: { filters: ["platform", "genre"] },
   plays: PLAYED,

@@ -333,7 +333,7 @@ export function Picker({
             <ul className="pick-copies">
               {title.copies.map((held) => (
                 <li key={held.id}>
-                  {owner(held.owner)} · {place(held.location_id)}
+                  {owner(held.owner)} · {module.where?.(held) || place(held.location_id)}
                 </li>
               ))}
             </ul>

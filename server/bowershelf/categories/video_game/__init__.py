@@ -1,8 +1,8 @@
 """Video games."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from bowershelf.categories.contract import (
     BarcodePolicy,
@@ -25,6 +25,9 @@ from bowershelf.search import fold
 Texts = Annotated[list[Text], Field(max_length=100)]
 Completeness = Literal["loose", "boxed", "complete", "sealed"]
 Condition = Literal["new", "very_good", "good", "acceptable", "poor"]
+Shop = Literal["steam", "gog", "epic", "xbox", "playstation", "nintendo", "other"]
+# What IGDB, and people, call the one platform.
+_PC = frozenset({"pc", "windows", "microsoft windows", "pc (microsoft windows)"})
 
 
 class TitleDetails(Details):
@@ -35,11 +38,19 @@ class TitleDetails(Details):
     release_date: PartialDate | None = None
     genres: Texts | None = None
     igdb_id: int | None = Field(None, gt=0)
+    steam_id: int | None = Field(None, gt=0)
 
 
 class CopyDetails(Details):
     completeness: Completeness | None = None
     condition: Condition | None = None
+    digital: Shop | None = None  # the shop a download is from
+
+    @model_validator(mode="after")
+    def _a_download_has_no_box(self) -> Self:
+        if self.digital and (self.completeness or self.condition):
+            raise ValueError("A digital copy has no completeness or condition")
+        return self
 
 
 def _ref(details: dict[str, Any]) -> str | None:
@@ -53,7 +64,12 @@ def _ref(details: dict[str, Any]) -> str | None:
 def _identities(details: dict[str, Any]) -> tuple[str, ...]:
     # The same game on two platforms is two different things.
     number, platform = details.get("igdb_id"), fold(str(details.get("platform") or "")).strip()
-    return (f"igdb:{number}:{platform}",) if isinstance(number, int) and platform else ()
+    platform = "pc" if platform in _PC else platform
+    found = [f"igdb:{number}:{platform}"] if isinstance(number, int) and platform else []
+    steam = details.get("steam_id")
+    if isinstance(steam, int):
+        found.append(f"steam:{steam}")
+    return tuple(found)
 
 
 def _shop_claims(category: str) -> bool:
@@ -72,12 +88,14 @@ _TITLE = (
     "release_date",
     "genres",
     "igdb_id",
+    "steam_id",
     "barcodes",
 )
 _COPY = (
     "owner",
     "completeness",
     "condition",
+    "digital",
     "location_id",
     "price_cents",
     "currency",
@@ -114,6 +132,7 @@ CATEGORY = Category(
         FilterSpec("developer", "Developer", "title", "developer"),
         FilterSpec("completeness", "Completeness", "copy", "completeness"),
         FilterSpec("condition", "Condition", "copy", "condition"),
+        FilterSpec("digital", "Digital from", "copy", "digital"),
     ),
     pick=PickSpec(("platform", "genre")),
     sorts=(
@@ -123,7 +142,10 @@ CATEGORY = Category(
     people=("developer",),
     column_names={
         "igdb_id": "IGDB ID",
+        "steam_id": "Steam ID",
+        "digital": "Digital from",
     },
+    no_place="digital",
     plays=PlaySpec("Played"),
     statuses=(
         StatusSpec("backlog", "Backlog", "Not played yet", unplayed=True),

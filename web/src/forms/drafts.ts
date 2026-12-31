@@ -86,16 +86,21 @@ export const BAD_MONEY = { field: "price_cents", message: "Use a number like 12.
 export function copyValues(module: CategoryModule, draft: CopyDraft) {
   const cents = parseMoney(draft.price);
   if (cents === undefined) return null;
+  // What this copy does not have is cleared, whatever the form held before it was hidden.
+  const hidden = new Set(module.hides?.(draft.details) ?? []);
+  const found = details(module.copyFields, draft.details);
   return {
     owner: draft.owner,
     quantity: toNumber(draft.quantity) ?? 1,
-    location_id: draft.location_id || null,
+    location_id: hidden.has("location_id") ? null : draft.location_id || null,
     price_cents: cents,
     currency: cents === null ? null : draft.currency.trim().toUpperCase() || null,
     purchase_date: draft.purchase_date || null,
     bought_from: draft.bought_from.trim() || null,
     notes: draft.notes.trim() || null,
-    details: details(module.copyFields, draft.details),
+    details: Object.fromEntries(
+      Object.entries(found).map(([key, value]) => [key, hidden.has(key) ? null : value]),
+    ),
   };
 }
 

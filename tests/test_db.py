@@ -299,11 +299,13 @@ def test_data_from_v1_0_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert {table: after[table] for table in before} == before
+    kept = as_kept(before)
+    assert {table: after[table] for table in kept} == kept
+    assert after["title_keys"] == []
     assert after["import_jobs"] == []
     assert after["import_job_rows"] == []
 
@@ -313,6 +315,9 @@ def test_data_from_v1_0_0_is_unchanged(tmp_path: Path) -> None:
         assert signed_in.status_code == 200, signed_in.text
         listed = client.get("/api/v1/titles").json()
     assert [item["name"] for item in listed["items"]] == ["Album One"]
+    with Database(path).read() as connection:
+        again = connection.execute("SELECT DISTINCT title_id FROM title_keys").fetchall()
+    assert [row[0] for row in again] == ["t"]
 
 
 def test_data_from_v1_1_0_is_unchanged(tmp_path: Path) -> None:
@@ -342,11 +347,13 @@ def test_data_from_v1_1_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
-    assert {table: after[table] for table in before} == before
+    kept = as_kept(before)
+    assert {table: after[table] for table in kept} == kept
+    assert after["title_keys"] == []
     assert after["cover_refusals"] == []
     assert after["cover_backlog"] == []
 
@@ -356,6 +363,9 @@ def test_data_from_v1_1_0_is_unchanged(tmp_path: Path) -> None:
         assert signed_in.status_code == 200, signed_in.text
         listed = client.get("/api/v1/titles").json()
     assert [item["name"] for item in listed["items"]] == ["Album One"]
+    with Database(path).read() as connection:
+        again = connection.execute("SELECT DISTINCT title_id FROM title_keys").fetchall()
+    assert [row[0] for row in again] == ["t"]
 
 
 def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
@@ -385,7 +395,7 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -473,6 +483,24 @@ def everything(path: Path) -> dict[str, list[tuple[object, ...]]]:
         }
 
 
+Contents = dict[str, list[tuple[object, ...]]]
+
+
+def as_kept(before: Contents) -> Contents:
+    """What the update may change: the index of titles is emptied, to be filled again, and the
+    rows of a waiting import gain an empty column.
+    """
+    kept = {table: rows for table, rows in before.items() if table != "title_keys"}
+    kept["import_job_rows"] = [(*row, None) for row in kept.get("import_job_rows", [])]
+    if "import_job_rows" not in before:
+        del kept["import_job_rows"]
+    return kept
+
+
+def indexed(contents: Contents) -> set[object]:
+    return {row[0] for row in contents["title_keys"]}
+
+
 def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
     path = built(tmp_path, 8)
     with Database(path).write() as connection:
@@ -489,10 +517,12 @@ def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
 
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
     after = everything(path)
-    assert {table: after[table] for table in before} == before
+    kept = as_kept(before)
+    assert {table: after[table] for table in kept} == kept
+    assert indexed(after) == indexed(before)
 
 
 def test_v1_3_0_data_is_untouched(tmp_path: Path) -> None:
@@ -527,9 +557,11 @@ def test_v1_3_0_data_is_untouched(tmp_path: Path) -> None:
 
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     start()
     after = everything(path)
+    assert indexed(after) == indexed(before)
+    before = as_kept(before)
     after = {table: after[table] for table in before}
     jobs_before, jobs_after = before.pop("cover_jobs"), after.pop("cover_jobs")
     assert after == before
@@ -553,8 +585,11 @@ def test_v1_4_0_data_is_untouched(tmp_path: Path) -> None:
         connection.execute("INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)")
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 9
+    assert migrate(path) == 10
     create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
     after = everything(path)
-    assert {table: after[table] for table in before} == before
+    kept = as_kept(before)
+    assert {table: after[table] for table in kept} == kept
+    assert indexed(after) == indexed(before)
     assert after["plays"] == after["ratings"] == after["statuses"] == []
+    assert after["playtimes"] == after["import_skips"] == after["match_jobs"] == []
