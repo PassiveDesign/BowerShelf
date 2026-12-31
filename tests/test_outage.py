@@ -1,5 +1,7 @@
 """A service that is away: nothing is lost, and nothing is pressed."""
 
+import threading
+import time
 from collections.abc import Callable, Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -10,10 +12,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from bowershelf.api.catalogue import NewTitle, write_title
 from bowershelf.config import Settings
 from bowershelf.lookups.coverart import COVER_ART, MUSICBRAINZ
 from bowershelf.lookups.scryfall import SCRYFALL as SCRYFALL_VENDOR
+from bowershelf.security.sessions import SignedInUser
+from bowershelf.writer import Writer
 from tests.conftest import Account, FakeClock, FakeVendors, claim, make_client
+from tests.records import record_body
 from tests.test_covers import (
     CAA,
     MB,
@@ -481,3 +487,56 @@ def test_a_run_of_broken_pictures_does_not_starve_the_others(
     vendors.register("GET", CAA, front(count + 1), answer(PICTURE))
     assert minutes_until_covered(client, app, clock, added) <= 1
     assert away(client) == []
+
+
+def many_waiting(app: FastAPI, account: Account, clock: FakeClock, count: int) -> None:
+    """Records written straight into the database, each with its cover to fetch."""
+    user = SignedInUser(account.user_id, "first", "First", True, 1, "")
+    registry = app.state.registry
+    with app.state.database.write() as connection:
+        writer = Writer(connection, user, clock.now(), registry)
+        for number in range(1, count + 1):
+            body = record_body(f"Invented Album {number:04}", details={"discogs_id": number})
+            write_title(writer, registry, NewTitle.model_validate(body), "AUD")
+
+
+def test_3000_waiting_covers_and_a_service_down(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    settings: Settings,
+    vendors: FakeVendors,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    vendors.register("GET", MB, "/ws/2/url", too_long)
+    many_waiting(app, account, clock, 3000)
+    assert jobs(settings) == [("waiting", 0)] * 3000
+    started = time.perf_counter()
+    drain(app)
+    taken = time.perf_counter() - started
+    with capsys.disabled():
+        print(f"\nTIME first run of 3,000 waiting covers {taken * 1000:.0f}")
+    assert taken < 10
+    assert len(vendors.calls) == 1
+    assert jobs(settings) == [("waiting", 0)] * 3000
+
+
+def test_pages_answer_during_the_first_run(
+    client: TestClient,
+    account: Account,
+    app: FastAPI,
+    clock: FakeClock,
+    vendors: FakeVendors,
+) -> None:
+    vendors.register("GET", MB, "/ws/2/url", too_long)
+    many_waiting(app, account, clock, 3000)
+    worker = threading.Thread(target=drain, args=(app,))
+    worker.start()
+    taken: list[float] = []
+    while worker.is_alive() or not taken:
+        started = time.perf_counter()
+        assert client.get("/api/v1/home").status_code == 200
+        taken.append(time.perf_counter() - started)
+    worker.join()
+    assert max(taken) < 1

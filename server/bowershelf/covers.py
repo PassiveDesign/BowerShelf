@@ -9,7 +9,8 @@ import logging
 import os
 import sqlite3
 import threading
-from collections.abc import Collection, Sequence
+import time
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -289,8 +290,10 @@ class Covers:
         registry: Registry,
         access: Access,
         files: PhotoStore,
+        pause: Callable[[float], None] = time.sleep,
     ) -> None:
         self.files = files
+        self._pause = pause
         self._database = database
         self._clock = clock
         self._registry = registry
@@ -420,26 +423,53 @@ class Covers:
         ]
 
     def step(self) -> bool:
-        """Do one job that is due. ``False`` when there was none."""
-        while True:
-            done = self._one()
-            if done is not None:
-                return done
+        """Do one job that is due. ``False`` when there was none.
 
-    def _one(self) -> bool | None:
-        """``None``: the job found waits for an address that is left alone; look further."""
+        A probe of an address that is left alone goes first. Then the due jobs are read
+        once and walked in memory: while a service is away, thousands may wait for it.
+        """
         now = int(self._clock.now().timestamp())
-        also: Sequence[str] = ()
-        wanted: CoverRef | None = None
+        # A category whose service wants to be left alone waits; the others go on.
+        resting = [key for key, until in self._resting.items() if until > now]
+        # One connection for the whole walk: opening one for each title takes most of the time.
         with self._database.read() as connection:
-            job = self._next(connection, now)
-            if job is not None:
-                wanted = reference(self._registry, store.get(connection, "title", job.title_id))
-                if wanted is not None and wanted.source.batch > 1:
-                    also = self._others(connection, now, job, wanted)
-        if job is None:
-            self._tidy(now)
-            return False
+            connection.execute("COMMIT")  # so each statement sees what was written last
+            probe = self._next(connection, now, resting)
+            if probe is not None:
+                done = self._one(connection, probe, now)
+                if done is not None:
+                    return done
+            rows = self._due(connection, now, resting, (), -1)
+            for passed, (title_id, *_) in enumerate(rows, start=1):
+                with self._lock:
+                    apart = self._apart.get(title_id)
+                    left = title_id in self._held or (apart is not None and apart.until > now)
+                if not left:
+                    job = self._waiting(connection, now, title_id)  # the list may be out of date
+                    if job is not None:
+                        done = self._one(connection, job, now)
+                        if done is not None:
+                            return done
+                if passed % 100 == 0:
+                    self._pause(0.005)  # pages get their turn
+        self._tidy(now)
+        return False
+
+    def _waiting(self, connection: sqlite3.Connection, now: int, title_id: str) -> _Job | None:
+        row = connection.execute(
+            "SELECT j.title_id, j.user_id, j.attempts, t.category FROM cover_jobs j"
+            " JOIN titles t ON t.id = j.title_id"
+            " WHERE j.title_id = ? AND j.state = 'waiting' AND j.next_at <= ?",
+            (title_id, now),
+        ).fetchone()
+        return None if row is None else _Job(*row)
+
+    def _one(self, connection: sqlite3.Connection, job: _Job, now: int) -> bool | None:
+        """``None``: the job waits for an address that is left alone; look further."""
+        also: Sequence[str] = ()
+        wanted = reference(self._registry, store.get(connection, "title", job.title_id))
+        if wanted is not None and wanted.source.batch > 1:
+            also = self._others(connection, now, job, wanted)
         if wanted is None:
             with self._database.write() as connection:
                 forget(connection, job.title_id)
@@ -487,10 +517,8 @@ class Covers:
             self._answered(job)
         return True
 
-    def _next(self, connection: sqlite3.Connection, now: int) -> _Job | None:
-        """The job to do now, if any. Newest first, so one added by hand does not wait."""
-        # A category whose service wants to be left alone waits; the others go on.
-        resting = [key for key, until in self._resting.items() if until > now]
+    def _next(self, connection: sqlite3.Connection, now: int, resting: list[str]) -> _Job | None:
+        """The probe to make now, if any: one of the titles held for an address goes to see."""
         with self._lock:
             for address, outage in list(self._outages.items()):
                 if self._access.web.heard(address) > outage.heard:  # it has answered since
@@ -507,9 +535,7 @@ class Covers:
                 job = self._probe(connection, now, resting, outage, held)
                 if job is not None:
                     return job
-            skip = apart | self._held.keys()
-        rows = self._due(connection, now, resting, skip, 1)
-        return _Job(*rows[0]) if rows else None
+        return None
 
     def _probe(
         self,
