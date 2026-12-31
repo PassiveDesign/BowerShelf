@@ -337,6 +337,24 @@ class TitleQuery:
     terms: tuple[str, ...] = ()  # folded; each must be in the search text
     owned: bool | None = None  # whether there is a live copy
     wishlist: str | None = None  # "any", or the id of the person who wants it
+    viewer: str = ""  # whose rating and status are asked about
+    rated: int | None = None  # the viewer's rating is at least this many half stars
+    status: str | None = None  # the viewer's status; "none": they have none
+
+
+# When a title was last played, by anyone.
+_LAST_PLAYED = (
+    "(SELECT MAX(pl.played_on) FROM plays pl WHERE pl.title_id = t.id AND pl.deleted_at IS NULL)"
+)
+# One person's rating of a title; the person is bound.
+_RATING = (
+    "(SELECT r.half_stars FROM ratings r"
+    " WHERE r.title_id = t.id AND r.user_id = ? AND r.deleted_at IS NULL)"
+)
+_STATUS = (
+    "SELECT 1 FROM statuses st WHERE st.title_id = t.id AND st.user_id = ?"
+    " AND st.deleted_at IS NULL AND st.status IS NOT NULL"
+)
 
 
 def _copy_conditions(query: TitleQuery) -> tuple[list[str], list[Any]]:
@@ -408,6 +426,15 @@ def _where(query: TitleQuery) -> tuple[str, list[Any]]:
             entry += " AND w.user_id = ?"
             values.append(query.wishlist)
         clauses.append(f"EXISTS ({entry})")
+    if query.rated is not None:
+        clauses.append(f"{_RATING} >= ?")
+        values += [query.viewer, query.rated]
+    if query.status == "none":
+        clauses.append(f"NOT EXISTS ({_STATUS})")
+        values.append(query.viewer)
+    elif query.status is not None:
+        clauses.append(f"EXISTS ({_STATUS} AND st.status = ?)")
+        values += [query.viewer, query.status]
     for term in query.terms:
         clauses.append(
             "EXISTS (SELECT 1 FROM title_search s WHERE s.title_id = t.id AND instr(s.text, ?) > 0)"
@@ -425,6 +452,11 @@ def _order(query: TitleQuery) -> tuple[str, list[Any]]:
     if query.sort == "price":
         # The cheapest live copy, whatever other filters are active. No currency conversion.
         return f"p IS NULL, p {direction}, t.id", []
+    if query.sort == "last_played":
+        # Never played is longest ago: SQLite puts NULL first going up and last going down.
+        return f"{_LAST_PLAYED} {direction}, t.id", []
+    if query.sort == "rating":
+        return f"{_RATING} IS NULL, {_RATING} {direction}, t.id", [query.viewer, query.viewer]
     if query.sort == "year":
         return f"t.year IS NULL, t.year {direction}, t.id", []
     return f"{_CORE_SORTS[query.sort]} {direction}, t.id", []
@@ -452,12 +484,14 @@ _APART = "EXISTS (SELECT 1 FROM json_each(t.details, ?) WHERE value IS NOT NULL 
 
 def pickable(
     connection: sqlite3.Connection, query: TitleQuery, leaves_out: str
-) -> tuple[list[str], int, int]:
-    """What can be picked, how many lack what a filter needs, and how many are left out."""
+) -> tuple[list[str], list[str | None], int, int]:
+    """What can be picked and when each was last played, how many lack what a filter
+    needs, and how many are left out.
+    """
     ranges = [item for item in query.filters if item.match != "equals"]
     rest = tuple(item for item in query.filters if item.match == "equals")
     where, values = _where(replace(query, filters=rest))
-    columns = ["t.id"]
+    columns = ["t.id", _LAST_PLAYED]
     asked: list[Any] = []
     if leaves_out:
         columns.append(_APART)
@@ -469,8 +503,9 @@ def pickable(
         columns.append(fits)
         asked += bound
     ids: list[str] = []
+    last_played: list[str | None] = []
     skipped = left_out = 0
-    for title_id, apart, *fits in connection.execute(
+    for title_id, played, apart, *fits in connection.execute(
         f"SELECT {', '.join(columns)} FROM titles t WHERE {where} ORDER BY t.id",  # noqa: S608
         [*asked, *values],
     ):
@@ -483,7 +518,36 @@ def pickable(
             skipped += 1
         else:
             ids.append(title_id)
-    return ids, skipped, left_out
+            last_played.append(played)
+    return ids, last_played, skipped, left_out
+
+
+def unsorted(
+    connection: sqlite3.Connection, query: TitleQuery, unplayed: str | None
+) -> tuple[list[str], list[str]]:
+    """The owned titles that the viewer has given no status, by name; and those they call
+    by the status for "not played yet" but have played since they said so.
+    """
+
+    def found(extra: str, bound: list[Any], **changes: Any) -> list[str]:
+        where, values = _where(replace(query, owned=True, **changes))
+        rows = connection.execute(
+            f"SELECT t.id FROM titles t WHERE {where}{extra}"  # noqa: S608 - fixed fragments
+            f" ORDER BY {_CORE_SORTS['name']}, t.id",
+            [*values, *bound],
+        )
+        return [row[0] for row in rows]
+
+    ids = found("", [], status="none")
+    if unplayed is None:
+        return ids, []
+    since = (
+        " AND EXISTS (SELECT 1 FROM statuses st JOIN plays pl ON pl.title_id = st.title_id"
+        " WHERE st.title_id = t.id AND st.user_id = ? AND st.status = ?"
+        " AND st.deleted_at IS NULL AND pl.deleted_at IS NULL AND pl.created_at > st.set_at"
+        " AND EXISTS (SELECT 1 FROM json_each(pl.user_ids) WHERE value = st.user_id))"
+    )
+    return ids, found(since, [query.viewer, unplayed], status=None)
 
 
 def offers(

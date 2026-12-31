@@ -429,6 +429,21 @@ def read_filters(chosen: Category | None, texts: list[str]) -> tuple[store.Detai
     return tuple(found)
 
 
+HalfStars = Annotated[int, Query(ge=1, le=10)]
+
+
+def read_status(chosen: Category | None, category: str | None, status: str | None) -> str | None:
+    """A ``play_status`` as it is written in a request: a status of the type, or ``none``."""
+    if status is None:
+        return None
+    if category is None:
+        raise api_error(422, "category_required", "That filter needs a type")
+    words = {spec.key for spec in chosen.statuses} if chosen else set()
+    if not words or (status != "none" and status not in words):
+        raise api_error(422, "unknown_status", "There is no such status")
+    return status
+
+
 @router.get("/titles")
 def list_titles(
     user: CurrentUser,
@@ -446,6 +461,8 @@ def list_titles(
     q: Annotated[str, Query(max_length=200)] = "",
     owned: bool | None = None,
     wishlist: Literal["any"] | UUID | None = None,
+    rated: HalfStars | None = None,
+    play_status: str | None = None,
 ) -> dict[str, Any]:
     chosen = None if category is None else registry.get(category)
     # A category this server no longer knows is still listed, while something has it.
@@ -458,8 +475,12 @@ def list_titles(
 
     detail_filters = read_filters(chosen, filters or [])
 
+    status = read_status(chosen, category, play_status)
+
     sort_path = None
-    if sort not in ("name", "created_at", "year", "price"):
+    if sort == "last_played" and (chosen is None or chosen.plays is None):
+        raise api_error(422, "unknown_sort", "There is no such sort")
+    if sort not in ("name", "created_at", "year", "price", "last_played", "rating"):
         sorts = {spec.key: spec.path for spec in chosen.sorts} if chosen else {}
         if sort not in sorts:
             raise api_error(422, "unknown_sort", "There is no such sort")
@@ -479,6 +500,9 @@ def list_titles(
         terms=search.terms(q),
         owned=owned,
         wishlist=None if wishlist is None else str(wishlist),
+        viewer=user.id,
+        rated=rated,
+        status=status,
     )
     with database.read() as connection:
         if unknown and not store.category_used(connection, str(category)):

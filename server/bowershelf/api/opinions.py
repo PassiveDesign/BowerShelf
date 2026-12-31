@@ -7,11 +7,18 @@ only ever writes the signed-in person's own, so there is no way to write another
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field, StringConstraints
 
-from bowershelf import store
-from bowershelf.api.catalogue import Body, live_title
+from bowershelf import search, store
+from bowershelf.api.catalogue import (
+    Body,
+    FilterText,
+    HalfStars,
+    Owner,
+    live_title,
+    read_filters,
+)
 from bowershelf.categories.registry import RegistryDep
 from bowershelf.clock import ClockDep, format_time
 from bowershelf.db import DatabaseDep
@@ -78,6 +85,41 @@ def _say(
     }
     writer.create(kind, made)
     return made
+
+
+@router.get("/unsorted")
+def unsorted(
+    user: CurrentUser,
+    database: DatabaseDep,
+    registry: RegistryDep,
+    category: str,
+    owner: Owner | None = None,
+    location_id: UUID | None = None,
+    filters: Annotated[list[FilterText] | None, Query(alias="filter", max_length=20)] = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    rated: HalfStars | None = None,
+) -> dict[str, list[str]]:
+    """Which owned titles wait to be given a status by the signed-in person, and which they
+    have played since they said they had not.
+    """
+    chosen = registry.get(category)
+    if chosen is None:
+        raise api_error(422, "unknown_category", "There is no such type")
+    if not chosen.statuses:
+        raise api_error(422, "no_statuses", "This type has no statuses")
+    query = store.TitleQuery(
+        category=category,
+        owner=None if owner is None else str(owner),
+        location_id=None if location_id is None else str(location_id),
+        filters=read_filters(chosen, filters or []),
+        terms=search.terms(q),
+        viewer=user.id,
+        rated=rated,
+    )
+    unplayed = next((spec.key for spec in chosen.statuses if spec.unplayed), None)
+    with database.read() as connection:
+        ids, again = store.unsorted(connection, query, unplayed)
+    return {"ids": ids, "again": again}
 
 
 @router.put("/titles/{title_id}/rating")

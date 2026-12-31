@@ -55,6 +55,7 @@ describe("players and time on the phone's copy", () => {
       const found = answer(path, holding(one.details), account);
       expect(found).toEqual({
         ids: one.fits === true ? ["t"] : [],
+        last_played: one.fits === true ? [null] : [],
         skipped: one.fits === null ? 1 : 0,
         left_out: 0,
       });

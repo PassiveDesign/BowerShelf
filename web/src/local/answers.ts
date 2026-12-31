@@ -250,7 +250,9 @@ function pickTitles(held: Snapshot, account: Account, query: URLSearchParams) {
     else if (lacking) skipped += 1;
     else ids.push(title.id);
   }
-  return { ids: ids.sort(compare), skipped, left_out: leftOut };
+  ids.sort(compare);
+  const last_played = ids.map((id) => held.playsOf.get(id)?.[0]?.played_on ?? null);
+  return { ids, last_played, skipped, left_out: leftOut };
 }
 
 /** As the server's `store.offers`. */

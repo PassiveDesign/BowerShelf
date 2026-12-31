@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from bowershelf import search, store
-from bowershelf.api.catalogue import FilterText, Owner, read_filters
+from bowershelf.api.catalogue import FilterText, HalfStars, Owner, read_filters, read_status
 from bowershelf.categories.contract import Category, PickSpec
 from bowershelf.categories.registry import Registry, RegistryDep
 from bowershelf.db import DatabaseDep
@@ -38,6 +38,8 @@ def pick_titles(
     location_id: UUID | None = None,
     filters: Annotated[list[FilterText] | None, Query(alias="filter", max_length=20)] = None,
     q: Annotated[str, Query(max_length=200)] = "",
+    rated: HalfStars | None = None,
+    play_status: str | None = None,
 ) -> dict[str, Any]:
     """Every owned title that matches, once each, however many copies it has."""
     chosen, pick = _picking(registry, category)
@@ -48,10 +50,13 @@ def pick_titles(
         filters=read_filters(chosen, filters or []),
         terms=search.terms(q),
         owned=True,
+        viewer=user.id,
+        rated=rated,
+        status=read_status(chosen, category, play_status),
     )
     with database.read() as connection:
-        ids, skipped, left_out = store.pickable(connection, query, pick.leaves_out)
-    return {"ids": ids, "skipped": skipped, "left_out": left_out}
+        ids, last_played, skipped, left_out = store.pickable(connection, query, pick.leaves_out)
+    return {"ids": ids, "last_played": last_played, "skipped": skipped, "left_out": left_out}
 
 
 @router.get("/pick/offers")

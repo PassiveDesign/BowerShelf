@@ -18,6 +18,8 @@ def pick(client: TestClient, category: str = "vinyl", **params: Any) -> dict[str
     reply = client.get("/api/v1/pick/titles", params={"category": category, **params})
     assert reply.status_code == 200, reply.text
     result: dict[str, Any] = reply.json()
+    # One date for each id, or null. What they say is in test_mine.
+    assert len(result.pop("last_played")) == len(result["ids"])
     return result
 
 

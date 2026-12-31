@@ -215,6 +215,8 @@ export interface CategoryInfo {
 /** Every title that can be picked, by ID. */
 export interface PickTitles {
   ids: string[];
+  /** When each was last played, in the order of `ids`. */
+  last_played?: (string | null)[];
   skipped: number; // lack what a chosen filter needs
   left_out: number; // never picked, though they match
 }
