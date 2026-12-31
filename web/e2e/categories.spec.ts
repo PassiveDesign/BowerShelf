@@ -187,12 +187,14 @@ test("credits each service on About", async ({ page }) => {
     "IGDB",
     "BoardGameGeek",
     "UPCitemdb",
+    "Steam",
   ];
   for (const name of services) {
     await expect(page.getByRole("heading", { level: 3, name, exact: true })).toBeVisible();
   }
   for (const words of [
-    "not affiliated with",
+    "not affiliated with, sponsored or endorsed",
+    "Not affiliated with, or endorsed by, Valve.",
     "Card data and images from Scryfall.",
     "Book data from Open Library.",
     "Game data from IGDB.com.",
