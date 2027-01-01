@@ -601,7 +601,11 @@ test("takes screenshots of what is new in 1.6", async ({ browser, contextOptions
         await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
         await page.waitForLoadState("networkidle");
         await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+        // A sheet slides in: a picture taken on the way shows the page through it.
+        await page.screenshot({
+          path: `shots/${name}-${width}-${scheme}.png`,
+          animations: "disabled",
+        });
       };
       const section = page.getByRole("region", { name: "App keys" });
       const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
