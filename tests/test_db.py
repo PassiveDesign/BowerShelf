@@ -168,7 +168,8 @@ def test_data_from_the_first_version_is_grouped_and_kept(tmp_path: Path) -> None
             for table in ("titles", "copies", "locations")
             for row in connection.execute(f"SELECT id, deletion_id FROM {table}")  # noqa: S608
         }
-        assert [tuple(row) for row in connection.execute("SELECT * FROM history")] == history
+        kept_history = [(*row, None) for row in history]
+        assert [tuple(row) for row in connection.execute("SELECT * FROM history")] == kept_history
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     assert groups["live"] is None and groups["kept"] is None
     assert groups["gone"] == groups["with-title-1"] == groups["with-title-2"]
@@ -219,6 +220,7 @@ def test_data_from_the_lookup_version_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    before["history"] = [(*row, None) for row in before["history"]]
     assert {table: after[table] for table in before} == before
     assert after["scans"] == [] and after["duplicates"] == []
 
@@ -267,8 +269,9 @@ def test_data_from_the_web_app_version_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert migrate(path) >= 3
+    *records, history = before
     with Database(path).read() as connection:
-        assert contents(connection) == before
+        assert contents(connection) == [*records, [(*row, None) for row in history]]
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
@@ -299,7 +302,7 @@ def test_data_from_v1_0_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -347,7 +350,7 @@ def test_data_from_v1_1_0_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -395,10 +398,11 @@ def test_data_from_v0_4_1_is_unchanged(tmp_path: Path) -> None:
     with Database(path).read() as connection:
         before = contents(connection)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     with Database(path).read() as connection:
         after = contents(connection)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    before["history"] = [(*row, None) for row in before["history"]]
     assert {table: after[table] for table in before} == before
     assert after["barcode_memory"] == []
     assert after["title_keys"] == []
@@ -488,12 +492,12 @@ Contents = dict[str, list[tuple[object, ...]]]
 
 def as_kept(before: Contents) -> Contents:
     """What the update may change: the index of titles is emptied, to be filled again, and the
-    rows of a waiting import gain an empty column.
+    rows of a waiting import and of the history gain an empty column.
     """
     kept = {table: rows for table, rows in before.items() if table != "title_keys"}
-    kept["import_job_rows"] = [(*row, None) for row in kept.get("import_job_rows", [])]
-    if "import_job_rows" not in before:
-        del kept["import_job_rows"]
+    for table in ("import_job_rows", "history"):
+        if table in kept:
+            kept[table] = [(*row, None) for row in kept[table]]
     return kept
 
 
@@ -517,7 +521,7 @@ def test_v1_2_0_data_is_untouched(tmp_path: Path) -> None:
 
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
     after = everything(path)
     kept = as_kept(before)
@@ -557,7 +561,7 @@ def test_v1_3_0_data_is_untouched(tmp_path: Path) -> None:
 
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     start()
     after = everything(path)
     assert indexed(after) == indexed(before)
@@ -585,7 +589,7 @@ def test_v1_4_0_data_is_untouched(tmp_path: Path) -> None:
         connection.execute("INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)")
     before = everything(path)
     assert [table for table, rows in before.items() if not rows] == []
-    assert migrate(path) == 10
+    assert migrate(path) == 11
     create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
     after = everything(path)
     kept = as_kept(before)
@@ -593,3 +597,107 @@ def test_v1_4_0_data_is_untouched(tmp_path: Path) -> None:
     assert indexed(after) == indexed(before)
     assert after["plays"] == after["ratings"] == after["statuses"] == []
     assert after["playtimes"] == after["import_skips"] == after["match_jobs"] == []
+
+
+def test_v1_5_0_data_is_untouched(tmp_path: Path) -> None:
+    """Every record stays. The new columns are empty, and which titles were ever owned is read
+    from the copies there are and from the history of those that were purged.
+    """
+    path = built(tmp_path, 10)
+    with Database(path).write() as connection:
+        connection.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at, updated_at)"
+            " VALUES ('u', 'one', 'One', ?, ?, ?)",
+            (cheap_hasher().hash(PASSPHRASE), _AT, _AT),
+        )
+        for statement in (*_ONE_OF_EACH, *_SINCE_V041, _IMPORT_JOB[0], *_SINCE_V120):
+            connection.execute(statement, {"at": _AT, "code": EAN13})
+        for title_id in ("owned", "binned", "purged", "wanted"):
+            connection.execute(
+                "INSERT INTO titles (id, category, name, details, details_version, created_at,"
+                " updated_at) VALUES (?, 'board_game', ?, '{}', 1, ?, ?)",
+                (title_id, title_id, _AT, _AT),
+            )
+            connection.execute(
+                "INSERT INTO changes (entity_type, entity_id, op, version, data)"
+                " VALUES ('title', ?, 'upsert', 1, '{}')",
+                (title_id,),
+            )
+        for copy_id, title_id, deleted in (("c1", "owned", None), ("c2", "binned", _LATER)):
+            connection.execute(
+                "INSERT INTO copies (id, title_id, quantity, details, details_version,"
+                " created_at, updated_at, deleted_at) VALUES (?, ?, 1, '{}', 1, ?, ?, ?)",
+                (copy_id, title_id, _AT, _AT, deleted),
+            )
+        connection.execute(
+            "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
+            " VALUES (?, 'u', 'copy', 'c3', 1, 'create', ?)",
+            (_AT, '{"title_id": {"old": null, "new": "purged"}}'),
+        )
+        connection.execute(
+            "INSERT INTO wishlist_entries (id, title_id, user_id, created_at, updated_at)"
+            " VALUES ('w2', 'wanted', 'u', ?, ?)",
+            (_AT, _AT),
+        )
+    # What any start makes of rows written by hand: the search index.
+    registry = load_registry(MODULES)
+    older = built_columns(path)
+    for fill_missing in (search.fill_missing, memory.fill_missing, duplicates.fill_missing):
+        fill_missing(Database(path), registry)
+
+    def by_old_columns() -> Contents:
+        with Database(path).read() as connection:
+            return {
+                table: [
+                    tuple(row)
+                    for row in connection.execute(f"SELECT {columns} FROM {table}")  # noqa: S608
+                ]
+                for table, columns in older.items()
+                if table != "title_keys"
+            }
+
+    before = by_old_columns()
+    assert [table for table, rows in before.items() if not rows] == []
+    assert migrate(path) == 11
+    create_app(Settings(config_dir=tmp_path), hasher=cheap_hasher(), background=False)
+    assert by_old_columns() == before
+    with Database(path).read() as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        plays = connection.execute("SELECT app, app_key_id FROM plays").fetchall()
+        assert [tuple(row) for row in plays] == [(None, None), (None, None)]
+        assert connection.execute("SELECT COUNT(app) FROM history").fetchone()[0] == 0
+        assert connection.execute("SELECT * FROM app_keys").fetchall() == []
+        ever = dict(connection.execute("SELECT title_id, ever_owned FROM title_feed").fetchall())
+    assert [ever[key] for key in ("owned", "binned", "purged", "wanted")] == [1, 1, 1, 0]
+
+
+def built_columns(path: Path) -> dict[str, str]:
+    """The columns of every table, as they are now."""
+    with Database(path).read() as connection:
+        names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return {
+            table: ", ".join(
+                row["name"] for row in connection.execute(f"PRAGMA table_info({table})")
+            )
+            for table in sorted(row[0] for row in names.fetchall())
+        }
+
+
+# A row in every table that came after v1.2.0, and in the one that gained a column.
+_SINCE_V120 = (
+    "INSERT INTO import_job_rows (job_id, line, ref, row, found, reason, options)"
+    " VALUES ('j', 1, '13', '{}', NULL, 'none', NULL)",
+    "INSERT INTO cover_refusals VALUES ('t', 'coverart', 'u', :at)",
+    "INSERT INTO cover_backlog VALUES ('vinyl', 2), ('cd', 2)",
+    "INSERT INTO plays (id, title_id, played_on, user_ids, created_at, updated_at)"
+    " VALUES ('p1', 't', '2026-01-01', '[\"u\"]', :at, :at),"
+    " ('p2', 't', '2026-01-02', '[\"u\"]', :at, :at)",
+    "INSERT INTO ratings (id, title_id, user_id, half_stars, created_at, updated_at)"
+    " VALUES ('r', 't', 'u', 7, :at, :at)",
+    "INSERT INTO statuses (id, title_id, user_id, status, set_at, created_at, updated_at)"
+    " VALUES ('s', 't', 'u', 'finished', :at, :at, :at)",
+    "INSERT INTO playtimes (id, title_id, user_id, source, ref, minutes, created_at, updated_at)"
+    " VALUES ('h', 't', 'u', 'steam', '10', 90, :at, :at)",
+    "INSERT INTO import_skips VALUES ('video_game', 'steam', 'shared', '10')",
+    "INSERT INTO match_jobs VALUES ('t', 'steam', '10', 'u', 'waiting', 1)",
+)

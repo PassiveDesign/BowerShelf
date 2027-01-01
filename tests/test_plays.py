@@ -4,11 +4,21 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from bowershelf.app import create_app
+from bowershelf.bin import purge
 from bowershelf.config import Settings
-from tests.conftest import Account, FakeClock, FakeVendors, cheap_hasher, claim, make_client
+from tests.conftest import (
+    PASSPHRASE,
+    Account,
+    FakeClock,
+    FakeVendors,
+    cheap_hasher,
+    claim,
+    make_client,
+)
 from tests.records import add, copy, record_body
 from tests.test_wishlist import Other, code, other, wanted
 
@@ -200,3 +210,35 @@ def test_a_play_changes_no_status_and_a_status_no_play(
     finished = {"version": 1, "status": "finished"}
     assert client.put(f"/api/v1/titles/{title['id']}/status", json=finished).status_code == 200
     assert len(client.get(f"/api/v1/titles/{title['id']}").json()["plays"]) == 1
+
+
+def test_a_persons_play_is_from_no_app(client: TestClient, account: Account) -> None:
+    title = game(client)
+    made = play(client, title)
+    record = str(uuid4())
+    assert queued(client, account.user_id, record, title_id=title["id"])["status"] == "added"
+    assert [item["app"] for item in plays_of(client, title)] == [None, None]
+    path = f"/api/v1/plays/{made['id']}"
+    saved = client.patch(path, json={"version": 1, "changes": {"played_on": "2025-01-01"}})
+    assert saved.json()["app"] is None
+    gone = client.delete(f"{path}?version=2")
+    deletion = gone.headers["X-BowerShelf-Deletion-Id"]
+    assert client.post(f"/api/v1/bin/{deletion}/restore").status_code == 200
+    assert [item["app"] for item in plays_of(client, title)] == [None, None]
+    history = client.get(f"/api/v1/history/play/{made['id']}").json()
+    assert [entry["app"] for entry in history] == [None] * 4
+
+
+def test_a_queued_play_after_the_copy_was_purged(
+    client: TestClient, app: FastAPI, account: Account, clock: FakeClock
+) -> None:
+    title = game(client, "Wanted Too")
+    client.post("/api/v1/wishlist", json={"title_id": title["id"]})
+    assert client.delete(f"/api/v1/copies/{title['copies'][0]['id']}?version=1").status_code == 204
+    clock.advance(days=31)
+    assert purge(app.state.database, app.state.photos, app.state.covers.files, clock.now()) == 1
+    # A month without a visit ends the session.
+    again = {"username": "first", "password": PASSPHRASE}
+    assert client.post("/api/v1/session", json=again).status_code == 200
+    result = queued(client, account.user_id, str(uuid4()), title_id=title["id"])
+    assert result["status"] == "added", result

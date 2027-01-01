@@ -93,7 +93,7 @@ def test_delete_has_no_data(database: Database) -> None:
     assert json.loads(fields) == {"name": {"old": "Shelf", "new": None}}
 
 
-@pytest.mark.parametrize("key", ["password", "password_hash", "token_hash"])
+@pytest.mark.parametrize("key", ["password", "password_hash", "token_hash", "key_hash"])
 def test_secret_keys_are_refused(database: Database, key: str) -> None:
     for record_form in ({key: "x"}, {"details": {key: "x"}}):
         with pytest.raises(ValueError, match=key), database.write() as connection:
@@ -127,3 +127,28 @@ def test_new_types_and_restore(database: Database, entity_type: str) -> None:
         "old": "2026-01-02T03:04:05Z",
         "new": None,
     }
+
+
+def test_the_number_of_the_feed_item_is_returned_and_the_app_kept(database: Database) -> None:
+    with database.write() as connection:
+        numbers = [
+            record(
+                connection,
+                actor_id="u1",
+                at=AT,
+                entity_type="location",
+                entity_id="l1",
+                version=version,
+                action="update",
+                before={"name": "A"},
+                after={"name": "B"},
+                app=app,
+            )
+            for version, app in ((2, None), (3, "Tiebreaker"))
+        ]
+    with database.read() as connection:
+        assert [row[0] for row in connection.execute("SELECT seq FROM changes")] == numbers
+        assert [row[0] for row in connection.execute("SELECT app FROM history")] == [
+            None,
+            "Tiebreaker",
+        ]

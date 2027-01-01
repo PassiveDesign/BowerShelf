@@ -91,7 +91,7 @@ def games(writer: Writer, user: SignedInUser) -> None:
         if not number % 10:
             play = {**writer.fresh(canonical_id(None)), "title_id": title["id"]}
             day = f"2025-{1 + number % 12:02d}-{1 + number % 28:02d}"
-            writer.create("play", {**play, "played_on": day, "user_ids": [user.id]})
+            writer.create("play", {**play, "played_on": day, "user_ids": [user.id], "app": None})
         writer.create(
             "playtime",
             {

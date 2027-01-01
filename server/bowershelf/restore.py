@@ -117,6 +117,9 @@ def _build(config_dir: Path, backups: Backups, backup: Backup) -> Path:
     connection = sqlite3.connect(database, autocommit=True)
     try:
         connection.execute("DELETE FROM sessions")
+        # A key revoked since the backup must not work again. Older backups have no table.
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'app_keys'").fetchone():
+            connection.execute("DELETE FROM app_keys")
         connection.execute(
             "UPDATE meta SET value = lower(hex(randomblob(16))) WHERE key = 'feed_id'"
         )
@@ -191,5 +194,5 @@ def restore(config_dir: Path, which: str, clock: Clock) -> str:
         f"Restored {backup.name}: {backup.counts.get('titles', 0)} titles and"
         f" {backup.picture_count} pictures, as they were on {format_time(backup.made_at)}.\n"
         f"The data from before the restore is in {config_dir / aside}.\n"
-        "Everyone has to sign in again, and each phone makes a new copy."
+        "Everyone has to sign in again, each phone makes a new copy, and every app needs a new key."
     )

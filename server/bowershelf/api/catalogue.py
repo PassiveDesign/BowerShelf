@@ -786,7 +786,7 @@ def delete_location(
 
 @router.get("/history/{entity_type}/{entity_id}")
 def history(
-    entity_type: Literal["user", "location", "title", "copy"],
+    entity_type: Literal["user", "location", "title", "copy", "play"],
     entity_id: UUID,
     user: CurrentUser,
     database: DatabaseDep,

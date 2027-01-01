@@ -320,7 +320,7 @@ def test_into_an_emptied_folder_with_only_the_backups(
     assert live_pictures(config) == wanted
 
 
-@pytest.mark.parametrize("schema", [5, 6, 7, 8])
+@pytest.mark.parametrize("schema", [5, 6, 7, 8, 10])
 def test_a_backup_from_before_an_upgrade_opens_again(
     tmp_path: Path, clock: FakeClock, schema: int
 ) -> None:

@@ -86,7 +86,7 @@ _COLUMNS: dict[Kind, tuple[str, ...]] = {
     ),
     "scan": ("id", "user_id", "code", "owner_id", "note", "title_id", *_STAMPS),
     "duplicate": ("id", "kind", "first_id", "second_id", *_STAMPS),
-    "play": ("id", "title_id", "played_on", "user_ids", *_STAMPS),
+    "play": ("id", "title_id", "played_on", "user_ids", "app", *_STAMPS),
     "rating": ("id", "title_id", "user_id", "half_stars", *_STAMPS),
     "status": ("id", "title_id", "user_id", "status", "set_at", *_STAMPS),
     "playtime": (
@@ -219,7 +219,7 @@ def list_locations(connection: sqlite3.Connection) -> list[Record]:
 
 def history(connection: sqlite3.Connection, entity_type: str, entity_id: str) -> list[Record]:
     rows = connection.execute(
-        "SELECT at, user_id, action, version, fields FROM history"
+        "SELECT at, user_id, action, version, fields, app FROM history"
         " WHERE entity_type = ? AND entity_id = ? ORDER BY id DESC",
         (entity_type, entity_id),
     ).fetchall()
@@ -263,12 +263,36 @@ def list_plays(
 
 def owned(connection: sqlite3.Connection, title_id: str, *, ever: bool = False) -> bool:
     """Whether a title has a copy. ``ever``: one deleted since counts too."""
-    live = "" if ever else " AND deleted_at IS NULL"
-    row = connection.execute(
-        f"SELECT 1 FROM copies WHERE title_id = ?{live} LIMIT 1",  # noqa: S608 - fixed text
-        (title_id,),
-    ).fetchone()
-    return row is not None
+    if ever:  # from the table that outlives the purge
+        query = "SELECT 1 FROM title_feed WHERE title_id = ? AND ever_owned = 1"
+    else:
+        query = "SELECT 1 FROM copies WHERE title_id = ? AND deleted_at IS NULL LIMIT 1"
+    return connection.execute(query, (title_id,)).fetchone() is not None
+
+
+def follow_title(connection: sqlite3.Connection, title_id: str, seq: int, *, owned: bool) -> None:
+    """Keep a title's last change for programs, and that it had a copy once it had one."""
+    connection.execute(
+        "INSERT INTO title_feed (title_id, category, seq, ever_owned)"
+        " SELECT id, category, ?, ? FROM titles WHERE id = ?"
+        " ON CONFLICT (title_id) DO UPDATE SET seq = excluded.seq,"
+        " ever_owned = MAX(title_feed.ever_owned, excluded.ever_owned)",
+        (seq, owned, title_id),
+    )
+
+
+def set_app_key(connection: sqlite3.Connection, play_id: str, key_id: str) -> None:
+    """Which key made a play. It is not part of the record's public form."""
+    connection.execute("UPDATE plays SET app_key_id = ? WHERE id = ?", (key_id, play_id))
+
+
+def app_keys_of(connection: sqlite3.Connection, play_ids: Sequence[str]) -> dict[str, str | None]:
+    rows = connection.execute(
+        "SELECT id, app_key_id FROM plays"  # noqa: S608 - only placeholders
+        f" WHERE id IN ({_marks(play_ids)})",
+        play_ids,
+    )
+    return {row["id"]: row["app_key_id"] for row in rows}
 
 
 def ratings_of(connection: sqlite3.Connection, title_id: str) -> list[Record]:

@@ -359,6 +359,8 @@ def test_plays_ratings_and_statuses_are_in_the_feed_and_so_is_their_deletion(
         writer = Writer(connection, user, clock.now(), app.state.registry)
         for kind, fields in made.items():
             fields |= writer.fresh(str(uuid4())) | {"title_id": title["id"]}
+            if kind == "play":
+                fields["app"] = None
             writer.create(cast(Kind, kind), fields)
     changes, since = read_feed(client, 2)
     for kind, fields in made.items():

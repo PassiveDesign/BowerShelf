@@ -29,7 +29,7 @@ EntityType = Literal[
 Action = Literal["create", "update", "delete", "restore"]
 
 ENTITY_TYPES: frozenset[str] = frozenset(get_args(EntityType))
-_SECRET_KEYS = frozenset({"password", "password_hash", "token_hash"})
+_SECRET_KEYS = frozenset({"password", "password_hash", "token_hash", "key_hash"})
 
 
 def _refuse_secrets(value: object) -> None:
@@ -76,14 +76,17 @@ def record(
     action: Action,
     before: Mapping[str, Any] | None,
     after: Mapping[str, Any] | None,
-) -> None:
-    """Write one feed item and one history row. ``before`` and ``after`` are public forms."""
+    app: str | None = None,
+) -> int:
+    """Write one feed item and one history row. ``before`` and ``after`` are public forms.
+    ``app`` is the program that wrote, if a program did. Returns the feed item's number.
+    """
     if entity_type not in ENTITY_TYPES:
         raise ValueError(f"Unknown entity type: {entity_type}")
     _refuse_secrets(before)
     _refuse_secrets(after)
     deleted = action == "delete"
-    connection.execute(
+    item = connection.execute(
         "INSERT INTO changes (entity_type, entity_id, op, version, data) VALUES (?, ?, ?, ?, ?)",
         (
             entity_type,
@@ -94,8 +97,8 @@ def record(
         ),
     )
     connection.execute(
-        "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO history (at, user_id, entity_type, entity_id, version, action, fields, app)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
             format_time(at),
             actor_id,
@@ -104,5 +107,8 @@ def record(
             version,
             action,
             json.dumps(changed_fields(before, after), ensure_ascii=False),
+            app,
         ),
     )
+    assert item.lastrowid is not None  # noqa: S101 - an insert has one
+    return item.lastrowid

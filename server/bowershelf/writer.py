@@ -15,7 +15,7 @@ from bowershelf import duplicates, memory, search, store
 from bowershelf.categories.registry import Registry
 from bowershelf.clock import format_time
 from bowershelf.errors import api_error
-from bowershelf.recorder import record
+from bowershelf.recorder import Action, record
 from bowershelf.security.sessions import SignedInUser
 from bowershelf.store import Kind, Record
 
@@ -41,7 +41,9 @@ class Writer:
         user: SignedInUser,
         now: datetime,
         registry: Registry,
+        app: str | None = None,
     ) -> None:
+        self.app = app
         self.connection = connection
         self.user = user
         self.now = now
@@ -82,21 +84,46 @@ class Writer:
         elif kind in ("copy", "wishlist"):
             search.reindex(self.connection, self.registry, changed["title_id"])
 
-    def create(self, kind: Kind, new: Record) -> None:
-        if store.get(self.connection, kind, new["id"]) is not None:
-            raise api_error(409, "id_exists", "Something with this ID already exists")
-        store.insert(self.connection, kind, new)
-        record(
+    def _record(
+        self,
+        kind: Kind,
+        record_id: str,
+        version: int,
+        action: Action,
+        before: Record | None,
+        after: Record | None,
+    ) -> None:
+        seq = record(
             self.connection,
             actor_id=self.user.id,
             at=self.now,
             entity_type=kind,
-            entity_id=new["id"],
-            version=new["version"],
-            action="create",
-            before=None,
-            after=new,
+            entity_id=record_id,
+            version=version,
+            action=action,
+            before=before,
+            after=after,
+            app=self.app,
         )
+        changed = after if after is not None else before
+        assert changed is not None  # noqa: S101 - a write has one of the two
+        self._follow(kind, action, changed, seq)
+
+    def _follow(self, kind: Kind, action: Action, changed: Record, seq: int) -> None:
+        """Note the titles whose change a program has to hear of."""
+        if kind == "title":
+            title_id = changed["id"]
+        elif kind == "cover" or (kind == "copy" and action != "update"):
+            title_id = changed["title_id"]
+        else:
+            return
+        store.follow_title(self.connection, title_id, seq, owned=kind == "copy")
+
+    def create(self, kind: Kind, new: Record) -> None:
+        if store.get(self.connection, kind, new["id"]) is not None:
+            raise api_error(409, "id_exists", "Something with this ID already exists")
+        store.insert(self.connection, kind, new)
+        self._record(kind, new["id"], new["version"], "create", None, new)
         self._index(kind, new)
 
     def current(self, kind: Kind, record_id: UUID, version: int, yours: dict[str, Any]) -> Record:
@@ -137,17 +164,7 @@ class Writer:
             return before
         after = {**after, "version": before["version"] + 1, "updated_at": format_time(self.now)}
         store.update(self.connection, kind, after)
-        record(
-            self.connection,
-            actor_id=self.user.id,
-            at=self.now,
-            entity_type=kind,
-            entity_id=after["id"],
-            version=after["version"],
-            action="update",
-            before=before,
-            after=after,
-        )
+        self._record(kind, after["id"], after["version"], "update", before, after)
         self._index(kind, after)
         return after
 
@@ -161,17 +178,7 @@ class Writer:
             {**before, "version": version, "updated_at": stamp, "deleted_at": stamp},
         )
         store.set_deletion(self.connection, kind, before["id"], deletion_id)
-        record(
-            self.connection,
-            actor_id=self.user.id,
-            at=self.now,
-            entity_type=kind,
-            entity_id=before["id"],
-            version=version,
-            action="delete",
-            before=before,
-            after=None,
-        )
+        self._record(kind, before["id"], version, "delete", before, None)
         self._index(kind, before)
 
     def restore(self, kind: Kind, before: Record, changes: Record) -> Record:
@@ -185,16 +192,6 @@ class Writer:
         }
         store.update(self.connection, kind, after)
         store.set_deletion(self.connection, kind, before["id"], None)
-        record(
-            self.connection,
-            actor_id=self.user.id,
-            at=self.now,
-            entity_type=kind,
-            entity_id=after["id"],
-            version=after["version"],
-            action="restore",
-            before=before,
-            after=after,
-        )
+        self._record(kind, after["id"], after["version"], "restore", before, after)
         self._index(kind, after)
         return after

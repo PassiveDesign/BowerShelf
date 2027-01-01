@@ -369,6 +369,7 @@ def opinions(app: FastAPI, clock: FakeClock, user_id: str, title_id: str) -> lis
             title_id=title_id,
             played_on="2026-12-31",
             user_ids=[user_id],
+            app=None,
         ),
         written(app, clock, user_id, "rating", title_id=title_id, user_id=user_id, half_stars=7),
         written(

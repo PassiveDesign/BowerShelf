@@ -89,6 +89,7 @@ def create_play(
         "user_ids": _people(
             writer, [UUID(writer.user.id)] if body.user_ids is None else body.user_ids
         ),
+        "app": writer.app,
     }
     writer.create("play", play)
     return play
