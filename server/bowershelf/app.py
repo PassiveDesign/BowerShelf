@@ -23,6 +23,7 @@ from bowershelf.api import (
     health,
     import_jobs,
     imports,
+    keys,
     lookups,
     needs,
     opinions,
@@ -251,6 +252,7 @@ def create_app(
     app.include_router(import_jobs.router)
     app.include_router(backups.router)
     app.include_router(export_api.router)
+    app.include_router(keys.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR

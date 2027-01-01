@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from datetime import UTC
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -19,6 +20,8 @@ from bowershelf import backups as module
 from bowershelf import restore, running
 from bowershelf.backups import Backup, Backups
 from bowershelf.config import Settings
+from bowershelf.security.sessions import SignedInUser
+from bowershelf.writer import Writer
 from tests.conftest import PASSPHRASE, Account, FakeClock, FakeVendors, claim, make_client
 from tests.records import add, record_body
 from tests.test_backups import flip, folder, furnish, old_data, start, take
@@ -405,3 +408,28 @@ def test_saved_covers_come_back(tmp_path: Path, clock: FakeClock, vendors: FakeV
             assert client.get(f"/api/v1/covers/{cover['id']}").status_code == 200
         assert cover_of(client, refused) is None
         assert not app.state.covers.step()
+
+
+def test_app_keys_do_not_come_back(
+    client: TestClient, app: FastAPI, settings: Settings, account: Account, clock: FakeClock
+) -> None:
+    """A key revoked since the backup must not work again. What it recorded stays."""
+    title = add(client, record_body("Board", category="board_game", details={}, barcodes=[]))
+    body = {"name": "Tiebreaker", "permissions": ["read", "record"]}
+    made = client.post("/api/v1/keys", json=body).json()
+    maker = SignedInUser(account.user_id, "first", "First", False, 1, "")
+    with app.state.database.write() as connection:
+        writer = Writer(connection, maker, clock.now(), app.state.registry, app="Tiebreaker")
+        play = {**writer.fresh(str(uuid4())), "title_id": title["id"], "app": writer.app}
+        writer.create("play", {**play, "played_on": "2026-01-01", "user_ids": [account.user_id]})
+    take(app)
+    assert client.delete(f"/api/v1/keys/{made['id']}").status_code == 204
+    said = restore.restore(settings.config_dir, "latest", clock)
+    assert "every app needs a new key" in said
+    again = start(settings.config_dir)
+    with TestClient(again) as program:
+        bearer = {"Authorization": f"Bearer {made['key']}"}
+        assert program.get("/api/v1/app/people", headers=bearer).status_code == 401
+    with again.state.database.read() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM app_keys").fetchone()[0] == 0
+        assert [row[0] for row in connection.execute("SELECT app FROM plays")] == ["Tiebreaker"]

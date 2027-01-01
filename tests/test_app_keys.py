@@ -1,7 +1,11 @@
 """App keys: what another program signs in with, and what it cannot reach."""
 
+import io
+import logging
+import zipfile
 from collections.abc import Iterator, Sequence
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -12,8 +16,12 @@ from fastapi.testclient import TestClient
 from bowershelf.app import create_app
 from bowershelf.config import Settings
 from bowershelf.security import app_keys
-from bowershelf.security.sessions import SignedInUser
+from bowershelf.security.sessions import SignedInUser, token_hash
 from tests.conftest import PASSPHRASE, Account, FakeClock, cheap_hasher, claim, make_client
+from tests.records import add, record_body
+from tests.test_wishlist import Other, other
+
+__all__ = ["other"]
 
 # Written out, not taken from the code: a route a key newly reaches has to be added here too.
 REACHED = {
@@ -261,3 +269,116 @@ def test_last_used_is_written_once_a_minute(
     assert use() == "2026-01-01T12:00:00Z"
     assert use(seconds=59) == "2026-01-01T12:00:00Z"
     assert use(seconds=1) == "2026-01-01T12:01:00Z"
+
+
+def new_key(
+    client: TestClient, name: str = "Tiebreaker", status: int = 201, *permissions: str
+) -> Any:
+    body = {"name": name, "permissions": list(permissions or BOTH)}
+    response = client.post("/api/v1/keys", json=body)
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def keys_of(client: TestClient) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = client.get("/api/v1/keys").json()["items"]
+    return found
+
+
+def test_a_key_is_shown_once_and_only_its_hash_is_kept(
+    client: TestClient, app: FastAPI, account: Account
+) -> None:
+    made = new_key(client, "  Tiebreaker ", 201, "record", "record")
+    key = made.pop("key")
+    assert key.startswith(app_keys.PREFIX) and len(key) > 40
+    assert made == {
+        "id": made["id"],
+        "name": "Tiebreaker",
+        "user_id": account.user_id,
+        "permissions": ["record"],
+        "created_at": "2026-01-01T12:00:00Z",
+        "last_used_at": None,
+    }
+    assert keys_of(client) == [made]
+    with app.state.database.read() as connection:
+        (row,) = connection.execute("SELECT * FROM app_keys").fetchall()
+    assert row["key_hash"] == token_hash(key)
+    assert key not in [str(value) for value in tuple(row)]
+
+
+def test_what_a_key_needs(client: TestClient, account: Account) -> None:
+    for body in (
+        {"name": "A", "permissions": []},
+        {"name": "A", "permissions": ["write"]},
+        {"name": "A", "permissions": ["read", "record", "read"]},
+        {"name": " ", "permissions": ["read"]},
+        {"name": "x" * 65, "permissions": ["read"]},
+        {"name": "A"},
+    ):
+        assert client.post("/api/v1/keys", json=body).status_code == 422, body
+    assert keys_of(client) == []
+
+
+def test_a_name_is_taken_only_while_its_key_is_there(client: TestClient, account: Account) -> None:
+    made = new_key(client)
+    assert (
+        code(client.post("/api/v1/keys", json={"name": "TIEBREAKER", "permissions": ["read"]}))
+        == "name_taken"
+    )
+    assert client.delete(f"/api/v1/keys/{made['id']}").status_code == 204
+    again = new_key(client, "TIEBREAKER")
+    assert [item["id"] for item in keys_of(client)] == [again["id"]]
+
+
+def test_who_may_revoke_and_at_once(
+    client: TestClient, app: FastAPI, account: Account, other: Other
+) -> None:
+    first = new_key(client, "Mine")
+    second = new_key(other.client, "Yours")
+    assert [item["name"] for item in keys_of(other.client)] == ["Mine", "Yours"]
+    refused = other.client.delete(f"/api/v1/keys/{first['id']}")
+    assert (refused.status_code, code(refused)) == (403, "not_your_key")
+    with TestClient(app) as program:
+        bearer = bearing(second["key"])
+        assert program.get("/api/v1/app/people", headers=bearer).status_code not in (401, 403)
+        assert other.client.delete(f"/api/v1/keys/{second['id']}").status_code == 204
+        gone = program.get("/api/v1/app/people", headers=bearer)
+        assert (gone.status_code, code(gone)) == (401, "bad_key")
+    third = new_key(other.client, "Again")
+    assert client.delete(f"/api/v1/keys/{third['id']}").status_code == 204  # the first account
+    assert code(client.delete(f"/api/v1/keys/{third['id']}")) == "not_found"
+    assert [item["name"] for item in keys_of(client)] == ["Mine"]
+
+
+def test_a_key_is_nowhere_in_readable_form(
+    client: TestClient,
+    app: FastAPI,
+    settings: Settings,
+    account: Account,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    add(client, record_body("Board", category="board_game", details={}, barcodes=[]))
+    key = new_key(client)["key"]
+    with TestClient(app) as program:
+        program.get("/api/v1/app/people", headers=bearing(key))
+        program.get("/api/v1/home", headers=bearing(key))
+        program.get("/api/v1/app/people", headers=bearing(key + "x"))
+        program.get("/api/v1/app/people", headers=[("Authorization", f"Bearer {key}")] * 2)
+    app.state.backups.take("asked")
+
+    found = [caplog.text.encode()]
+    files = [path for path in settings.config_dir.rglob("*") if path.is_file()]
+    assert any("backups" in path.parts for path in files)
+    found += [path.read_bytes() for path in files]
+    archive = client.get("/api/v1/export/everything.zip")
+    assert archive.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as opened:
+        exported = [opened.read(name) for name in opened.namelist()]
+    exported.append(client.get("/api/v1/export/board_game.csv").content)
+    exported.append(client.get("/api/v1/sync?limit=500").content)
+    exported.append(client.get("/api/v1/keys").content)
+    for content in found + exported:
+        assert key.encode() not in content
+    for content in exported:
+        assert token_hash(key).encode() not in content
