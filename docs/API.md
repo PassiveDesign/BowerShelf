@@ -124,26 +124,25 @@ books, board games and video games have them; MTG and unknown types do not (`pla
 Sign in, find the title, record the play, then read the list back. There is no other way of signing in: use one of
 the household's accounts.
 
-```bash
-base=http://localhost:8485/api/v1
-jar="$(mktemp)"
-read -r -p 'Username: ' username
-read -r -s -p 'Password: ' passphrase
-body="$(printf '%s' "$passphrase" | python3 -c 'import json, sys; print(json.dumps({"username": sys.argv[1], "password": sys.stdin.read()}))' "$username")"
-token="$(printf '%s' "$body" | curl -fsS -c "$jar" -H 'X-BowerShelf-CSRF: 1' -H 'Content-Type: application/json' \
-    --data-binary @- "$base/session" | python3 -c 'import json, sys; print(json.load(sys.stdin)["csrf_token"])')"
+<!-- check: app-key -->
+```sh
+(
+base=http://localhost:8485/api/v1/app
+printf 'App key: '
+read -r key
+ask() { curl -fsS -H "Authorization: Bearer $key" "$@"; }
+first() { python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["id"])'; }
 
-title="$(curl -fsS -b "$jar" -G --data-urlencode 'q=Blue' "$base/titles" |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["items"][0]["id"])')"
-
+game="$(ask "$base/games" | first)"
+person="$(ask "$base/people" | first)"
 id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-printf '{"id": "%s", "title_id": "%s"}' "$id" "$title" |
-    curl -fsS -b "$jar" -H "X-BowerShelf-CSRF: $token" -H 'Content-Type: application/json' \
-        --data-binary @- "$base/plays"
-
-curl -fsS -b "$jar" "$base/plays?title_id=$title"
-rm "$jar"
+printf '{"id": "%s", "title_id": "%s", "user_ids": ["%s"]}' "$id" "$game" "$person" |
+    ask -H 'Content-Type: application/json' --data-binary @- "$base/plays"
+ask "$base/plays?title_id=$game"
+ask -X DELETE "$base/plays/$id?version=1"
+)
 ```
+
 
 Send your own `id`, a UUID. When no reply comes you cannot know whether the play was saved: send the same request
 again. A second `POST /api/v1/plays` with a used `id` is refused with 409 `id_exists`, which tells you it was saved;

@@ -66,11 +66,11 @@ old_image() { # version
     echo "bowershelf:$1"
 }
 
-latest_old="$(old_image 1.4.0)" # the newest, and it cannot read this schema
+latest_old="$(old_image 1.5.0)" # the newest, and it cannot read this schema
 
-for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0 1.4.0; do
+for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0 1.4.0 1.5.0; do
     case "$version" in
-        1.4.0) old="$latest_old" ;;
+        1.5.0) old="$latest_old" ;;
         *) old="$(old_image "$version")" ;;
     esac
     data="$work/$version"
@@ -82,6 +82,7 @@ for version in 0.4.0 0.4.1 0.5.0 1.0.0 1.1.0 1.2.0 1.3.0 1.4.0; do
     echo "::add-mask::$code"
     house setup "$code"
     house populate
+    [ "$version" != 1.5.0 ] || house played
     [ "$version" != 1.3.0 ] || house covered
     before="$(dump)"
     titles="$(house names)"
@@ -119,6 +120,20 @@ PY
     house summary >/dev/null
     [ "$(house names)" = "$titles" ] || fail "$version: the titles differ"
     pass "$version opens with every record and picture, after a backup"
+    if [ "$version" = 1.5.0 ]; then
+        key="$(house key Tiebreaker)"
+        echo "::add-mask::$key"
+        [ "$(house from-app "$key")" = ok ] || fail "1.5.0: an app key does not read what was there"
+        said="$(printf '%s\n' "$key" |
+            bash -c "set -euo pipefail; $(python3 "$repo/scripts/ci/doc_block.py" "$repo/docs/API.md" app-key)")"
+        printf '%s' "$said" | grep -q '"status":"added"' || fail "the documented block said: $said"
+        house backup >/dev/null
+        found=0
+        docker exec "$name" grep -rqF -- "$key" /config || found=$?
+        [ "$found" = 1 ] || fail "the key can be read in /config, or grep failed ($found)"
+        if docker logs "$name" 2>&1 | grep -qF -- "$key"; then fail "the key is in the log"; fi
+        pass "1.5.0 data with an app key: the documented block works, and the key is in no file and no log"
+    fi
     if [ "$version" = 1.3.0 ]; then
         # No service resolves here: a real outage, which uses up no tries.
         sleep 5
@@ -131,16 +146,16 @@ PY
     refused=0
     said="$(timeout 60 docker run --rm --dns 127.0.0.1 -v "$data:/config" "$latest_old" 2>&1)" || refused=$?
     [ "$refused" != 0 ] && printf '%s' "$said" | grep -q 'newer than this program' ||
-        fail "$version: v1.4.0 did not refuse the upgraded data"
-    echo "v1.4.0 cannot open it"
+        fail "$version: v1.5.0 did not refuse the upgraded data"
+    echo "v1.5.0 cannot open it"
 
-    if [ "$version" = 1.4.0 ]; then
+    if [ "$version" = 1.5.0 ]; then
         docker start "$name" >/dev/null
         bash -c "set -euo pipefail; $(python3 "$repo/scripts/ci/doc_block.py" "$repo/docs/UPGRADE.md" go-back)"
         start "$latest_old"
         house summary >/dev/null
-        [ "$(house names)" = "$titles" ] || fail "1.4.0: titles differ after going back"
-        pass "going back with the documented command: 1.4.0 starts and shows every title"
+        [ "$(house names)" = "$titles" ] || fail "1.5.0: titles differ after going back"
+        pass "going back with the documented command: 1.5.0 starts and shows every title"
     fi
     docker rm -f "$name" >/dev/null
 done

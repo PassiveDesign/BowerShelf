@@ -190,6 +190,70 @@ def backup(server: Server) -> dict[str, Any]:
     raise SystemExit("the backup did not end")
 
 
+def played(server: Server) -> None:
+    """What 1.5.0 knows of board games: one owned and one sold but still wanted, with plays,
+    a deleted play and a rating.
+    """
+    people = [person["id"] for person in server.call("GET", "/users")]
+
+    def game(name: str, **details: Any) -> dict[str, Any]:
+        body = title(name, category="board_game", details=details)
+        made: dict[str, Any] = server.call("POST", "/titles", body)
+        return made
+
+    def play(made: dict[str, Any], *who: str) -> str:
+        body = {"title_id": made["id"], "played_on": "2025-12-03", "user_ids": list(who)}
+        return str(server.call("POST", "/plays", body)["id"])
+
+    owned = game("Invented Game", bgg_id=13)
+    play(owned, people[0])
+    play(owned, *people)
+    server.call("DELETE", f"/plays/{play(owned, people[1])}?version=1")
+    server.call("PUT", f"/titles/{owned['id']}/rating", {"version": 0, "half_stars": 9})
+    sold = game("Invented Sold Game")
+    play(sold, people[0])
+    server.call("POST", "/wishlist", {"title_id": sold["id"]})
+    server.call("DELETE", f"/copies/{sold['copies'][0]['id']}?version=1")
+
+
+def from_app(server: Server, key: str) -> None:
+    """What a program with this key reads, asked without any cookie."""
+
+    def ask(path: str) -> tuple[int, Any]:
+        headers = {"Authorization": f"Bearer {key}"}
+        asked = urllib.request.Request(f"{server.base}/api/v1{path}", headers=headers)  # noqa: S310
+        try:
+            with urllib.request.urlopen(asked, timeout=60) as reply:  # noqa: S310
+                return reply.status, json.loads(reply.read())
+        except urllib.error.HTTPError as error:
+            return error.code, None
+
+    def items(path: str) -> list[dict[str, Any]]:
+        status, body = ask(path)
+        if status != 200:
+            raise SystemExit(f"{path} answered {status}")
+        found: list[dict[str, Any]] = body["items"]
+        return found
+
+    games = items("/app/games")
+    said = {game["name"]: game["owned"] for game in games}
+    if said != {"Invented Game": "now", "Invented Sold Game": "before"}:
+        raise SystemExit(f"games: {said}")
+    people = items("/app/people")
+    if len(people) != 2 or any(set(person) != {"id", "display_name"} for person in people):
+        raise SystemExit(f"people: {people}")
+    board = {game["id"] for game in games}
+    theirs = server.call("GET", "/plays?limit=200")["items"]
+    wanted = sorted(play["id"] for play in theirs if play["title_id"] in board)
+    plays = items("/app/plays?limit=200")
+    if len(wanted) != 3 or sorted(play["id"] for play in plays) != wanted:
+        raise SystemExit(f"plays: {plays}")
+    if any(play["app"] is not None for play in plays):
+        raise SystemExit("a play from before says it came from an app")
+    if ask("/home")[0] != 403:
+        raise SystemExit("the key reaches Home")
+
+
 def main() -> None:
     base, state, command, *words = sys.argv[1:]
     server = Server(base, state)
@@ -219,6 +283,14 @@ def main() -> None:
         populate(server)
     elif command == "covered":
         covered(server)
+    elif command == "played":
+        played(server)
+    elif command == "key":
+        asked = {"name": words[0], "permissions": ["read", "record"]}
+        print(server.call("POST", "/keys", asked)["key"])
+    elif command == "from-app":
+        from_app(server, words[0])
+        print("ok")
     elif command == "names":
         print(json.dumps(sorted(item["name"] for item in server.call("GET", "/titles")["items"])))
     elif command == "title":

@@ -176,7 +176,7 @@ jobs:
       - name: Back up and restore
         run: bash scripts/ci/restore_check.sh bowershelf:ci
       - name: Earlier migrations are unchanged
-        run: git diff --exit-code v1.4.0 -- $(git ls-tree -r --name-only v1.4.0 server/bowershelf/migrations)
+        run: git diff --exit-code v1.5.0 -- $(git ls-tree -r --name-only v1.5.0 server/bowershelf/migrations)
       - name: Upgrade from earlier releases
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
