@@ -6,7 +6,7 @@ import { film } from "./bars";
 import { collection, stored } from "./collection-of-covers";
 import { api, openAdd, record, state, url } from "./helpers";
 import { upToDate } from "./offline";
-import { elsewhere, furnish, offline, SCREENS } from "./pages";
+import { elsewhere, furnish, offline, SCREENS, withKeys } from "./pages";
 import { png } from "./picture";
 import { played } from "./played";
 import { comparison, searched } from "./pressings";
@@ -551,3 +551,80 @@ for (const [server, people] of [
     await context.close();
   });
 }
+
+test("takes screenshots of what is new in 1.6", async ({ browser, contextOptions }, info) => {
+  test.setTimeout(600_000);
+  const mine = await requests.newContext({ baseURL: url("main"), storageState: state("main", "first") });
+  const home = await api(mine);
+  const game = await home.post("/titles", {
+    category: "board_game",
+    name: "Invented Harbour",
+    details: { min_players: 2, max_players: 4 },
+    copies: [{ owner: "shared" }],
+  });
+  const app = await home.post("/keys", { name: "Tiebreaker", permissions: ["record"] });
+  const other = await requests.newContext({
+    baseURL: url("main"),
+    extraHTTPHeaders: { Authorization: `Bearer ${app.key}` },
+  });
+  const sent = await other.post("/api/v1/app/plays", {
+    data: { id: crypto.randomUUID(), title_id: game.id, user_ids: [home.user.id] },
+  });
+  expect(sent.status()).toBe(201);
+  await other.dispose();
+  await home.remove(`/keys/${app.id}`);
+  // No working key is in a picture.
+  const invented = `bowershelf_${"invented".repeat(5)}xyz`;
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    for (const scheme of ["light", "dark"] as const) {
+      const context = await browser.newContext({
+        ...contextOptions,
+        ...info.project.use,
+        baseURL: url("main"),
+        viewport: { width, height },
+        colorScheme: scheme,
+        storageState: state("main", "first"),
+      });
+      context.setDefaultTimeout(30_000);
+      const page = await context.newPage();
+      await withKeys(page);
+      await page.route("**/api/v1/keys", (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 201, json: { name: "Tiebreaker", key: invented } })
+          : route.fallback(),
+      );
+      const shot = async (name: string) => {
+        await expect(page.locator("html")).toHaveAttribute("data-mode", scheme);
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+      };
+      const section = page.getByRole("region", { name: "App keys" });
+      const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+      await page.goto("/settings");
+      await expect(section.getByRole("listitem")).toHaveCount(3);
+      await section.evaluate((element) => element.scrollIntoView());
+      await shot("keys-list");
+      await press("New key");
+      await page.getByLabel("Name", { exact: true }).fill("Tiebreaker");
+      await shot("key-new");
+      await press("Make key");
+      await expect(page.getByLabel("Key", { exact: true })).toHaveValue(invented);
+      await shot("key-shown");
+      await press("Done");
+      await press("Revoke Tiebreaker");
+      await shot("key-revoke");
+      await press("Cancel");
+      await page.goto(`/title/${game.id}`);
+      const from = page.getByText("From the app Tiebreaker").first();
+      await from.scrollIntoViewIfNeeded();
+      await shot("play-from-app");
+      await context.close();
+    }
+  }
+  await mine.dispose();
+});

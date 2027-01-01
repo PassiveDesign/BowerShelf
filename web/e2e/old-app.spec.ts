@@ -1,4 +1,4 @@
-// Acceptance 8 and requirement 35: the web app of v1.4.0 against this server, and then the
+// Acceptance 8 and requirement 35: the web app of v1.5.0 against this server, and then the
 // change to this version's app. The server "old" serves the folder this test fills.
 import { cpSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ async function addOffline(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-test("@old-app v1.4.0's app loses nothing against this server", async ({}, info) => {
+test("@old-app v1.5.0's app loses nothing against this server", async ({}, info) => {
   serve(process.env.E2E_OLD_DIST!);
   const home = await api(
     await requests.newContext({ baseURL: url("old"), storageState: state("old", "first") }),
@@ -43,8 +43,40 @@ test("@old-app v1.4.0's app loses nothing against this server", async ({}, info)
 
   const device = await phone(info, "old");
   let page = await device.start();
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
   await settled(page);
-  // What the old app has never heard of arrives in the feed.
+  // A program records a play while the old app is open: a field it has never heard of.
+  const board = await home.post("/titles", {
+    category: "board_game",
+    name: named("Known Game", info),
+    details: {},
+    copies: [{ owner: "shared" }],
+  });
+  const keeper = named("Tiebreaker", info);
+  const { key } = await home.post("/keys", { name: keeper, permissions: ["record"] });
+  const program = await requests.newContext({
+    baseURL: url("old"),
+    extraHTTPHeaders: { Authorization: `Bearer ${key}` },
+  });
+  const sent = await program.post("/api/v1/app/plays", {
+    data: {
+      id: crypto.randomUUID(),
+      title_id: board.id,
+      played_on: "2025-11-03",
+      user_ids: [home.user.id],
+    },
+  });
+  expect(sent.status()).toBe(201);
+  await program.dispose();
+  await page.goto("/");
+  await upToDate(page);
+  await page.goto(`/title/${board.id}`);
+  await expect(page.locator("section.plays li.play")).toContainText("3 Nov 2025");
+  await expect(page.locator("section.plays li.play")).toContainText("First");
+  expect(errors).toEqual([]);
+  await page.goto("/");
+  // Other records arrive in the feed.
   await home.post("/plays", { title_id: made.id, played_on: "2025-11-02" });
   const put = async (path: string, data: object) => {
     const session = await (await home.raw.get("/api/v1/session")).json();
@@ -86,6 +118,8 @@ test("@old-app v1.4.0's app loses nothing against this server", async ({}, info)
 
   // All of it is on the phone, read with no connection.
   await device.line.cut();
+  await page.goto(`/title/${board.id}`);
+  await expect(page.locator("section.plays li.play")).toContainText(`From the app ${keeper}`);
   await page.goto(`/title/${made.id}`);
   await expect(page.locator("section.plays li.play")).toContainText("2 Nov 2025");
   await expect(page.getByText("4 and a half stars").first()).toBeVisible();

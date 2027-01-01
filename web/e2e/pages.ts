@@ -117,6 +117,30 @@ const BROKEN = {
   time_zone: "UTC",
 };
 
+const aKey = (name: string, over: object) => ({
+  id: crypto.randomUUID(),
+  name,
+  permissions: ["read", "record"],
+  created_at: "2026-01-01T12:00:00Z",
+  last_used_at: null,
+  ...over,
+});
+
+export const LONG_NAME = "A score keeper with a name as long as a name may ever be, no less";
+
+/** App keys as the server would list them: one used, one never used, and a very long name. */
+export async function withKeys(page: Page): Promise<void> {
+  const user_id = (await api(page.request)).user.id;
+  const items = [
+    aKey("Tiebreaker", { user_id, last_used_at: "2026-01-03T12:00:00Z" }),
+    aKey("Shelf label printer", { user_id, permissions: ["read"] }),
+    aKey(LONG_NAME, { user_id, permissions: ["record"] }),
+  ];
+  await page.route("**/api/v1/keys", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: { items } }) : route.continue(),
+  );
+}
+
 const bggService = (configured: boolean) => [
   {
     key: "bgg",
@@ -642,6 +666,13 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "settings with app keys",
+    open: async (page) => {
+      await withKeys(page);
+      await at(page, "/settings", page.getByRole("button", { name: "Revoke Tiebreaker" }));
+    },
+  },
+  {
     name: "title with an album cover",
     open: async (page, data) => {
       await withCover(page, data.title, "coverartarchive", true);
@@ -856,6 +887,24 @@ export const DIALOGS: Dialogue[] = [
       await withCover(page, data.title, "coverartarchive", true);
       await onTitle(page, data);
       return button(page, "Remove this cover");
+    },
+  },
+  {
+    name: "new app key",
+    title: "New app key",
+    opener: async (page) => {
+      await withKeys(page);
+      await at(page, "/settings", page.getByRole("button", { name: "Revoke Tiebreaker" }));
+      return button(page, "New key");
+    },
+  },
+  {
+    name: "revoke an app key",
+    title: "Revoke Tiebreaker?",
+    opener: async (page) => {
+      await withKeys(page);
+      await at(page, "/settings", page.getByRole("button", { name: "Revoke Tiebreaker" }));
+      return button(page, "Revoke Tiebreaker");
     },
   },
   {

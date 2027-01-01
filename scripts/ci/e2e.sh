@@ -63,13 +63,13 @@ chmod 644 "$work/registry.py"
 old_web="$work/old-web"
 old_dist="$work/old-dist"
 new_dist="$work/new-dist"
-before=ghcr.io/passivedesign/bowershelf:1.4.0
+before=ghcr.io/passivedesign/bowershelf:1.5.0
 if ! docker pull -q "$before" >/dev/null 2>&1; then
-    echo "The image of 1.4.0 could not be pulled: built from its tag" >&2
-    git worktree add "$work/tree-1.4.0" v1.4.0 >&2
-    before=bowershelf:1.4.0
-    docker build -t "$before" "$work/tree-1.4.0" >&2
-    git worktree remove --force "$work/tree-1.4.0" >&2
+    echo "The image of 1.5.0 could not be pulled: built from its tag" >&2
+    git worktree add "$work/tree-1.5.0" v1.5.0 >&2
+    before=bowershelf:1.5.0
+    docker build -t "$before" "$work/tree-1.5.0" >&2
+    git worktree remove --force "$work/tree-1.5.0" >&2
 fi
 web_of() { # image folder
     local made
