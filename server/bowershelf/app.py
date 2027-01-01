@@ -50,6 +50,7 @@ from bowershelf.matching import Matching
 from bowershelf.migrate import migrate
 from bowershelf.photos import PhotoStore
 from bowershelf.scan_answers import ScanAnswers
+from bowershelf.security.app_keys import KeyGate
 from bowershelf.security.body import BodyGuard
 from bowershelf.security.csrf import CsrfMiddleware
 from bowershelf.security.headers import SecurityHeaders
@@ -188,9 +189,11 @@ def create_app(
             for host in vendor.image_hosts
         }
     )
-    # The last one added is outermost: the cross-site check refuses first.
+    # The last one added is outermost. A program's key is decided first, then the cross-site
+    # check refuses.
     app.add_middleware(BodyGuard)
     app.add_middleware(CsrfMiddleware)
+    app.add_middleware(KeyGate)
     app.add_middleware(SecurityHeaders, image_hosts=image_hosts)
     app.state.settings = settings
     app.state.registry = registry

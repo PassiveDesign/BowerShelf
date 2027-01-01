@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from bowershelf.errors import api_error
+from bowershelf.security.app_keys import SCOPE
 from bowershelf.security.sessions import COOKIE, csrf_token
 
 HEADER = "X-BowerShelf-CSRF"
@@ -56,7 +57,8 @@ class CsrfMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope["method"] not in _SAFE_METHODS:
+        # A program with a key has no cookie to abuse: KeyGate has taken it off.
+        if scope["type"] == "http" and scope["method"] not in _SAFE_METHODS and SCOPE not in scope:
             if not _allowed(Request(scope)):
                 error = api_error(
                     403, "cross_site_blocked", "This request did not come from BowerShelf"

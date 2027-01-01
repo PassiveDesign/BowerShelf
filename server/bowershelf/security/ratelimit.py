@@ -46,6 +46,15 @@ class SlidingWindowLimiter:
                 self._attempts.move_to_end(key)
             return None
 
+    def wait(self, key: Key, limit: int) -> int | None:
+        """The seconds to wait before another attempt, or ``None``. Counts nothing."""
+        with self._lock:
+            now = self._clock.now().timestamp()
+            live = self._live(key, now)
+            if len(live) < limit:
+                return None
+            return max(1, math.ceil(live[-limit] + WINDOW_SECONDS - now))
+
     def clear(self, key: Key) -> None:
         with self._lock:
             self._attempts.pop(key, None)
