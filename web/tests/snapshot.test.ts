@@ -115,6 +115,21 @@ describe("plays over the copy", () => {
     expect(snapshot([title, sent], [again]).playsOf.get("t")).toHaveLength(1);
   });
 
+  it("keeps the app a play came from, and one the feed gave without", () => {
+    const named = stored("play", "p3", {
+      title_id: "t",
+      played_on: "2026-01-09",
+      user_ids: ["you"],
+      app: "Tiebreaker",
+      created_at: "2026-01-09T00:00:00Z",
+    });
+    const plays = snapshot([title, sent, named], []).playsOf.get("t")!;
+    expect(plays.map((play) => [play.id, play.app])).toEqual([
+      ["p3", "Tiebreaker"],
+      ["p1", undefined],
+    ]);
+  });
+
   it("shows nothing for a queued kind it does not know", () => {
     const unknown = queuedEntry("hologram" as Queued["type"], "h", { title_id: "t" });
     const held = snapshot([title], [unknown]);

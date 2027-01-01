@@ -78,6 +78,22 @@ export interface Play extends Queueable {
   title_id: string;
   played_on: string; // YYYY-MM-DD
   user_ids: string[];
+  /** The app that sent it. Missing in a copy kept by an older version. */
+  app?: string | null;
+}
+
+/** A key another program signs in with. The key itself is not among these. */
+export interface AppKey {
+  id: string;
+  name: string;
+  user_id: string; // who made it
+  permissions: ("read" | "record")[];
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface NewAppKey extends AppKey {
+  key: string; // in the answer that made it, and nowhere after
 }
 
 /** One person's rating of a title; `half_stars` null once taken back. */

@@ -174,6 +174,7 @@ export function Plays({
               <span className="row-text">
                 <b>{showDay(play.played_on)}</b>
                 <small>{names(users, play.user_ids)}</small>
+                {play.app ? <small>From the app {play.app}</small> : null}
                 {play.waiting ? <small>Waiting to upload</small> : null}
               </span>
               <span className="actions">

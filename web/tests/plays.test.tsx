@@ -175,3 +175,17 @@ describe("plays on a title's page", () => {
     expect(page.box.querySelector<HTMLInputElement>("dialog input[type=date]")!.max).toBe(today());
   });
 });
+
+describe("where a play came from", () => {
+  it("names the app, and says nothing for a person's play or an older copy's", async () => {
+    await draw([
+      { ...play("a", "2026-01-03", ["u1"]), app: "Tiebreaker" },
+      { ...play("b", "2026-01-02", ["u1"]), app: null },
+      play("c", "2026-01-01", ["u1"]),
+    ]);
+    const rows = [...page.box.querySelectorAll("li")].map((row) => row.textContent ?? "");
+    expect(rows[0]).toContain("From the app Tiebreaker");
+    expect(rows[1]).not.toContain("From the app");
+    expect(rows[2]).not.toContain("From the app");
+  });
+});
