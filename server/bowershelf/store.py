@@ -640,6 +640,35 @@ def offers(
     }
 
 
+def changed_titles(
+    connection: sqlite3.Connection, category: str, after: int, limit: int
+) -> list[sqlite3.Row]:
+    """Titles of a category that ever had a copy and changed after a number of the feed, in the
+    order of the change. One that is deleted or purged is ``gone``.
+    """
+    return connection.execute(
+        "SELECT f.title_id, f.seq, t.name, t.year, t.details, t.version,"
+        " t.id IS NULL OR t.deleted_at IS NOT NULL AS gone,"
+        " EXISTS (SELECT 1 FROM copies c WHERE c.title_id = f.title_id AND c.deleted_at IS NULL)"
+        " AS owned,"
+        " (SELECT v.id FROM covers v WHERE v.title_id = f.title_id AND v.deleted_at IS NULL)"
+        " AS cover"
+        " FROM title_feed f LEFT JOIN titles t ON t.id = f.title_id"
+        " WHERE f.category = ? AND f.ever_owned = 1 AND f.seq > ? ORDER BY f.seq LIMIT ?",
+        (category, after, limit),
+    ).fetchall()
+
+
+def changed_people(connection: sqlite3.Connection, after: int, limit: int) -> list[sqlite3.Row]:
+    """People who changed after a number of the feed, in the order of the change."""
+    return connection.execute(
+        "SELECT u.id, u.display_name, MAX(c.seq) AS seq FROM users u"
+        " JOIN changes c ON c.entity_type = 'user' AND c.entity_id = u.id"
+        " GROUP BY u.id HAVING MAX(c.seq) > ? ORDER BY seq LIMIT ?",
+        (after, limit),
+    ).fetchall()
+
+
 def _marks(items: Sequence[str]) -> str:
     return ", ".join("?" * len(items))
 

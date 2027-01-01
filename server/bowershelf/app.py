@@ -16,6 +16,7 @@ from bowershelf import bin as deleted_things
 from bowershelf.api import (
     accounts,
     additions,
+    apps,
     backups,
     catalogue,
     categories,
@@ -253,6 +254,7 @@ def create_app(
     app.include_router(backups.router)
     app.include_router(export_api.router)
     app.include_router(keys.router)
+    app.include_router(apps.router)
 
     # After the routers, so that the API wins. Unknown pages get the app itself.
     built = web_dir or WEB_DIR
