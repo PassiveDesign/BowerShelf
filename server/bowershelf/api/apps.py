@@ -31,10 +31,14 @@ from bowershelf.writer import Writer
 router = APIRouter(prefix="/api/v1/app")
 logger = logging.getLogger("bowershelf")
 
-BOARD_GAME = "board_game"  # the one type these routes know
 _DETAILS = ("bgg_id", "expansion_of", "min_players", "max_players", "play_time")
 
 Limit = Annotated[int, Query(ge=1, le=500)]
+
+
+def _board_games(registry: Registry) -> str:
+    """The one type these routes know. Its own module says which, so that no core code does."""
+    return next((category.key for category in registry if category.for_apps), "")
 
 
 def _game(row: sqlite3.Row) -> dict[str, Any]:
@@ -61,12 +65,16 @@ def _page(
 
 @router.get("/games")
 def games(
-    key: KeyDep, database: DatabaseDep, since: str | None = None, limit: Limit = 200
+    key: KeyDep,
+    database: DatabaseDep,
+    registry: RegistryDep,
+    since: str | None = None,
+    limit: Limit = 200,
 ) -> dict[str, Any]:
     """Board games that are or were owned; with ``since``, only what changed."""
     with database.read() as connection:
         feed_id, after = position(connection, since)
-        rows = store.changed_titles(connection, BOARD_GAME, after, limit + 1)
+        rows = store.changed_titles(connection, _board_games(registry), after, limit + 1)
     page, cursor = _page(feed_id, after, rows, limit)
     return {
         "items": [_game(row) for row in page if not row["gone"]],
@@ -91,7 +99,13 @@ def people(
 
 
 @router.get("/covers/{cover_id}")
-def cover(cover_id: UUID, key: KeyDep, database: DatabaseDep, stored: CoversDep) -> FileResponse:
+def cover(
+    cover_id: UUID,
+    key: KeyDep,
+    database: DatabaseDep,
+    registry: RegistryDep,
+    stored: CoversDep,
+) -> FileResponse:
     """The small picture of a vendor's cover. Never anybody's photo."""
     missing = api_error(404, "not_found", "There is no such cover")
     with database.read() as connection:
@@ -102,7 +116,7 @@ def cover(cover_id: UUID, key: KeyDep, database: DatabaseDep, stored: CoversDep)
         if (
             title is None
             or title["deleted_at"] is not None
-            or title["category"] != BOARD_GAME
+            or title["category"] != _board_games(registry)
             or not store.owned(connection, title["id"], ever=True)
         ):
             raise missing
@@ -149,19 +163,20 @@ def _add(writer: Writer, registry: Registry, key: AppKey, body: AppPlay, time_zo
     if store.seen_before(connection, "play", str(body.id)):
         return "already"
     title = live_title(connection, str(body.title_id))
-    if title["category"] != BOARD_GAME:
+    category = _board_games(registry)
+    if title["category"] != category:
         raise api_error(422, "not_a_board_game", "An app key records board games only")
     new = NewPlay(
         id=body.id, title_id=body.title_id, played_on=body.played_on, user_ids=body.user_ids
     )
-    create_play(writer, registry.get(BOARD_GAME), new, True, time_zone)
+    create_play(writer, registry.get(category), new, True, time_zone)
     store.set_app_key(connection, str(body.id), key.id)
     return "added"
 
 
-def _of_board_game(connection: sqlite3.Connection, play: Record) -> bool:
+def _of_board_game(connection: sqlite3.Connection, registry: Registry, play: Record) -> bool:
     title = store.get(connection, "title", play["title_id"])
-    return title is not None and title["category"] == BOARD_GAME
+    return title is not None and title["category"] == _board_games(registry)
 
 
 def _shown(connection: sqlite3.Connection, key: AppKey, plays: list[Record]) -> list[Record]:
@@ -177,19 +192,21 @@ def _shown(connection: sqlite3.Connection, key: AppKey, plays: list[Record]) -> 
 def plays(
     key: KeyDep,
     database: DatabaseDep,
+    registry: RegistryDep,
     title_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=10**12)] = 0,
 ) -> dict[str, Any]:
     """Everybody's plays of board games, the newest first."""
+    category = _board_games(registry)
     with database.read() as connection:
         wanted = None
         if title_id is not None:
             title = live_title(connection, str(title_id))
-            if title["category"] != BOARD_GAME:
+            if title["category"] != category:
                 raise api_error(404, "not_found", "There is no such record")
             wanted = title["id"]
-        items, total = store.list_plays(connection, wanted, limit, offset, category=BOARD_GAME)
+        items, total = store.list_plays(connection, wanted, limit, offset, category=category)
         return {"items": _shown(connection, key, items), "total": total}
 
 
@@ -208,7 +225,7 @@ def record_play(
         status = _add(_writer(connection, key, clock, registry), registry, key, body, time_zone)
         play = store.get(connection, "play", str(body.id))
         if play is not None and (
-            play["deleted_at"] is not None or not _of_board_game(connection, play)
+            play["deleted_at"] is not None or not _of_board_game(connection, registry, play)
         ):
             play = None
         shown = None if play is None else _shown(connection, key, [play])[0]
@@ -247,10 +264,12 @@ def record_plays(
     return {"results": results}
 
 
-def _own_play(connection: sqlite3.Connection, key: AppKey, play_id: UUID) -> None:
+def _own_play(
+    connection: sqlite3.Connection, registry: Registry, key: AppKey, play_id: UUID
+) -> None:
     """Asked before the version is, so that a stale one does not show another's record."""
     play = store.get(connection, "play", str(play_id))
-    if play is None or not _of_board_game(connection, play):
+    if play is None or not _of_board_game(connection, registry, play):
         raise api_error(404, "not_found", "There is no such record")
     if store.app_keys_of(connection, [play["id"]])[play["id"]] != key.id:
         raise api_error(403, "not_your_play", "Only the app that recorded this play can change it")
@@ -266,7 +285,7 @@ def save_play(
     registry: RegistryDep,
 ) -> Record:
     with database.write() as connection:
-        _own_play(connection, key, play_id)
+        _own_play(connection, registry, key, play_id)
         saved = change_play(_writer(connection, key, clock, registry), play_id, body)
         return _shown(connection, key, [saved])[0]
 
@@ -281,5 +300,5 @@ def delete_play(
     registry: RegistryDep,
 ) -> Response:
     with database.write() as connection:
-        _own_play(connection, key, play_id)
+        _own_play(connection, registry, key, play_id)
         return bin_play(_writer(connection, key, clock, registry), play_id, version)

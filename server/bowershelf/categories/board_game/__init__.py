@@ -172,6 +172,7 @@ CATEGORY = Category(
         "bgg_id": "BGG ID",
     },
     plays=PlaySpec("Played"),
+    for_apps=True,
     views=ViewSpec(
         list_fields=_SUMMARY,
         detail_fields=_TITLE,

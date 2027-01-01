@@ -256,6 +256,8 @@ class Category:
     plays: PlaySpec | None = None  # None: there is nothing to play
     statuses: tuple[StatusSpec, ...] = ()
     no_place: str = ""  # a copy detail that means the copy is nowhere, as a download is
+    # An app key reads the titles of this type and records their plays. One type has it.
+    for_apps: bool = False
 
     @property
     def stores_covers(self) -> bool:

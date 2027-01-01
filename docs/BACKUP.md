@@ -95,6 +95,8 @@ README). Removing covers does not reach into backups already made: they keep the
 
 - Everything as it was when the backup was made. What was added on the server since is lost.
 - Everyone has to sign in again, with the password they had then.
+- App keys do not come back: make a new one for each program. A new key cannot change plays that an earlier key
+  recorded; you can.
 - Each phone makes a new copy of the collection. What waits on a phone to be uploaded is kept and uploaded.
   An addition that a phone had already uploaded after the backup, and has since forgotten, is lost. A copy
   waiting for a title that is gone is listed as not accepted, not lost.

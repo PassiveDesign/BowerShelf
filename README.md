@@ -116,6 +116,24 @@ program, so treat a file of somebody else's text with care.
 
 Ratings, statuses and changes to a play need a connection.
 
+## App keys
+
+Another program, such as a score keeper, can be given a key of its own in **Settings → App keys**, in place of
+anybody's password.
+
+- **Make one:** **New key**, give it the program's name and choose what it may do. The key is shown once, with
+  **Copy**; only a fingerprint of it is kept.
+- **What it can see:** board games that are or were owned (name, year, players, time, BoardGameGeek number and a
+  stored cover), the names of the people here and the plays of board games. It can record plays, and change or
+  delete only those it recorded. A play from it says **From the app** and the key's name.
+- **What it cannot:** prices, notes, wishlists, who is on a wish, photos, backups, export, settings, accounts or
+  keys.
+- **Revoke** it in the same place. It stops working at once and its plays stay. A key does not expire by itself.
+  Each of you can revoke your own, and the first account any.
+
+Restoring a backup removes every app key. [docs/API.md](docs/API.md#from-another-program) says how a program
+uses one.
+
 ## Pick one for me
 
 Each type but MTG has **Pick one for me** beside its filters. It shows one of your titles at random, with

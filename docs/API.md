@@ -1,7 +1,7 @@
-# API, version 1.5.0
+# API, version 1.6.0
 
 JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json`.
-`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.5.0"}`.
+`GET /api/health` needs no sign-in and returns `{"status": "ok", "version": "1.6.0"}`.
 
 ## Accounts and sessions
 
@@ -16,14 +16,15 @@ JSON over HTTP under `/api/v1`. The OpenAPI description is at `/api/openapi.json
 | `POST /api/v1/users` | `username`, `display_name`, `password` | 201, first account only |
 
 A username is 1 to 32 of `A-Z a-z 0-9 _ . -`; case does not matter. A password is 15 to 128 characters.
-The session is in the `bowershelf_session` cookie. It ends after 30 idle days, or 180 days in all.
+The session is in the `bowershelf_session` cookie. It ends after 30 idle days, or 180 days in all. Another program
+does not sign in: see [From another program](#from-another-program).
 
 Sign-in allows 10 attempts per username and 30 per address in 15 minutes, and setup 10 in all.
 Past that the answer is 429 `too_many_attempts` with `Retry-After` in seconds.
 
 ## The `X-BowerShelf-CSRF` header
 
-Every request other than `GET`, `HEAD` and `OPTIONS` must send this header.
+Every request other than `GET`, `HEAD` and `OPTIONS` must send this header, except one that carries an app key.
 
 - When signed in, its value is the `csrf_token` from setup, sign-in or `GET /api/v1/session`.
 - For sign-in and setup, any non-empty value will do.
@@ -69,7 +70,7 @@ The web app's own `no_answer` is not a code of the server: it means that no repl
 | `GET /api/v1/locations/counts` | `{<id>: quantity, "none": quantity}` |
 | `PATCH /api/v1/{titles,copies,locations}/{id}` | `{"version": n, "changes": {...}}` |
 | `DELETE /api/v1/{titles,copies,locations}/{id}?version=n` | 204 |
-| `GET /api/v1/history/{user,location,title,copy}/{id}` | Newest first: `at`, `user_id`, `action`, `version`, `fields` |
+| `GET /api/v1/history/{user,location,title,copy,play}/{id}` | Newest first: `at`, `user_id`, `action`, `version`, `fields`, `app`. For a write by an app, `app` is its name and `user_id` who made its key; otherwise `app` is `null` |
 | `GET /api/v1/categories` | Each category's fields (JSON Schema), filters, sorts, views and `people` (the title details that name creators). A filter has `match` (`equals`, `spans` or `at_most`) and `upper`; `pick` is `{filters, leaves_out}` or `null`; a lookup has `pictures`, false when its service's pictures are off |
 | `GET /api/v1/categories/{key}/values/{filter}` | `[{value, count}]` in use, most used first, at most 200 |
 | `GET /api/v1/home` | `{recent, counts, wanted}` |
@@ -113,16 +114,95 @@ books, board games and video games have them; MTG and unknown types do not (`pla
 | `PATCH /api/v1/plays/{id}` | `{version, changes}`: `played_on`, `user_ids` |
 | `DELETE /api/v1/plays/{id}?version=n` | 204, to the bin, with `X-BowerShelf-Deletion-Id` |
 
+A play also has `app`: the name of the app that recorded it, or `null`.
+
 - `played_on` is `YYYY-MM-DD`, without a time, from 1900 on. Left out, it is today in `BOWERSHELF_TZ`. A date later
   than today in the time zone furthest ahead (UTC+14) is 422 `future_date`; another bad date is 422 `bad_date`.
 - `user_ids` left out means the person signed in. An empty list is 422 `nobody`, a stranger 422 `unknown_person`.
 - Only something owned can be played: a title that is only wanted is 409 `not_owned`. A type without plays is
   422 `no_plays`.
 
-### From another program
+## From another program
 
-Sign in, find the title, record the play, then read the list back. There is no other way of signing in: use one of
-the household's accounts.
+Another program, such as a score keeper, uses an **app key**, not anybody's password. Make one in **Settings →
+App keys**. It is shown once, begins with `bowershelf_` and does not expire by itself; revoking it stops it at once.
+Send it with every request:
+
+```
+Authorization: Bearer <the key>
+```
+
+Such a request needs no `X-BowerShelf-CSRF` header, and any cookie sent with it is ignored. There is no CORS: a
+program has to ask from its own server, not from a page in a browser. Over plain `http://` the key can be read on
+the network, as a password can; use [HTTPS](HTTPS.md) anywhere but at home. A proxy in front of BowerShelf must not
+add an `Authorization: Bearer` header of its own to browsers' requests.
+
+A key has one or both of two permissions, and reaches these routes and nothing else:
+
+| Request | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/app/games` | `read` | `since`, `limit` (200, at most 500). `{items, deleted, next, has_more}` |
+| `GET /api/v1/app/people` | `read` | The same shape; `items` are `{id, display_name}` |
+| `GET /api/v1/app/covers/{cover_id}` | `read` | The small picture, `image/jpeg` |
+| `GET /api/v1/app/plays` | `record` | `title_id`, `limit` (50, at most 200), `offset`. `{items, total}`, everybody's, the newest first |
+| `POST /api/v1/app/plays` | `record` | `id`, `title_id`, `user_ids`, `played_on?` |
+| `POST /api/v1/app/plays/batch` | `record` | `{plays: [...]}`, 1 to 100 of the same |
+| `PATCH /api/v1/app/plays/{id}` | `record` | `{version, changes}`: `played_on`, `user_ids`. Only a play this key recorded |
+| `DELETE /api/v1/app/plays/{id}?version=n` | `record` | 204, to the bin. Only a play this key recorded |
+
+### Games and people
+
+- A game is `{id, name, year, version, bgg_id, expansion_of, min_players, max_players, play_time, owned, cover}`,
+  with `null` where nothing is known. `owned` is `now` or `before`. Only board games that are or were owned are
+  listed: a title that is only wanted is not.
+- `cover` is the id for `/api/v1/app/covers/`, or `null`. It is a stored picture of a vendor, never a person's
+  photo; without `bgg` in `BOWERSHELF_STORE_COVERS` most games have none.
+- Keep `next` and send it as `since` to get only what changed: `items` are new or changed games, `deleted` the ids
+  of deleted ones. Ask again while `has_more` is true. `owned` and `cover` can change while `version` does not.
+- 410 `resync_required` means the server was restored or is another one: start again without `since`. 422
+  `bad_cursor` means `since` is not a cursor.
+- People cannot be removed, so their `deleted` is always empty.
+
+### Plays
+
+A play here is `{id, title_id, played_on, user_ids, version, app, mine}`: `app` is the name of the app that
+recorded it, or `null` for a person's, and `mine` says whether this key did.
+
+- Make the `id` yourself, a UUID. The rules are those of [Additions](#additions-from-a-phone): a title that was
+  ever owned can be played, also after its last copy went. `user_ids` is required and may name any of the people.
+- `POST /api/v1/app/plays` answers 201 `{status: "added", play}`, or 200 `{status: "already", play}` when that id
+  was saved before; `play` is then `null` if it has been deleted since. A refusal is an ordinary error.
+- A batch is answered `{results: [{id, status, code, message, errors, notes, possible_duplicates}]}` in order, with
+  `status` `added`, `already`, `refused` or `failed`. Each is saved on its own.
+- When no reply comes, send the same request again with the same ids. Each play is saved once.
+- Change and delete work only for plays this key recorded, otherwise 403 `not_your_play`. A new key, even of the
+  same name, is another key. People can change any play.
+
+### Refusals
+
+| Answer | Meaning |
+|---|---|
+| 401 `bad_key` | The key is not one, or was revoked |
+| 403 `not_for_keys` | A key cannot be used on this route |
+| 403 `key_may_not` | The key lacks the permission |
+| 403 `not_your_play` | Another recorded this play |
+| 422 `not_a_board_game` | A key records board games only |
+| 429 `too_many_attempts` | 30 wrong keys from this address in 15 minutes; wait `Retry-After` seconds |
+
+### Making keys
+
+For people who are signed in; a key cannot reach these.
+
+| Request | Notes |
+|---|---|
+| `GET /api/v1/keys` | `{items: [{id, name, user_id, permissions, created_at, last_used_at}]}`, everybody's |
+| `POST /api/v1/keys` | `name` (1 to 64 characters), `permissions` (`read`, `record`). 201, with `key`, this once. 409 `name_taken` |
+| `DELETE /api/v1/keys/{id}` | 204. One's own, or any for the first account (403 `not_your_key`) |
+
+### A first try
+
+This asks for a key that has both permissions, reads a board game and a person, records a play, reads the plays
+of that game and deletes the play again. It needs a server with a board game on it.
 
 <!-- check: app-key -->
 ```sh
@@ -142,11 +222,6 @@ ask "$base/plays?title_id=$game"
 ask -X DELETE "$base/plays/$id?version=1"
 )
 ```
-
-
-Send your own `id`, a UUID. When no reply comes you cannot know whether the play was saved: send the same request
-again. A second `POST /api/v1/plays` with a used `id` is refused with 409 `id_exists`, which tells you it was saved;
-through [Additions](#additions-from-a-phone) it is answered `already`.
 
 ## Ratings and statuses
 
@@ -423,7 +498,7 @@ A stale delete has empty `yours` and `conflicts`.
 
 - There is one item per write, delivered once, in order. `type` is `user`, `location`, `title`, `copy`,
   `photo`, `wishlist`, `cover` (`title_id`, `source`, `ref`, `width`, `height`), `scan`, `duplicate`
-  (`kind`, `first_id`, `second_id`), `play` (`title_id`, `played_on`, `user_ids`), `rating` (`title_id`, `user_id`,
+  (`kind`, `first_id`, `second_id`), `play` (`title_id`, `played_on`, `user_ids`, `app`), `rating` (`title_id`, `user_id`,
   `half_stars`), `status` (`title_id`, `user_id`, `status`, `set_at`) or `playtime` (`title_id`, `user_id`,
   `source`, `ref`, `minutes`, `last_played_on`, `grew_at`). Pass over a `type` you do not know. A restore is an `upsert`. Wishlist marks are not in the feed.
   `data` is the record as it was after that write, and `null` when `op` is `delete`.
@@ -454,5 +529,5 @@ a command, not a request: see [BACKUP.md](BACKUP.md).
 
 At most two downloads are made at once, or 409 `export_busy`. Too little room on the server is 507 `no_room`.
 
-Not exported: password hashes, sessions, keys, usernames, history, what is in the bin, lookups that were kept,
+Not exported: password hashes, sessions, keys, app keys, usernames, history, what is in the bin, lookups that were kept,
 vendors' covers and the "someone is on it" marks, which the list's owner must not learn of.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0
+
+- **App keys:** another program can read your board games and the names of the people here, and record plays,
+  with a key made in Settings. It reaches nothing else. See [docs/API.md](docs/API.md#from-another-program).
+- **Plays say which app sent them**, on the title's page, in the sync feed and in the history.
+- A play that waited on a phone is taken if the title was ever owned, also after the bin was emptied of its copy.
+- Restoring a backup removes app keys: each program needs a new one.
+- **Upgrading:** BowerShelf backs up first and adds to the database. 1.5.0 cannot open it afterwards: see
+  [docs/UPGRADE.md](docs/UPGRADE.md).
+
 ## 1.5.0
 
 - **Plays:** record that something was played or read, on a title's page or from the picker, offline too, with the
