@@ -264,12 +264,10 @@ def record_plays(
     return {"results": results}
 
 
-def _own_play(
-    connection: sqlite3.Connection, registry: Registry, key: AppKey, play_id: UUID
-) -> None:
+def _own_play(connection: sqlite3.Connection, key: AppKey, play_id: UUID) -> None:
     """Asked before the version is, so that a stale one does not show another's record."""
     play = store.get(connection, "play", str(play_id))
-    if play is None or not _of_board_game(connection, registry, play):
+    if play is None:
         raise api_error(404, "not_found", "There is no such record")
     if store.app_keys_of(connection, [play["id"]])[play["id"]] != key.id:
         raise api_error(403, "not_your_play", "Only the app that recorded this play can change it")
@@ -285,7 +283,7 @@ def save_play(
     registry: RegistryDep,
 ) -> Record:
     with database.write() as connection:
-        _own_play(connection, registry, key, play_id)
+        _own_play(connection, key, play_id)
         saved = change_play(_writer(connection, key, clock, registry), play_id, body)
         return _shown(connection, key, [saved])[0]
 
@@ -300,5 +298,5 @@ def delete_play(
     registry: RegistryDep,
 ) -> Response:
     with database.write() as connection:
-        _own_play(connection, registry, key, play_id)
+        _own_play(connection, key, play_id)
         return bin_play(_writer(connection, key, clock, registry), play_id, version)

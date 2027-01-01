@@ -541,8 +541,10 @@ def test_only_its_own_plays(
     persons = client.post("/api/v1/plays", json={"title_id": title["id"]}).json()
     with TestClient(app, headers=bearing(key_for(app, account.user_id, BOTH, "Other"))) as second:
         theirs = record(Program(second, ""), one_play(title, account.user_id))["play"]
+    of_record = add(client, record_body("A Record"))
+    another_type = client.post("/api/v1/plays", json={"title_id": of_record["id"]}).json()
     change = {"played_on": "2025-12-30"}
-    for someones in (persons["id"], theirs["id"]):
+    for someones in (persons["id"], theirs["id"], another_type["id"]):
         path = f"/api/v1/app/plays/{someones}"
         for version in (1, 7):
             for response in (
@@ -551,7 +553,7 @@ def test_only_its_own_plays(
             ):
                 assert (response.status_code, code(response)) == (403, "not_your_play")
                 assert set(response.json()["detail"]) == {"code", "message"}
-    assert count(app, "SELECT COUNT(*) FROM plays WHERE version = 1") == 2
+    assert count(app, "SELECT COUNT(*) FROM plays WHERE version = 1") == 3
 
     mine = record(program, one_play(title, account.user_id))["play"]
     path = f"/api/v1/app/plays/{mine['id']}"
@@ -568,9 +570,6 @@ def test_only_its_own_plays(
     again = program.client.patch(path, json={"version": 4, "changes": {"played_on": "2025-12-29"}})
     assert again.status_code == 200, again.text
     assert code(program.client.delete(f"/api/v1/app/plays/{uuid4()}?version=1")) == "not_found"
-    of_record = add(client, record_body("A Record"))
-    played = client.post("/api/v1/plays", json={"title_id": of_record["id"]}).json()
-    assert code(program.client.delete(f"/api/v1/app/plays/{played['id']}?version=1")) == "not_found"
 
 
 def test_a_person_may_change_an_apps_play(
