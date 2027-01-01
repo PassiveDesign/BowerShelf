@@ -72,7 +72,7 @@ class NewScan(Body):
     note: Notes | None = None
 
 
-def _result(record_id: str, status: str, **extra: Any) -> dict[str, Any]:
+def outcome(record_id: str, status: str, **extra: Any) -> dict[str, Any]:
     return {
         "id": record_id,
         "status": status,
@@ -203,13 +203,13 @@ def _play(
 _ADD = {"title": _title, "copy": _copy, "wishlist": _wish, "scan": _scan, "play": _play}
 
 
-def _refusal(record_id: str, error: HTTPException | ValidationError) -> dict[str, Any]:
+def refusal(record_id: str, error: HTTPException | ValidationError) -> dict[str, Any]:
     if isinstance(error, ValidationError):
         errors = [
             {"field": ".".join(str(part) for part in item["loc"]), "message": item["msg"]}
             for item in error.errors()
         ]
-        return _result(
+        return outcome(
             record_id,
             "refused",
             code="invalid",
@@ -217,7 +217,7 @@ def _refusal(record_id: str, error: HTTPException | ValidationError) -> dict[str
             errors=errors,
         )
     detail: Any = error.detail
-    return _result(
+    return outcome(
         record_id,
         "refused",
         code=detail["code"],
@@ -244,7 +244,7 @@ def add_queued(
         record_id = str(entry.id)
         if entry.type not in _TYPES:
             results.append(
-                _result(
+                outcome(
                     record_id,
                     "refused",
                     code="unknown_type",
@@ -252,14 +252,14 @@ def add_queued(
                 )
             )
             continue
-        result = _result(record_id, "added")
+        result = outcome(record_id, "added")
         try:
             with database.write() as connection:
                 writer = Writer(connection, user, clock.now(), registry)
                 if store.seen_before(connection, entry.type, record_id):
-                    result = _result(record_id, "already")
+                    result = outcome(record_id, "already")
                 elif str(entry.data.get("title_id")).lower() in without:
-                    result = _result(
+                    result = outcome(
                         record_id,
                         "failed",
                         code="title_waiting",
@@ -268,10 +268,10 @@ def add_queued(
                 else:
                     _ADD[entry.type](writer, registry, settings, entry, result)
         except (HTTPException, ValidationError) as error:
-            result = _refusal(record_id, error)
+            result = refusal(record_id, error)
         except Exception:
             logger.exception("A queued addition could not be saved")
-            result = _result(
+            result = outcome(
                 record_id, "failed", code="failed", message="It could not be saved. Try again"
             )
         if entry.type == "title" and result["status"] in ("failed", "refused"):

@@ -246,12 +246,20 @@ def live_plays(connection: sqlite3.Connection, title_id: str) -> list[Record]:
 
 
 def list_plays(
-    connection: sqlite3.Connection, title_id: str | None, limit: int, offset: int
+    connection: sqlite3.Connection,
+    title_id: str | None,
+    limit: int,
+    offset: int,
+    *,
+    category: str | None = None,
 ) -> tuple[list[Record], int]:
-    """Plays of one title or of all, the newest first."""
+    """Plays of one title or of all, the newest first; of one category if it is named."""
     where, values = "deleted_at IS NULL", []
     if title_id is not None:
         where, values = where + " AND title_id = ?", [title_id]
+    if category is not None:
+        where += " AND title_id IN (SELECT id FROM titles WHERE category = ?)"
+        values.append(category)
     total = connection.execute(f"SELECT COUNT(*) FROM plays WHERE {where}", values).fetchone()[0]  # noqa: S608
     rows = connection.execute(
         f"SELECT * FROM plays WHERE {where}"  # noqa: S608 - fixed fragments

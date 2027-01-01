@@ -126,6 +126,25 @@ def record_play(
         return create_play(writer, registry.get(title["category"]), body, False, time_zone)
 
 
+def change_play(writer: Writer, play_id: UUID, body: Save) -> Record:
+    """Correct the day or the people of a play, at the version the caller saw."""
+    changes = submitted(PlayChanges, body.changes)
+    before = writer.current("play", play_id, body.version, body.changes)
+    after = {**before}
+    if "played_on" in changes:
+        after["played_on"] = _day(writer, changes["played_on"])
+    if "user_ids" in changes:
+        after["user_ids"] = _people(writer, changes["user_ids"])
+    return writer.save("play", before, after)
+
+
+def bin_play(writer: Writer, play_id: UUID, version: int) -> Response:
+    play = writer.current("play", play_id, version, {})
+    deletion_id = uuid4().hex
+    writer.remove("play", play, deletion_id)
+    return deleted(deletion_id)
+
+
 @router.patch("/plays/{play_id}")
 def save_play(
     play_id: UUID,
@@ -135,16 +154,8 @@ def save_play(
     clock: ClockDep,
     registry: RegistryDep,
 ) -> Record:
-    changes = submitted(PlayChanges, body.changes)
     with database.write() as connection:
-        writer = Writer(connection, user, clock.now(), registry)
-        before = writer.current("play", play_id, body.version, body.changes)
-        after = {**before}
-        if "played_on" in changes:
-            after["played_on"] = _day(writer, changes["played_on"])
-        if "user_ids" in changes:
-            after["user_ids"] = _people(writer, changes["user_ids"])
-        return writer.save("play", before, after)
+        return change_play(Writer(connection, user, clock.now(), registry), play_id, body)
 
 
 @router.delete("/plays/{play_id}", status_code=204)
@@ -157,8 +168,4 @@ def delete_play(
     registry: RegistryDep,
 ) -> Response:
     with database.write() as connection:
-        writer = Writer(connection, user, clock.now(), registry)
-        play = writer.current("play", play_id, version, {})
-        deletion_id = uuid4().hex
-        writer.remove("play", play, deletion_id)
-    return deleted(deletion_id)
+        return bin_play(Writer(connection, user, clock.now(), registry), play_id, version)
